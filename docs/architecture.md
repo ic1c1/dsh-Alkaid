@@ -48,9 +48,10 @@ dsh-prism/
 
 | | `prism`（指挥官） | `prism-worker`（工兵） |
 |---|---|---|
-| 控制工具 | `prism_board` `prism_init` `prism_reason` `prism_hint` `prism_spawn` `prism_peek` `prism_msg` `prism_kill` `prism_verify` `prism_effect_resolve` `prism_capabilities` `prism_tighten` | — |
+| 控制工具 | `prism_board` `prism_init` `prism_reason` `prism_hint` `prism_spawn` `prism_peek` `prism_msg` `prism_kill` `prism_verify` `prism_effect_resolve` `prism_capabilities` `prism_tighten` `prism_doc` `prism_handover` `prism_kb_add` `prism_kb_promote` | — |
 | 回报工具 | — | `prism_worker_report` `prism_evidence_add` |
 | 执行工具 | —（不挂 shell / fs / web / MCP） | `prism_exec_start` `prism_exec_output` `prism_exec_stop` `prism_run` + 宿主 bash / pwsh / fs / fs-search |
+| 共享只读工具 | `prism_kb_search` `prism_kb_get` | 同左（读记忆不是授权，故两侧共有） |
 | 交互 | 与用户对话 | 不直接向用户提问，以结构化 Report 交由指挥官处理 |
 
 强制手段有两层：**组合层**（不同预设挂载不同插件行）与**运行时 `tools.guard()`**（执行前再次拦截执行类工具）；工兵在无绑定 Assignment 时任何执行均被拒绝。
@@ -124,3 +125,43 @@ dsh-prism/
 | UI 数据通道 | `@Remote` + typert codegen | 同源只读 HTTP 路由（`/prism/view`） | codegen 仅在宿主 monorepo 构建期可用；视图契约独立，可平移 |
 | 面板入口 | 右上角按钮 + 模态弹窗 | `conversation.view#prism` 会话页签 | 入口更符合预期；代价是无法按会话隐藏 |
 | 推进机制 | 专门的 loop 模块 | 事件 fast-path（无定时器 / 轮询） | 以事件本身保证"无任务休眠"，更简单可靠 |
+
+## 10. 记忆与纪律（0.2.0）
+
+0.1.0 解决了「怎么让 AI 不越权」；这一层解决「怎么让 AI 积累经验、控制成本与时间」。四块能力都遵守同一条原则：**深度按需拉取，绝不随回合下发**。
+
+### 10.1 三层文档与 `prism_doc`
+
+fact / intent 各多一层可选 `doc`（正文：原始输出、确切 payload、越过一行的推理）。board 只投影标题与摘要，并给 `has_doc: true`；正文由 `prism_doc <id>` 按需读取（截断 12 000 字符）。
+
+这不是可选优化而是补洞：指挥官的工具面里没有任何 fs 读取工具，`evidence` 只记路径，因此在此之前**第三层对它根本不可达**——图谱越深，越只能靠 140 字摘要猜。
+
+### 10.2 brief 持久化与接班
+
+`assignment.brief` 现在是落盘字段（上限 8 000 字符），派单即写。于是：
+
+- `prism_peek` 能看到"当时怎么交代的"，审计链补齐；
+- `resume_of` 接手时，继任者会收到前任的 `brief` + 最后一份报告，不再盲目重复失败路径。
+
+`handover.json`（`HandoverSchema`）由 `prism_handover` 写入：开放意图、在跑派工、出交者的 notes。schema 早在 0.1.0 就定义了却没有任何代码写过它——本版补上写者与 board 摘要。
+
+### 10.3 共享知识库（机制，不含内容）
+
+`src/kb/store.ts`：跨 engagement 的记忆，落盘在 `<kb root>/entries/kbNNN.json`，默认 `<DSH_HOME>/prism-kb`。
+
+- **检索**：token 重叠打分（标题权重加倍，中文按字切分），返回 brief；正文 `prism_kb_get` 取。
+- **写入四道过滤**：完全重复 → 合并并 `revision += 1`；近重复（Jaccard ≥ 0.8）→ 拒绝并回传 `similar` 要求 `merge_into`；硬上限（detail 8k / commands 20 / tags 12）；`confidence: proposed` 默认不进检索。
+- **权限分层**：读（`prism_kb_search` / `prism_kb_get`）两侧共有——读记忆不是授权；写与提升（`prism_kb_add` / `prism_kb_promote`）只在指挥官侧，因为"什么值得沉淀"是决策。
+
+包内不带任何条目：机制可复用，内容由使用者积累。
+
+### 10.4 死线、时间盒与 brief 模板
+
+- `prism_init` 的 `deadline` 写入 `project.deadline_at`；board 投影 `time_left_ms` / `overdue`；watchdog 新增两个观测 `deadline-soon`（默认 15 分钟内）与 `deadline-reached`（`request-human`，**不暂停任何人**——时间用尽是人的决策）。
+- `prism_spawn` 的 `timebox_ms` 写入 `assignment.timebox_ms` / `deadline_at`；watchdog 超出即 `timebox-exceeded`，按既有权限 `pause + interrupt`。
+- `prism_spawn` 的 `template` 决定 brief 结构，**工兵预设不变**：`recon`（廉价侦察：活着 / 暴露面 / 难度估计 / 先打哪里，禁利用）、`grunt`（单一已知技术，一进一出 + 失败判据）、`assault`（多步链，须先写假设与否证条件，允许中途 waiting/blocked）、`custom`。模板文本由 `src/protocol/sections.ts` 渲染进工兵提示词。
+- 指挥官军规由 30 行扩到 15 条战术纪律（便宜的先做、侦察先于攻坚、凭据复用、同版本同 CVE、每单失败判据、派单前查重、失败也是事实、注入即发现、卡住回头收割、死线塑形、先写交接、只核验会改变决策的结论、沉淀而非堆积……）。
+
+### 10.5 权限边界没有放松
+
+新增的都是**只读或非执行**能力，`isExecutionTool` 的拒绝集合未变（`bash/pwsh/read/write/glob/grep/web_*/subagent/worktree/mcp__*`）。`prism_kb_*` / `prism_doc` / `prism_handover` 都不接触目标、不执行命令。结构不变量由 `tests/orchestrator/isolation.spec.ts` 继续守护：两个角色工具面仍然互斥，唯一的交集是显式声明的 `SHARED_READ_TOOLS`。
