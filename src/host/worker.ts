@@ -7,7 +7,7 @@
 import { workerTools, RuntimeFactory, type AgentContext } from './tools.js'
 import { WORKER_PROTOCOL_SECTION } from '../protocol/sections.js'
 import { kaliConfigOf, preAuthorizedOf, kbRootOf } from './config.js'
-import { isSharedReadTool } from '../orchestrator/catalog.js'
+import { SHARED_READ_TOOLS, WORKER_TOOL_NAMES } from '../orchestrator/catalog.js'
 
 export const name = 'prism-worker'
 export const inject = ['tools', 'systemPrompt']
@@ -30,14 +30,17 @@ export function apply(ctx: AgentContext, config?: unknown): void {
     order: 490,
     text: WORKER_PROTOCOL_SECTION
   })
-  // A worker may never reach a control tool, whatever else gets mounted. Reading
-  // shared memory is explicitly not control: it holds no authority and cannot
-  // widen a mandate, so the KB read tools pass this gate.
+  // A worker may never reach a control tool, whatever else gets mounted.
+  //
+  // The allow-list is DERIVED from the catalog, not hand-written. It used to be a
+  // literal chain (`!== 'prism_worker_report' && !startsWith('prism_exec') && !==
+  // 'prism_run'`), which silently denied `prism_evidence_add` — a tool the worker
+  // legitimately registers — so every attempt to record evidence was refused at
+  // call time. Deriving it means a new worker tool cannot be half-added again.
+  const allowed = new Set<string>([...WORKER_TOOL_NAMES, ...SHARED_READ_TOOLS])
   ctx.tools.guard?.((exec: any) => {
     const toolName: unknown = exec?.toolName ?? exec?.tool?.name ?? exec?.name
-    if (typeof toolName === 'string' && toolName.startsWith('prism_') && toolName !== 'prism_worker_report'
-      && !toolName.startsWith('prism_exec') && toolName !== 'prism_run'
-      && !isSharedReadTool(toolName)) {
+    if (typeof toolName === 'string' && toolName.startsWith('prism_') && !allowed.has(toolName)) {
       return `prism worker may not use control tool "${toolName}"`
     }
     return undefined

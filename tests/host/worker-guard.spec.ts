@@ -1,0 +1,97 @@
+import { describe, it, expect } from 'vitest'
+import { apply as applyWorker } from '../../src/host/worker'
+import { apply as applyCommander } from '../../src/host/commander'
+import { SHARED_READ_TOOLS } from '../../src/orchestrator/catalog'
+
+interface Harness {
+  guards: ((exec: unknown) => string | undefined)[]
+  registered: string[]
+  sections: string[]
+}
+
+function harness(): { ctx: any; out: Harness } {
+  const out: Harness = { guards: [], registered: [], sections: [] }
+  const ctx = {
+    get(name: string) {
+      if (name === 'systemPrompt') {
+        return {
+          section: (section: { name: string }) => {
+            out.sections.push(section.name)
+            return () => undefined
+          }
+        }
+      }
+      return undefined
+    },
+    tools: {
+      register: (definition: { name: string }) => {
+        out.registered.push(definition.name)
+        return () => undefined
+      },
+      guard: (guard: (exec: unknown) => string | undefined) => {
+        out.guards.push(guard)
+        return () => undefined
+      }
+    }
+  }
+  return { ctx, out }
+}
+
+const verdict = (guards: ((exec: unknown) => string | undefined)[], toolName: string): string | undefined => {
+  for (const guard of guards) {
+    const answer = guard({ toolName })
+    if (answer !== undefined) return answer
+  }
+  return undefined
+}
+
+describe('worker guard: reading memory is not control', () => {
+  it('denies every control tool to a worker', () => {
+    const { ctx, out } = harness()
+    applyWorker(ctx, {})
+    for (const name of ['prism_spawn', 'prism_kill', 'prism_tighten', 'prism_kb_add', 'prism_kb_promote', 'prism_doc']) {
+      expect(verdict(out.guards, name), `${name} must be denied to a worker`).toMatch(/may not use control tool/)
+    }
+  })
+
+  it('allows the worker its own report and exec tools', () => {
+    const { ctx, out } = harness()
+    applyWorker(ctx, {})
+    for (const name of ['prism_worker_report', 'prism_evidence_add', 'prism_exec_start', 'prism_exec_output', 'prism_exec_stop', 'prism_run']) {
+      expect(verdict(out.guards, name), `${name} must be allowed`).toBeUndefined()
+    }
+  })
+
+  it('allows the shared read-only KB tools and nothing else shared', () => {
+    const { ctx, out } = harness()
+    applyWorker(ctx, {})
+    for (const name of SHARED_READ_TOOLS) {
+      expect(verdict(out.guards, name), `${name} must be allowed`).toBeUndefined()
+    }
+    // Guardrail for the future: any new prism_* tool is denied until it is named.
+    expect(verdict(out.guards, 'prism_something_new')).toMatch(/may not use control tool/)
+  })
+
+  it('registers the worker surface plus the shared read tools', () => {
+    const { ctx, out } = harness()
+    applyWorker(ctx, {})
+    expect(out.registered).toContain('prism_worker_report')
+    for (const name of SHARED_READ_TOOLS) expect(out.registered).toContain(name)
+    expect(out.registered).not.toContain('prism_spawn')
+    expect(out.sections).toEqual(['prism:worker'])
+  })
+})
+
+describe('commander guard', () => {
+  it('denies execution tools but allows the new read/curation tools', () => {
+    const { ctx, out } = harness()
+    applyCommander(ctx, {})
+    for (const name of ['bash', 'pwsh', 'read', 'grep', 'mcp__kali__run', 'prism_run', 'web_fetch']) {
+      expect(verdict(out.guards, name), `${name} must be denied to the commander`).toMatch(/may not execute/)
+    }
+    for (const name of ['prism_doc', 'prism_handover', 'prism_kb_add', 'prism_kb_search', 'prism_board']) {
+      expect(verdict(out.guards, name), `${name} must be allowed`).toBeUndefined()
+    }
+    expect(out.sections).toEqual(['prism:commander'])
+  })
+})
