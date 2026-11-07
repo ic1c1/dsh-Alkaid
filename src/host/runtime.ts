@@ -12,7 +12,7 @@ import { OutboxRunner } from '../runtime/outbox.js'
 import { EventRuntime } from '../runtime/fastpath.js'
 import { reconcile, type RecoveryReport } from '../runtime/recover.js'
 import { buildBoard, buildReport, buildEvidence, buildWorkers, type BoardView } from '../projection/readmodel.js'
-import { wrapUntrusted, oneLine, redactSecrets } from '../projection/untrusted.js'
+import { wrapUntrusted, oneLine, redactSecrets, block } from '../projection/untrusted.js'
 import { classifyCommand, type ExecutionBackend, type HealthStatus } from '../exec/backend.js'
 import { LocalBackend } from '../exec/local.js'
 import { createKaliBackend } from '../exec/ssh.js'
@@ -285,7 +285,10 @@ export class PrismRuntime {
           to: item.to ?? null,
           confirm: item.confirm ?? false,
           backend: item.backend ?? 'local',
-          doc: typeof item.doc === 'string' && item.doc.trim() !== '' ? item.doc.slice(0, INTENT_DOC_MAX_CHARS) : null
+          doc:
+            typeof item.doc === 'string' && item.doc.trim() !== ''
+              ? block(redactSecrets(item.doc), INTENT_DOC_MAX_CHARS)
+              : null
         })
       )
     }
@@ -431,7 +434,7 @@ export class PrismRuntime {
 
   /** Write the succession snapshot (HandoverSchema) for whoever takes over. */
   async handover(notes: string) {
-    return this.engine.saveHandover(oneLine(redactSecrets(notes), 4000))
+    return this.engine.saveHandover(block(redactSecrets(notes), 4000))
   }
 
   /** Last handover snapshot, or null. */
@@ -569,9 +572,10 @@ export class PrismRuntime {
         creator: assignment.worker_session ?? assignment.id,
         source_intent: assignment.intent_id,
         evidence: fact.evidence ?? [],
+        // NOT oneLine: a doc is markdown, and collapsing it destroys the layer.
         doc:
           typeof fact.doc === 'string' && fact.doc.trim() !== ''
-            ? oneLine(redactSecrets(fact.doc), DOC_READ_MAX_CHARS)
+            ? block(redactSecrets(fact.doc), DOC_READ_MAX_CHARS)
             : null
       })
       known.set(key, created.id)

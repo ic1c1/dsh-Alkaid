@@ -76,6 +76,28 @@ describe('P0-1 the third documentation layer', () => {
     expect(JSON.stringify(board)).not.toContain('raw response headers')
   })
 
+  it('keeps a markdown body multi-line instead of flattening it', async () => {
+    const m = await mandate()
+    const [intent] = await runtime.reason([{ description: 'upload chain', from: ['goal'] }])
+    const dispatched = await runtime.dispatch({ intent_id: intent!.id, mandate_id: m.id, brief: 'go' }, fakeOps())
+    const reported = await runtime.report({
+      assignment_id: dispatched.assignment.id,
+      kind: 'ready',
+      text: 'shell obtained',
+      facts: [
+        {
+          title: 'upload to rce',
+          summary: 'jsp upload reached a shell',
+          doc: '## steps\n1. PUT /up.jsp\n2. GET /up.jsp?cmd=id\n\n    uid=0\n\nrule: stop after one shell'
+        }
+      ]
+    })
+    const body = (await runtime.doc(reported.fact_ids[0]!)).doc ?? ''
+    expect(body).toContain('\n1. PUT /up.jsp')
+    expect(body).toContain('\n\n    uid=0')
+    expect(body.split('\n').length).toBeGreaterThan(3)
+  })
+
   it('says doc:null when a node has no playbook, and rejects junk ids', async () => {
     const [intent] = await runtime.reason([{ description: 'plain intent', from: ['goal'] }])
     expect((await runtime.doc(intent!.id)).doc).toBeNull()

@@ -24,6 +24,19 @@ export function wrapUntrusted(text: string): string {
   return `${WRAP_OPEN}\n${body}\n${WRAP_CLOSE}`
 }
 
+/**
+ * Cap a multi-line body while keeping its line structure.
+ *
+ * `oneLine` is right for titles and log lines, and wrong for the `doc` layer: a
+ * playbook collapsed to one line loses its commands, its code fences and its
+ * list — which is the entire reason the layer exists. This strips control
+ * characters and normalises CRLF, and changes nothing else.
+ */
+export function block(text: string, max: number): string {
+  const clean = stripControl(text).replace(/\r\n/g, '\n').trim()
+  return clean.length > max ? clean.slice(0, Math.max(0, max - 1)) + '…' : clean
+}
+
 /** Escape text for safe insertion into an HTML string (client views). */
 export function escapeHtml(text: string): string {
   return stripControl(text)
