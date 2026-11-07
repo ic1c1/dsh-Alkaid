@@ -545,6 +545,9 @@ export class PrismRuntime {
     fact_ids: string[]
     intent_closed: string | null
     deduped: number
+    /** Facts whose incoming doc was not stored because the fact already existed. */
+    docs_dropped: { existing: string; title: string }[]
+    docs_dropped_hint?: string
     status_note?: string
   }> {
     const assignment = await this.engine.getAssignment(input.assignment_id)
@@ -556,6 +559,10 @@ export class PrismRuntime {
     // title+summary is the same conclusion, so it reuses the existing node.
     const known = new Map((await this.engine.store.listFacts()).map((f) => [factKey(f.title, f.summary), f.id]))
     let deduped = 0
+    // A fact is immutable, so when an identical observation arrives carrying a doc
+    // the doc has nowhere to go: the node already exists. Dropping it silently is
+    // the one way this layer can lose data, so the caller is told instead.
+    const docsDropped: { existing: string; title: string }[] = []
     for (const fact of input.facts ?? []) {
       const title = oneLine(redactSecrets(fact.title), 200)
       const summary = oneLine(redactSecrets(fact.summary), 4000)
@@ -564,6 +571,9 @@ export class PrismRuntime {
       if (seen !== undefined) {
         factIds.push(seen)
         deduped += 1
+        if (typeof fact.doc === 'string' && fact.doc.trim() !== '') {
+          docsDropped.push({ existing: seen, title })
+        }
         continue
       }
       const created = await this.engine.store.addFact({
@@ -630,9 +640,16 @@ export class PrismRuntime {
       })
       await this.outbox.drain()
     }
+    const dropped: { docs_dropped: { existing: string; title: string }[]; docs_dropped_hint?: string } = {
+      docs_dropped: docsDropped
+    }
+    if (docsDropped.length > 0) {
+      dropped.docs_dropped_hint =
+        'facts are immutable, so those docs were not stored. If the detail matters, report it as its own fact with a different summary.'
+    }
     return status_note === undefined
-      ? { report_id: report.id, fact_ids: factIds, intent_closed: closed, deduped }
-      : { report_id: report.id, fact_ids: factIds, intent_closed: closed, deduped, status_note }
+      ? { report_id: report.id, fact_ids: factIds, intent_closed: closed, deduped, ...dropped }
+      : { report_id: report.id, fact_ids: factIds, intent_closed: closed, deduped, ...dropped, status_note }
   }
 
   // -- execution -----------------------------------------------------------

@@ -98,6 +98,27 @@ describe('P0-1 the third documentation layer', () => {
     expect(body.split('\n').length).toBeGreaterThan(3)
   })
 
+  it('tells the caller when a doc was dropped because the fact already existed', async () => {
+    const m = await mandate()
+    const [intent] = await runtime.reason([{ description: 'probe twice', from: ['goal'] }])
+    const dispatched = await runtime.dispatch({ intent_id: intent!.id, mandate_id: m.id, brief: 'go' }, fakeOps())
+    const fact = { title: 'port 80 open', summary: 'nginx 1.25 on 80/tcp' }
+    const first = await runtime.report({ assignment_id: dispatched.assignment.id, kind: 'progress', text: 'ok', facts: [fact] })
+    expect(first.docs_dropped).toEqual([])
+    const second = await runtime.report({
+      assignment_id: dispatched.assignment.id,
+      kind: 'ready',
+      text: 'same observation, this time with the raw output',
+      facts: [{ ...fact, doc: 'Server: nginx/1.25.3' }]
+    })
+    expect(second.deduped).toBe(1)
+    // Facts are immutable: the doc cannot land on the existing node, so it is
+    // reported back instead of vanishing.
+    expect(second.docs_dropped).toEqual([{ existing: first.fact_ids[0], title: 'port 80 open' }])
+    expect(second.docs_dropped_hint).toMatch(/immutable/i)
+    expect((await runtime.doc(first.fact_ids[0]!)).doc).toBeNull()
+  })
+
   it('says doc:null when a node has no playbook, and rejects junk ids', async () => {
     const [intent] = await runtime.reason([{ description: 'plain intent', from: ['goal'] }])
     expect((await runtime.doc(intent!.id)).doc).toBeNull()

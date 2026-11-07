@@ -221,7 +221,9 @@ export class KnowledgeBase {
       const score = q.size === 0 ? 0 : tokenize(entry.title).filter((t) => q.has(t)).length / q.size
       const overlap = similarity([...q], hay)
       const combined = Math.max(score, overlap)
-      if (combined === 0) continue
+      // An empty query with a tag is a legitimate browse ("show me everything
+      // tagged ad"), so it lists matches at score 0 instead of returning nothing.
+      if (combined === 0 && !(q.size === 0 && tag !== undefined)) continue
       scored.push({
         id: entry.id,
         title: entry.title,

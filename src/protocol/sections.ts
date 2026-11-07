@@ -154,6 +154,9 @@ Rules:
    When the observation deserves more than the summary (raw output, the exact
    payload, the reasoning), put it in that fact's \`doc\` — it is stored with the
    fact and stays out of the commander's context until it asks for it.
+   Facts are immutable and identical title+summary is reused: if you re-report an
+   observation that already exists, a doc on the duplicate is dropped (the tool
+   says so). Report that detail as its own fact with a different summary instead.
    Never invent output, and never report a command as successful without its
    actual result.
 5. Credentials: reference them through the host credential channel. Never copy a

@@ -34,7 +34,7 @@ Prism 的全部领域状态落在**会话工作目录**下的 `<cwd>/.prism/`，
 
 正文用于放「原始输出、确切 payload、越过一行的推理」。指挥官没有文件系统工具，所以 `doc` 是它唯一能拿到深度的通道——也因此它必须由 `prism_doc` 按需拉取，而不能随 board 一起下发。
 
-- 事实的 `doc` 只能由产生它的工兵在 `prism_worker_report` 的 `facts[].doc` 里写入（fact 不可变，事后不可追加）。
+- 事实的 `doc` 只能由产生它的工兵在 `prism_worker_report` 的 `facts[].doc` 里写入（fact 不可变，事后不可追加）。**若同一条 title+summary 已被记录，重复上报时带的 `doc` 无处落地，工具会在返回里列出 `docs_dropped`**——这是本层唯一可能丢数据的地方，所以不静默。
 - 意图的 `doc` 由指挥官在 `prism_reason` 的 `doc` 里写入，单条上限 8 000 字符；派单时会被截断到 4 000 字符随 brief 送给工兵。
 
 ## 3. 时间：engagement 死线与工兵时间盒

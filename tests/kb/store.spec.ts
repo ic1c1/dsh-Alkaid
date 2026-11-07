@@ -101,11 +101,13 @@ describe('KB mechanism — accumulation without redundancy', () => {
     expect(after.entries[0]?.confidence).toBe('verified')
   })
 
-  it('filters by tag and rejects an unknown entry id', async () => {
+  it('browses by tag alone and rejects an unknown entry id', async () => {
     await kb.add({ title: 'kerberoasting', tags: ['ad'] })
     await kb.add({ title: 'jenkins script console', tags: ['web'] })
     const tagged = await kb.search('', { tag: 'ad' })
     expect(tagged.scanned).toBe(2)
+    // A tag with no query is a browse, not an empty result.
+    expect(tagged.entries.map((e) => e.title)).toEqual(['kerberoasting'])
     await expect(kb.get('kb999')).rejects.toThrow(/unknown kb entry/i)
     await expect(kb.get('nope')).rejects.toThrow(/kb001/i)
   })
