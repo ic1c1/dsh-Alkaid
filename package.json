@@ -20,15 +20,12 @@
     "lib/**/*.js",
     "client/**/*.js",
     "presets/**",
-    "cordis.patch.yml"
+    "cordis.patch.yml",
+    "dsh.bundle.yml"
   ],
   "dsh": {
     "bundle": {
-      "patch": [
-        "./cordis.patch.yml",
-        "./presets/prism.patch.yml",
-        "./presets/prism-worker.patch.yml"
-      ]
+      "patch": "./dsh.bundle.yml"
     },
     "client": {
       "platform": "web",
@@ -40,9 +37,11 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "bundle:patch": "node scripts/build-bundle-patch.mjs",
+    "prepack": "npm run build && npm run bundle:patch",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "verify": "npm run typecheck && npm run build && npm test"
+    "verify": "npm run typecheck && npm run build && npm run bundle:patch && npm test"
   },
   "license": "MIT",
   "devDependencies": {

@@ -2,37 +2,54 @@ import { readFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, it, expect } from 'vitest'
 import { parse } from 'yaml'
+import {
+  BUNDLE_PATCH_OUTPUT,
+  BUNDLE_PATCH_SOURCES,
+  renderBundlePatch
+} from '../src/bundle/patch'
 
 const root = join(import.meta.dirname, '..')
 const read = (p: string) => readFileSync(join(root, p), 'utf8')
 const pkg = JSON.parse(read('package.json'))
 
 describe('bundle manifest', () => {
-  it('declares the bundle patch list in load order', () => {
+  it('declares a single patch file, in the shape every loader generation reads', () => {
+    // A string, not an array: the loader vendored with older `dsh` CLI releases
+    // does join(packageDir, patchSpec), which throws on an array — and that made
+    // `dsh --profile <p> --dump-config` (the README's verify step) unreachable.
     expect(pkg.name).toBe('dsh-prism')
-    expect(pkg.dsh?.bundle?.patch).toEqual([
-      './cordis.patch.yml',
-      './presets/prism.patch.yml',
-      './presets/prism-worker.patch.yml'
-    ])
+    expect(pkg.dsh?.bundle?.patch).toBe(`./${BUNDLE_PATCH_OUTPUT}`)
+    expect(Array.isArray(pkg.dsh?.bundle?.patch)).toBe(false)
   })
 
-  it('every declared patch file exists and parses as an insert list', () => {
-    for (const rel of pkg.dsh.bundle.patch as string[]) {
-      const abs = join(root, rel)
-      expect(existsSync(abs), `missing ${rel}`).toBe(true)
-      const doc = parse(readFileSync(abs, 'utf8'))
+  it('ships the generated patch and keeps it in sync with its layers', () => {
+    const abs = join(root, BUNDLE_PATCH_OUTPUT)
+    expect(existsSync(abs), `missing ${BUNDLE_PATCH_OUTPUT}`).toBe(true)
+    expect(pkg.files).toContain(BUNDLE_PATCH_OUTPUT)
+    const expected = renderBundlePatch((rel) => read(rel))
+    expect(read(BUNDLE_PATCH_OUTPUT), 'run `npm run bundle:patch`').toBe(expected)
+  })
+
+  it('the declared patch file parses as an insert list with every layer and row', () => {
+    const doc = parse(read(BUNDLE_PATCH_OUTPUT)) as { insert?: { id?: string }[] }[]
+    expect(Array.isArray(doc)).toBe(true)
+    expect(doc.length).toBe(BUNDLE_PATCH_SOURCES.length)
+    const ids = doc.flatMap((entry) => entry.insert ?? []).map((row) => row.id)
+    expect(ids).toEqual(['prism-host', 'prism-web', 'preset-prism', 'preset-prism-worker'])
+  })
+
+  it('keeps every source layer as a readable, non-empty patch array', () => {
+    for (const rel of BUNDLE_PATCH_SOURCES) {
+      const doc = parse(read(rel))
       expect(Array.isArray(doc), `${rel} must be a patch array`).toBe(true)
       expect(doc.length).toBeGreaterThan(0)
     }
   })
 
-  it('every row name in the shipped patches resolves to this package or a DSH package', () => {
+  it('every row name in the shipped patch resolves to this package or a DSH package', () => {
     const rows: { name?: string }[] = []
-    for (const rel of pkg.dsh.bundle.patch as string[]) {
-      for (const entry of parse(readFileSync(join(root, rel), 'utf8')) as { insert?: { name?: string }[] }[]) {
-        for (const row of entry.insert ?? []) rows.push(row)
-      }
+    for (const entry of parse(read(BUNDLE_PATCH_OUTPUT)) as { insert?: { name?: string }[] }[]) {
+      for (const row of entry.insert ?? []) rows.push(row)
     }
     expect(rows.length).toBeGreaterThan(0)
     for (const row of rows) {
