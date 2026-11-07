@@ -24,9 +24,9 @@ jobs:
         run: |
           mkdir dist
           npm pack --pack-destination dist
-          mv dist/dsh-prism-*.tgz dist/dsh-prism.tar.gz
+          mv dist/dsh-alkaid-*.tgz dist/dsh-alkaid.tar.gz
       - name: Attach to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/dsh-prism.tar.gz
+          files: dist/dsh-alkaid.tar.gz
           generate_release_notes: true

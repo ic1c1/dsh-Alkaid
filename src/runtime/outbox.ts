@@ -2,7 +2,7 @@
 // the commit and records the outcome. A failure that cannot prove the side
 // effect did not land is recorded as `unknown`, which permanently removes the
 // effect from automatic dispatch — replay is a human decision after a check.
-import type { PrismEngine } from '../engine/engine.js'
+import type { AlkaidEngine } from '../engine/engine.js'
 import type { Effect } from '../domain/index.js'
 
 export interface EffectOutcome {
@@ -22,11 +22,11 @@ export interface DrainReport {
 }
 
 export class OutboxRunner {
-  private readonly engine: PrismEngine
+  private readonly engine: AlkaidEngine
   private readonly executors = new Map<string, EffectExecutor>()
   private running = false
 
-  constructor(engine: PrismEngine) {
+  constructor(engine: AlkaidEngine) {
     this.engine = engine
   }
 

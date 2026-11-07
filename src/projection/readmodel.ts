@@ -1,9 +1,9 @@
-// Read-only projections of `.prism/`. The commander board, the worker briefing
+// Read-only projections of `.alkaid/`. The commander board, the worker briefing
 // and the five Remote views all read these shapes; nothing here writes state.
 import { existsPath } from '../graph/lock.js'
 import { classify } from '../graph/frontier.js'
 import { EvidenceSchema } from '../graph/types.js'
-import type { PrismEngine } from '../engine/engine.js'
+import type { AlkaidEngine } from '../engine/engine.js'
 import { oneLine } from './untrusted.js'
 
 export interface FactView {
@@ -12,7 +12,7 @@ export interface FactView {
   summary: string
   evidence: string[]
   source_intent: string | null
-  /** Whether a deeper `doc` exists (read it with prism_doc; the body is never inlined). */
+  /** Whether a deeper `doc` exists (read it with alkaid_doc; the body is never inlined). */
   has_doc: boolean
 }
 
@@ -25,7 +25,7 @@ export interface IntentView {
   approved: boolean
   claimed_by: string | null
   backend: string
-  /** Whether a playbook `doc` exists (read it with prism_doc). */
+  /** Whether a playbook `doc` exists (read it with alkaid_doc). */
   has_doc: boolean
 }
 
@@ -71,13 +71,13 @@ export interface BoardView {
   recent_reports: ReportView[]
   pending_effects: number
   unknown_effects: number
-  /** Engagement deadline, if one was declared at prism_init. */
+  /** Engagement deadline, if one was declared at alkaid_init. */
   deadline_at: string | null
   /** Milliseconds left on that deadline; null when none was declared. */
   time_left_ms: number | null
   /** True once the deadline passed — the board says so before the watchdog acts. */
   overdue: boolean
-  /** Last succession snapshot, summarised (write one with prism_handover). */
+  /** Last succession snapshot, summarised (write one with alkaid_handover). */
   handover: { updated_at: string; notes: string; open_intents: number; live_workers: number } | null
   /** Assignments this open marked `interrupted` (restart reconciliation). */
   recovered: string[]
@@ -96,7 +96,7 @@ export interface BoardView {
 const emptyFrontier = () => ({ ready: [], available: [], running: [], blocked: [], done: [] })
 
 /** Board projection: what the commander reads at the top of every turn. */
-export async function buildBoard(engine: PrismEngine, recovered: string[] = []): Promise<BoardView> {
+export async function buildBoard(engine: AlkaidEngine, recovered: string[] = []): Promise<BoardView> {
   const present = await engine.exists()
   if (!present) {
     return {
@@ -232,7 +232,7 @@ export interface WorkersView {
 }
 
 /** Workers view: assignment history plus live execution handles. */
-export async function buildWorkers(engine: PrismEngine): Promise<WorkersView> {
+export async function buildWorkers(engine: AlkaidEngine): Promise<WorkersView> {
   if (!(await existsPath(engine.root))) return { assignments: [], executions: [] }
   const [assignments, executions] = await Promise.all([engine.listAssignments(), engine.listExecutions()])
   return {
@@ -264,7 +264,7 @@ export interface EvidenceView {
 }
 
 /** Evidence view: recorded evidence nodes only (never file contents). */
-export async function buildEvidence(engine: PrismEngine): Promise<EvidenceView> {
+export async function buildEvidence(engine: AlkaidEngine): Promise<EvidenceView> {
   if (!(await existsPath(engine.root))) return { items: [] }
   const items = await engine.store.listEntities('evidence', EvidenceSchema)
   return {
@@ -288,7 +288,7 @@ export interface ReportView2 {
   reports: ReportView[]
   effects: Record<string, number>
 }/** Engagement report: the numbers a human reads at the end of a run. */
-export async function buildReport(engine: PrismEngine): Promise<ReportView2> {
+export async function buildReport(engine: AlkaidEngine): Promise<ReportView2> {
   if (!(await existsPath(engine.root))) {
     return {
       generated_at: new Date().toISOString(),
@@ -363,7 +363,7 @@ export interface GraphView {
  * not as one node per report: dumping 25 progress reports into the graph turned
  * it into a useless tall column (BUG-004).
  */
-export async function buildGraph(engine: PrismEngine): Promise<GraphView> {
+export async function buildGraph(engine: AlkaidEngine): Promise<GraphView> {
   const empty: GraphView = {
     present: false,
     nodes: [],

@@ -2,16 +2,16 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { PrismEngine } from '../../src/engine/engine'
+import { AlkaidEngine } from '../../src/engine/engine'
 
 let dir: string
 let root: string
-let engine: PrismEngine
+let engine: AlkaidEngine
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'prism-authz-'))
-  root = join(dir, '.prism')
-  engine = new PrismEngine(root)
+  dir = await mkdtemp(join(tmpdir(), 'alkaid-authz-'))
+  root = join(dir, '.alkaid')
+  engine = new AlkaidEngine(root)
   await engine.init('acme', 'g')
 })
 afterEach(async () => {
@@ -31,7 +31,7 @@ async function setup(strength: 'read' | 'confirm' | 'write' | 'exploit', actions
   return { intent, mandate, assignment: a }
 }
 
-describe('PrismEngine authorization (Host-enforced mandate)', () => {
+describe('AlkaidEngine authorization (Host-enforced mandate)', () => {
   it('allows a read action within mandate scope without confirmation', async () => {
     const { assignment } = await setup('read', ['scan', 'read'])
     const d = await engine.authorize({ assignment_id: assignment.id, action: 'scan', target: '10.0.0.5' })

@@ -1,4 +1,4 @@
-// Restricted Watchdog. It may observe `.prism/` and do exactly four things:
+// Restricted Watchdog. It may observe `.alkaid/` and do exactly four things:
 // pause, interrupt, request a human, or write its own report. It cannot edit a
 // mandate, a prompt, a tool policy or an engagement scope — there is no code
 // path here that could, which is the point. Its authority is a closed union, so

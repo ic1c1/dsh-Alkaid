@@ -2,11 +2,11 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { PrismRuntime, rootFor, denyAllApprovals, type NativeOps } from '../../src/host/runtime'
+import { AlkaidRuntime, rootFor, denyAllApprovals, type NativeOps } from '../../src/host/runtime'
 import { classifyCommand } from '../../src/exec/backend'
 
 let dir: string
-let runtime: PrismRuntime
+let runtime: AlkaidRuntime
 const ops: NativeOps = {
   spawn: async () => ({ sessionId: 'sess-w' }),
   send: async () => undefined,
@@ -24,7 +24,7 @@ async function fresh(
     preAuthorized?: boolean
   } = {}
 ) {
-  runtime = new PrismRuntime({
+  runtime = new AlkaidRuntime({
     root: rootFor(dir),
     cwd: dir,
     approval: options.approval,
@@ -47,7 +47,7 @@ async function assignment(actions: string[], strength: 'read' | 'exploit' = 'rea
 }
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'prism-exec-'))
+  dir = await mkdtemp(join(tmpdir(), 'alkaid-exec-'))
 })
 afterEach(async () => {
   await new Promise((r) => setTimeout(r, 250))
@@ -94,7 +94,7 @@ describe('P6 local execution policy', () => {
     // refused action as `run`, so a mandate naming just `run` let `rm` through.
     await fresh({ preAuthorized: true })
     const id = await assignment(['run'])
-    await expect(runtime.execStart({ assignment_id: id, command: 'echo x > prism-out.txt' })).rejects.toThrow(
+    await expect(runtime.execStart({ assignment_id: id, command: 'echo x > alkaid-out.txt' })).rejects.toThrow(
       /authorization denied/i
     )
   })
@@ -102,12 +102,12 @@ describe('P6 local execution policy', () => {
   it('records the command that produced each execution', async () => {
     await fresh()
     const id = await assignment(['read'])
-    await runtime.execStart({ assignment_id: id, command: 'echo prism-recorded' })
+    await runtime.execStart({ assignment_id: id, command: 'echo alkaid-recorded' })
     const executions = await runtime.engine.listExecutions()
     expect(executions).toHaveLength(1)
-    expect(executions[0]?.command).toBe('echo prism-recorded')
+    expect(executions[0]?.command).toBe('echo alkaid-recorded')
     const view = await runtime.workers()
-    expect(view.executions[0]?.command).toBe('echo prism-recorded')
+    expect(view.executions[0]?.command).toBe('echo alkaid-recorded')
   })
 
   it('requires host approval for a write-class command and refuses when no channel exists', async () => {
@@ -121,7 +121,7 @@ describe('P6 local execution policy', () => {
   it('runs a read command asynchronously, then reports its exit status', async () => {
     await fresh()
     const id = await assignment(['read'])
-    const started = await runtime.execStart({ assignment_id: id, command: 'echo prism-exec-ok' })
+    const started = await runtime.execStart({ assignment_id: id, command: 'echo alkaid-exec-ok' })
     expect(started.execution_id).toBe('x001')
     expect(started.classification.action).toBe('read')
 
@@ -130,7 +130,7 @@ describe('P6 local execution policy', () => {
       await new Promise((r) => setTimeout(r, 50))
       out = await runtime.execOutput(started.execution_id)
     }
-    expect(out.chunk).toContain('prism-exec-ok')
+    expect(out.chunk).toContain('alkaid-exec-ok')
     expect(out.status).toBe('done')
     expect(out.exit_code).toBe(0)
     expect(out.cursor).toBeGreaterThan(0)
@@ -175,7 +175,7 @@ describe('P6 local execution policy', () => {
   it('an explicit host approval lets a write-class command proceed', async () => {
     await fresh({ approval: { request: async () => ({ approved: true }) } })
     const id = await assignment(['run', 'write'])
-    const started = await runtime.execStart({ assignment_id: id, command: 'echo ok > prism-approved.txt' })
+    const started = await runtime.execStart({ assignment_id: id, command: 'echo ok > alkaid-approved.txt' })
     expect(started.execution_id).toBeTruthy()
     expect(started.confirmed_by).toBe('host')
     let out = await runtime.execOutput(started.execution_id)
@@ -198,7 +198,7 @@ describe('P6 local execution policy', () => {
       }
     })
     const id = await assignment(['run', 'write'])
-    const started = await runtime.execStart({ assignment_id: id, command: 'echo ok > prism-standing.txt' })
+    const started = await runtime.execStart({ assignment_id: id, command: 'echo ok > alkaid-standing.txt' })
     expect(asked).toBe(0)
     expect(started.confirmed_by).toBe('standing')
     let out = await runtime.execOutput(started.execution_id)
@@ -215,7 +215,7 @@ describe('P6 local execution policy', () => {
     // separates "pre-authorized" from "anything goes".
     await fresh({ preAuthorized: true })
     const id = await assignment(['scan'])
-    await expect(runtime.execStart({ assignment_id: id, command: 'echo x > prism-out.txt' })).rejects.toThrow(
+    await expect(runtime.execStart({ assignment_id: id, command: 'echo x > alkaid-out.txt' })).rejects.toThrow(
       /authorization denied/i
     )
   })

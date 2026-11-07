@@ -1,4 +1,4 @@
-# Prism bundle patch — the GLOBAL layer.
+# Alkaid bundle patch — the GLOBAL layer.
 #
 # One self-contained package: every row below resolves inside this package, so
 # the bundle installs from a single directory. Preset declarations live in
@@ -6,15 +6,15 @@
 # preset is a row whose `plugins` list is the agent composition.
 #
 # What this row does NOT do: register tools. Tool surface belongs to the agent
-# presets, so an ordinary coding/standard/PPT session never sees a prism_* tool.
+# presets, so an ordinary coding/standard/PPT session never sees a alkaid_* tool.
 
 - insert:
-    - id: prism-host
-      name: 'dsh-prism'
-    # Read-only HTTP views of `.prism/` for the web client. Separate row so the
+    - id: alkaid-host
+      name: 'dsh-alkaid'
+    # Read-only HTTP views of `.alkaid/` for the web client. Separate row so the
     # UI degrades to "absent" instead of pending in profiles without a webServer
     # (headless / ACP): the host row above still activates there.
-    - id: prism-web
-      name: 'dsh-prism/web'
+    - id: alkaid-web
+      name: 'dsh-alkaid/web'
       inject:
         - webServer

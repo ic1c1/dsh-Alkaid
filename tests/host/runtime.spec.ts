@@ -2,12 +2,12 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { PrismRuntime, rootFor, renderWorkerBrief, type NativeOps } from '../../src/host/runtime'
-import { PrismEngine } from '../../src/engine/engine'
+import { AlkaidRuntime, rootFor, renderWorkerBrief, type NativeOps } from '../../src/host/runtime'
+import { AlkaidEngine } from '../../src/engine/engine'
 import { OutboxRunner } from '../../src/runtime/outbox'
 
 let dir: string
-let runtime: PrismRuntime
+let runtime: AlkaidRuntime
 
 function fakeOps(log: string[] = []): NativeOps {
   return {
@@ -25,8 +25,8 @@ function fakeOps(log: string[] = []): NativeOps {
 }
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'prism-runtime-'))
-  runtime = new PrismRuntime({ root: rootFor(dir), cwd: dir })
+  dir = await mkdtemp(join(tmpdir(), 'alkaid-runtime-'))
+  runtime = new AlkaidRuntime({ root: rootFor(dir), cwd: dir })
   await runtime.init('acme', 'find the auth bypass', 'SOE-42')
 })
 afterEach(async () => {
@@ -70,7 +70,7 @@ describe('P3 structured control loop', () => {
       { intent_id: intent!.id, mandate_id: m.id, brief: 'GET /login and report status codes' },
       fakeOps(log)
     )
-    expect(log).toEqual(['spawn:prism-worker'])
+    expect(log).toEqual(['spawn:alkaid-worker'])
     expect(dispatched.assignment.status).toBe('running')
     expect(dispatched.assignment.worker_session).toBe('sess-worker-1')
 
@@ -242,7 +242,7 @@ describe('P3 structured control loop', () => {
     })
     expect(brief).toContain('<<UNTRUSTED_DATA>>')
     expect(brief).toContain('<<END_UNTRUSTED_DATA>>')
-    expect(brief).toContain('<prism-assignment')
+    expect(brief).toContain('<alkaid-assignment')
   })
 })
 
@@ -304,7 +304,7 @@ describe('restart reconciliation is a commander-side concern', () => {
 
     // The worker opens the same directory through its own runtime. With recovery
     // on, that open would demote the commander's live assignment.
-    const workerSide = new PrismRuntime({ root: rootFor(dir), cwd: dir, reconcileOnOpen: false })
+    const workerSide = new AlkaidRuntime({ root: rootFor(dir), cwd: dir, reconcileOnOpen: false })
     const report = await workerSide.ensure()
     expect(report.interrupted).toEqual([])
 
@@ -316,7 +316,7 @@ describe('restart reconciliation is a commander-side concern', () => {
     // Build the state the way a dead process would have left it: engine only, no
     // runtime — on a directory no runtime in this process has opened yet.
     const strandedDir = join(dir, 'stranded')
-    const engine = new PrismEngine(rootFor(strandedDir))
+    const engine = new AlkaidEngine(rootFor(strandedDir))
     await engine.init('acme', 'g', 'SOE-1')
     await engine.createMandate({
       policy_version: 'v1',
@@ -329,7 +329,7 @@ describe('restart reconciliation is a commander-side concern', () => {
     const stranded = await engine.createAssignment({ intent_id: intent.id, mandate_id: 'md001', backend: 'local' })
     await engine.bindWorkerSession(stranded.id, 'worker-dead')
 
-    const reopened = new PrismRuntime({ root: rootFor(strandedDir), cwd: strandedDir })
+    const reopened = new AlkaidRuntime({ root: rootFor(strandedDir), cwd: strandedDir })
     const report = await reopened.ensure()
     expect(report.interrupted).toContain(stranded.id)
     expect((await reopened.engine.getAssignment(stranded.id)).status).toBe('interrupted')
@@ -342,7 +342,7 @@ describe('restart reconciliation is a commander-side concern', () => {
     await runtime.dispatch({ intent_id: intent.id, brief: 'b', mandate_id: 'md001', backend: 'local' }, fakeOps())
     const live = await runtime.engine.getAssignment(intent.claimed_by ?? 'a001')
 
-    const second = new PrismRuntime({ root: rootFor(dir), cwd: dir })
+    const second = new AlkaidRuntime({ root: rootFor(dir), cwd: dir })
     await second.ensure()
     expect((await runtime.engine.getAssignment(live.id)).status).toBe('running')
   })

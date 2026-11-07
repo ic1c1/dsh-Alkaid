@@ -15,7 +15,7 @@ describe('target extraction from a command line', () => {
 
   it('returns nothing for a purely local command, so scope is not invented', () => {
     expect(targetsInCommand('whoami')).toEqual([])
-    expect(targetsInCommand('echo prism-exec-ok')).toEqual([])
+    expect(targetsInCommand('echo alkaid-exec-ok')).toEqual([])
     expect(targetsInCommand('')).toEqual([])
   })
 

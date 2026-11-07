@@ -1,8 +1,8 @@
-// Prism client plugin — the five read-only views (SPEC P8).
+// Alkaid client plugin — the five read-only views (SPEC P8).
 //
 // Plain-JS bundle in the host's documented `window.__ModuleLoader__` format, so
-// it needs no bundler and no typert codegen. It reads `.prism/` through the
-// host's read-only `/prism/view` route (see src/host/webrow.ts).
+// it needs no bundler and no typert codegen. It reads `.alkaid/` through the
+// host's read-only `/alkaid/view` route (see src/host/webrow.ts).
 //
 // Surface: one entry in `conversation.view` — the tab row that already holds
 // 对话/轨迹. That is where the host puts a per-session view, it is scoped to one
@@ -13,12 +13,12 @@
 // header button could hide, but it sat in the top-right corner and was easy to
 // miss, which is exactly what the operator reported.
 //
-// Visuals: one injected sheet (`.prism-root`, `--p-*` tokens) instead of a
+// Visuals: one injected sheet (`.alkaid-root`, `--p-*` tokens) instead of a
 // hundred inline objects. Neutral colours are mixed from the host's own
 // Canvas/CanvasText, so the panel follows the host theme without hardcoding a
 // light or a dark palette.
 window.__ModuleLoader__.load({
-  id: 'dsh-prism',
+  id: 'dsh-alkaid',
   factory(require) {
     const React = require('react')
     const h = React.createElement
@@ -27,13 +27,13 @@ window.__ModuleLoader__.load({
 
     const COPY = {
       zh: {
-        tab: 'Prism',
+        tab: 'Alkaid',
         title: '实时状态',
         refresh: '刷新',
-        loading: '读取 .prism/ …',
+        loading: '读取 .alkaid/ …',
         failed: '读取失败',
-        absent: '此会话没有 Prism engagement',
-        absentHint: '在「Prism 渗透模式」会话里发起一次任务，图谱会自动出现在这里。',
+        absent: '此会话没有 Alkaid engagement',
+        absentHint: '在「Alkaid 渗透模式」会话里发起一次任务，图谱会自动出现在这里。',
         empty: '暂无数据',
         noSession: '未选中会话',
         live: '实时',
@@ -74,13 +74,13 @@ window.__ModuleLoader__.load({
         job: '作业'
       },
       en: {
-        tab: 'Prism',
+        tab: 'Alkaid',
         title: 'Live state',
         refresh: 'Refresh',
-        loading: 'Reading .prism/ …',
+        loading: 'Reading .alkaid/ …',
         failed: 'Read failed',
-        absent: 'No Prism engagement in this session',
-        absentHint: 'Start a task in a Prism session and the graph appears here.',
+        absent: 'No Alkaid engagement in this session',
+        absentHint: 'Start a task in a Alkaid session and the graph appears here.',
         empty: 'No data yet',
         noSession: 'No session selected',
         live: 'live',
@@ -145,7 +145,7 @@ window.__ModuleLoader__.load({
     const LEGEND_KEY = { fact: 'legendFact', intent: 'legendIntent', assignment: 'legendAssignment' }
 
     const CSS = `
-.prism-root {
+.alkaid-root {
   --p-fg: CanvasText;
   --p-line: color-mix(in srgb, CanvasText 14%, transparent);
   --p-line-soft: color-mix(in srgb, CanvasText 8%, transparent);
@@ -164,165 +164,165 @@ window.__ModuleLoader__.load({
   font-size: 13px;
   line-height: 1.45;
 }
-.prism-root *, .prism-root *::before, .prism-root *::after { box-sizing: border-box; }
-.prism-top { flex: 0 0 auto; padding: 14px 18px 10px; border-bottom: 1px solid var(--p-line-soft); }
-.prism-head { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
-.prism-origin { font-size: 14px; font-weight: 650; letter-spacing: -0.01em; white-space: nowrap; }
-.prism-goal {
+.alkaid-root *, .alkaid-root *::before, .alkaid-root *::after { box-sizing: border-box; }
+.alkaid-top { flex: 0 0 auto; padding: 14px 18px 10px; border-bottom: 1px solid var(--p-line-soft); }
+.alkaid-head { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.alkaid-origin { font-size: 14px; font-weight: 650; letter-spacing: -0.01em; white-space: nowrap; }
+.alkaid-goal {
   color: var(--p-muted); font-size: 12.5px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
 }
-.prism-head-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
-.prism-live {
+.alkaid-head-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.alkaid-live {
   display: inline-flex; align-items: center; gap: 5px;
   font-size: 11px; color: var(--p-muted);
   padding: 2px 7px; border-radius: 999px;
   border: 1px solid var(--p-line-soft);
 }
-.prism-live-dot {
+.alkaid-live-dot {
   width: 6px; height: 6px; border-radius: 50%;
   background: #16a34a;
   box-shadow: 0 0 0 3px color-mix(in srgb, #16a34a 18%, transparent);
 }
-.prism-btn {
+.alkaid-btn {
   appearance: none; font: inherit; font-size: 12px; color: var(--p-fg);
   background: transparent; border: 1px solid var(--p-line); border-radius: 7px;
   padding: 4px 10px; cursor: pointer;
   transition: background-color 140ms ease, border-color 140ms ease;
 }
-.prism-btn:hover { background: var(--p-surface-2); border-color: color-mix(in srgb, CanvasText 26%, transparent); }
-.prism-btn:focus-visible { outline: 2px solid var(--p-accent); outline-offset: 2px; }
-.prism-kpi { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
-.prism-kpi-cell {
+.alkaid-btn:hover { background: var(--p-surface-2); border-color: color-mix(in srgb, CanvasText 26%, transparent); }
+.alkaid-btn:focus-visible { outline: 2px solid var(--p-accent); outline-offset: 2px; }
+.alkaid-kpi { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.alkaid-kpi-cell {
   flex: 1 1 0; min-width: 104px;
   border: 1px solid var(--p-line-soft); border-radius: 9px;
   padding: 7px 10px 8px; background: var(--p-surface);
 }
-.prism-kpi-num {
+.alkaid-kpi-num {
   font-size: 19px; font-weight: 620; letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums; line-height: 1.15;
 }
-.prism-kpi-label {
+.alkaid-kpi-label {
   margin-top: 1px; font-size: 10.5px; letter-spacing: 0.04em;
   text-transform: uppercase; color: var(--p-faint);
 }
-.prism-tabs {
+.alkaid-tabs {
   flex: 0 0 auto; display: flex; gap: 2px; align-items: center;
   padding: 8px 18px; border-bottom: 1px solid var(--p-line-soft); overflow-x: auto;
 }
-.prism-tab {
+.alkaid-tab {
   appearance: none; font: inherit; font-size: 12.5px; color: var(--p-muted);
   background: transparent; border: 0; padding: 5px 11px; border-radius: 7px;
   cursor: pointer; white-space: nowrap;
   transition: color 140ms ease, background-color 140ms ease;
 }
-.prism-tab:hover { color: var(--p-fg); background: var(--p-surface-2); }
-.prism-tab[aria-selected="true"] {
+.alkaid-tab:hover { color: var(--p-fg); background: var(--p-surface-2); }
+.alkaid-tab[aria-selected="true"] {
   color: var(--p-fg); background: var(--p-surface-2);
   box-shadow: inset 0 -2px 0 0 var(--p-accent); font-weight: 600;
 }
-.prism-tab:focus-visible { outline: 2px solid var(--p-accent); outline-offset: 1px; }
-.prism-tab-count { margin-left: 5px; font-size: 11px; color: var(--p-faint); font-variant-numeric: tabular-nums; }
-.prism-body {
+.alkaid-tab:focus-visible { outline: 2px solid var(--p-accent); outline-offset: 1px; }
+.alkaid-tab-count { margin-left: 5px; font-size: 11px; color: var(--p-faint); font-variant-numeric: tabular-nums; }
+.alkaid-body {
   flex: 1 1 auto; min-height: 0; overflow: auto;
   padding: 14px 18px 88px; scrollbar-width: thin;
 }
-.prism-body::-webkit-scrollbar { width: 10px; height: 10px; }
-.prism-body::-webkit-scrollbar-thumb {
+.alkaid-body::-webkit-scrollbar { width: 10px; height: 10px; }
+.alkaid-body::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, CanvasText 18%, transparent);
   border-radius: 6px; border: 3px solid transparent; background-clip: content-box;
 }
-.prism-card { border: 1px solid var(--p-line-soft); border-radius: 10px; background: var(--p-surface); overflow: hidden; }
-.prism-card-head {
+.alkaid-card { border: 1px solid var(--p-line-soft); border-radius: 10px; background: var(--p-surface); overflow: hidden; }
+.alkaid-card-head {
   display: flex; align-items: center; gap: 8px; padding: 8px 12px;
   border-bottom: 1px solid var(--p-line-soft);
   font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--p-faint);
 }
-.prism-card-head .prism-count {
+.alkaid-card-head .alkaid-count {
   margin-left: auto; letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums;
 }
-.prism-row {
+.alkaid-row {
   display: flex; align-items: flex-start; gap: 10px;
   padding: 8px 12px; border-top: 1px solid var(--p-line-soft);
 }
-.prism-row:first-child { border-top: 0; }
-.prism-row:hover { background: var(--p-surface-2); }
-.prism-mono { font-family: var(--p-mono); font-size: 11.5px; letter-spacing: -0.01em; }
-.prism-id { color: var(--p-faint); flex: 0 0 auto; padding-top: 1px; }
-.prism-row-main { min-width: 0; flex: 1 1 auto; }
-.prism-row-title {
+.alkaid-row:first-child { border-top: 0; }
+.alkaid-row:hover { background: var(--p-surface-2); }
+.alkaid-mono { font-family: var(--p-mono); font-size: 11.5px; letter-spacing: -0.01em; }
+.alkaid-id { color: var(--p-faint); flex: 0 0 auto; padding-top: 1px; }
+.alkaid-row-main { min-width: 0; flex: 1 1 auto; }
+.alkaid-row-title {
   font-size: 12.5px; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
-.prism-row-sub {
+.alkaid-row-sub {
   margin-top: 2px; font-size: 11.5px; color: var(--p-muted); overflow-wrap: anywhere;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
-.prism-chip {
+.alkaid-chip {
   display: inline-flex; align-items: center; gap: 5px;
   font-size: 11px; line-height: 16px; padding: 1px 7px; border-radius: 999px;
   border: 1px solid var(--p-line-soft); color: var(--p-muted); white-space: nowrap;
 }
-.prism-dot { width: 6px; height: 6px; border-radius: 50%; flex: 0 0 auto; }
-.prism-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(244px, 1fr)); }
-.prism-group-title {
+.alkaid-dot { width: 6px; height: 6px; border-radius: 50%; flex: 0 0 auto; }
+.alkaid-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(244px, 1fr)); }
+.alkaid-group-title {
   display: flex; align-items: center; gap: 6px; margin: 0 0 6px;
   font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--p-faint);
 }
-.prism-empty-cell {
+.alkaid-empty-cell {
   border: 1px dashed var(--p-line); border-radius: 9px;
   padding: 10px 12px; color: var(--p-faint); font-size: 12px;
 }
-.prism-graph-wrap { position: relative; }
-.prism-graph-meta {
+.alkaid-graph-wrap { position: relative; }
+.alkaid-graph-meta {
   text-align: right; font-size: 11.5px; color: var(--p-faint);
   margin-bottom: 6px; font-variant-numeric: tabular-nums;
 }
-.prism-graph { display: block; width: 100%; height: auto; }
-.prism-node { cursor: pointer; }
-.prism-node:focus { outline: none; }
-.prism-node rect.prism-node-box {
+.alkaid-graph { display: block; width: 100%; height: auto; }
+.alkaid-node { cursor: pointer; }
+.alkaid-node:focus { outline: none; }
+.alkaid-node rect.alkaid-node-box {
   fill: color-mix(in srgb, CanvasText 4%, transparent);
   stroke: var(--p-line); stroke-width: 1;
   transition: fill 120ms ease, stroke 120ms ease;
 }
-.prism-node:hover rect.prism-node-box,
-.prism-node:focus-visible rect.prism-node-box { fill: color-mix(in srgb, CanvasText 9%, transparent); }
-.prism-node[data-selected="true"] rect.prism-node-box { stroke: var(--p-accent); stroke-width: 1.6; }
-.prism-node text { fill: currentColor; }
-.prism-edge { fill: none; stroke: currentColor; stroke-width: 1.1; }
-.prism-detail {
+.alkaid-node:hover rect.alkaid-node-box,
+.alkaid-node:focus-visible rect.alkaid-node-box { fill: color-mix(in srgb, CanvasText 9%, transparent); }
+.alkaid-node[data-selected="true"] rect.alkaid-node-box { stroke: var(--p-accent); stroke-width: 1.6; }
+.alkaid-node text { fill: currentColor; }
+.alkaid-edge { fill: none; stroke: currentColor; stroke-width: 1.1; }
+.alkaid-detail {
   margin-top: 12px; border: 1px solid var(--p-line-soft);
   border-left: 3px solid var(--p-accent); border-radius: 9px;
   padding: 9px 12px; background: var(--p-surface);
 }
-.prism-detail-head { display: flex; align-items: center; gap: 8px; font-size: 12px; }
-.prism-detail-body { margin-top: 4px; font-size: 12px; color: var(--p-muted); overflow-wrap: anywhere; }
-.prism-bar { height: 6px; border-radius: 999px; background: var(--p-surface-2); overflow: hidden; margin-top: 5px; }
-.prism-bar-fill { height: 100%; border-radius: 999px; }
-.prism-absent {
+.alkaid-detail-head { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.alkaid-detail-body { margin-top: 4px; font-size: 12px; color: var(--p-muted); overflow-wrap: anywhere; }
+.alkaid-bar { height: 6px; border-radius: 999px; background: var(--p-surface-2); overflow: hidden; margin-top: 5px; }
+.alkaid-bar-fill { height: 100%; border-radius: 999px; }
+.alkaid-absent {
   flex: 1 1 auto; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 8px;
   padding: 48px 24px; text-align: center; color: var(--p-muted);
 }
-.prism-absent-title { font-size: 13.5px; color: var(--p-fg); }
-.prism-absent-hint { font-size: 12px; max-width: 380px; }
-.prism-foot {
+.alkaid-absent-title { font-size: 13.5px; color: var(--p-fg); }
+.alkaid-absent-hint { font-size: 12px; max-width: 380px; }
+.alkaid-foot {
   flex: 0 0 auto; display: flex; align-items: center; gap: 8px;
   padding: 7px 18px; border-top: 1px solid var(--p-line-soft);
   font-size: 11px; color: var(--p-faint);
 }
-.prism-foot .prism-spacer { margin-left: auto; }
-@media (prefers-reduced-motion: reduce) { .prism-root * { transition: none !important; } }
+.alkaid-foot .alkaid-spacer { margin-left: auto; }
+@media (prefers-reduced-motion: reduce) { .alkaid-root * { transition: none !important; } }
 `
 
     /** Inject the sheet once per document; headless contexts simply skip it. */
     function injectStyles() {
       try {
         if (typeof document === 'undefined' || typeof document.createElement !== 'function') return
-        if (typeof document.getElementById === 'function' && document.getElementById('prism-style') !== null) return
+        if (typeof document.getElementById === 'function' && document.getElementById('alkaid-style') !== null) return
         const el = document.createElement('style')
-        el.id = 'prism-style'
+        el.id = 'alkaid-style'
         el.textContent = CSS
         const parent = document.head || document.documentElement
         if (parent !== null && parent !== undefined && typeof parent.appendChild === 'function') parent.appendChild(el)
@@ -335,9 +335,9 @@ window.__ModuleLoader__.load({
     let basePath = null
     function candidatePaths() {
       if (basePath !== null) return [basePath]
-      const paths = ['/prism/view']
+      const paths = ['/alkaid/view']
       try {
-        const absolute = new URL('prism/view', document.baseURI).toString()
+        const absolute = new URL('alkaid/view', document.baseURI).toString()
         if (!paths.includes(absolute)) paths.push(absolute)
       } catch {
         /* relative only */
@@ -456,13 +456,13 @@ window.__ModuleLoader__.load({
     }
 
     function Dot(props) {
-      return h('span', { className: 'prism-dot', style: { background: props.color ?? '#64748b' }, 'aria-hidden': 'true' })
+      return h('span', { className: 'alkaid-dot', style: { background: props.color ?? '#64748b' }, 'aria-hidden': 'true' })
     }
 
     function Chip(props) {
       return h(
         'span',
-        { className: 'prism-chip' },
+        { className: 'alkaid-chip' },
         props.color === undefined ? null : h(Dot, { color: props.color }),
         props.children
       )
@@ -475,27 +475,27 @@ window.__ModuleLoader__.load({
     function Card(props) {
       return h(
         'section',
-        { className: 'prism-card' },
+        { className: 'alkaid-card' },
         props.title === undefined
           ? null
           : h(
               'header',
-              { className: 'prism-card-head' },
+              { className: 'alkaid-card-head' },
               props.title,
-              props.count === undefined ? null : h('span', { className: 'prism-count' }, String(props.count))
+              props.count === undefined ? null : h('span', { className: 'alkaid-count' }, String(props.count))
             ),
         props.children
       )
     }
 
     function Empty(props) {
-      return h('div', { className: 'prism-empty-cell' }, props.text ?? props.t.empty)
+      return h('div', { className: 'alkaid-empty-cell' }, props.text ?? props.t.empty)
     }
 
     function Absent(props) {
       return h(
         'div',
-        { className: 'prism-absent' },
+        { className: 'alkaid-absent' },
         h(
           'svg',
           { width: 40, height: 40, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.4, 'aria-hidden': 'true' },
@@ -504,8 +504,8 @@ window.__ModuleLoader__.load({
           h('circle', { cx: 18, cy: 18, r: 2.4, opacity: 0.45 }),
           h('path', { d: 'M8.3 11.2 15.7 6.8M8.3 12.8 15.7 17.2', opacity: 0.4 })
         ),
-        h('div', { className: 'prism-absent-title' }, props.title ?? props.t.absent),
-        props.hint === '' ? null : h('div', { className: 'prism-absent-hint' }, props.hint ?? props.t.absentHint)
+        h('div', { className: 'alkaid-absent-title' }, props.title ?? props.t.absent),
+        props.hint === '' ? null : h('div', { className: 'alkaid-absent-hint' }, props.hint ?? props.t.absentHint)
       )
     }
 
@@ -581,14 +581,14 @@ window.__ModuleLoader__.load({
       return h(
         'div',
         null,
-        h('div', { className: 'prism-graph-meta' }, `${nodes.length} ${t.nodes} · ${edges.length} ${t.edges}${activityText}`),
+        h('div', { className: 'alkaid-graph-meta' }, `${nodes.length} ${t.nodes} · ${edges.length} ${t.edges}${activityText}`),
         h(
           'div',
-          { className: 'prism-card prism-graph-wrap', style: { padding: '14px 14px 10px' } },
+          { className: 'alkaid-card alkaid-graph-wrap', style: { padding: '14px 14px 10px' } },
           h(
             'svg',
             {
-              className: 'prism-graph',
+              className: 'alkaid-graph',
               viewBox: `-4 -4 ${layout.width + 8} ${layout.height + 8}`,
               style: { maxWidth: layout.width + 8 },
               role: 'img',
@@ -606,7 +606,7 @@ window.__ModuleLoader__.load({
                     y: 13,
                     fontSize: 10.5,
                     letterSpacing: '0.06em',
-                    className: 'prism-mono',
+                    className: 'alkaid-mono',
                     opacity: 0.62
                   },
                   t[LEGEND_KEY[kind]]
@@ -620,7 +620,7 @@ window.__ModuleLoader__.load({
               const lit = hover !== null && (edge.from === hover || edge.to === hover)
               return h('path', {
                 key: `e${index}`,
-                className: 'prism-edge',
+                className: 'alkaid-edge',
                 d: edgePath(from, to),
                 strokeOpacity: lit ? 0.6 : hover === null ? 0.22 : 0.07,
                 strokeDasharray: edge.kind === 'result' ? '4 3' : undefined
@@ -635,7 +635,7 @@ window.__ModuleLoader__.load({
                 'g',
                 {
                   key: node.id,
-                  className: 'prism-node',
+                  className: 'alkaid-node',
                   transform: `translate(${position.x},${position.y})`,
                   opacity: dim(node.id),
                   'data-selected': selected === node.id ? 'true' : 'false',
@@ -653,10 +653,10 @@ window.__ModuleLoader__.load({
                     toggle()
                   }
                 },
-                h('rect', { className: 'prism-node-box', width: NODE_W, height: NODE_H, rx: 9 }),
+                h('rect', { className: 'alkaid-node-box', width: NODE_W, height: NODE_H, rx: 9 }),
                 h('rect', { width: 3, height: NODE_H - 12, x: 1.5, y: 6, rx: 1.5, fill: color, opacity: 0.9 }),
                 h('circle', { cx: 15, cy: NODE_H / 2, r: 3.2, fill: color }),
-                h('text', { x: 26, y: 16, fontSize: 10.5, className: 'prism-mono', opacity: 0.5 }, fit(node.id, 96, 10.5)),
+                h('text', { x: 26, y: 16, fontSize: 10.5, className: 'alkaid-mono', opacity: 0.5 }, fit(node.id, 96, 10.5)),
                 h('text', { x: 26, y: 31, fontSize: 11.5 }, fit(node.label, NODE_W - 38, 11.5)),
                 h('title', null, `${node.kind} · ${node.state}\n${node.id}\n${node.label}`)
               )
@@ -667,16 +667,16 @@ window.__ModuleLoader__.load({
           ? h('p', { style: { margin: '8px 2px 0', fontSize: 11.5, color: 'var(--p-faint)' } }, t.selectHint)
           : h(
               'div',
-              { className: 'prism-detail' },
+              { className: 'alkaid-detail' },
               h(
                 'div',
-                { className: 'prism-detail-head' },
+                { className: 'alkaid-detail-head' },
                 h(Dot, { color: picked.kind === 'intent' ? stateColor(picked.state) : KIND_COLOR[picked.kind] }),
-                h('span', { className: 'prism-mono' }, picked.id),
+                h('span', { className: 'alkaid-mono' }, picked.id),
                 h(Chip, null, picked.kind),
                 h(StateChip, { state: picked.state })
               ),
-              h('div', { className: 'prism-detail-body' }, picked.label)
+              h('div', { className: 'alkaid-detail-body' }, picked.label)
             )
       )
     }
@@ -701,28 +701,28 @@ window.__ModuleLoader__.load({
             { key, style: { flex: basis, minWidth: 0 } },
             h(
               'h3',
-              { className: 'prism-group-title' },
+              { className: 'alkaid-group-title' },
               h(Dot, { color: stateColor(key) }),
               key,
               h('span', { style: { marginLeft: 'auto', fontVariantNumeric: 'tabular-nums' } }, String(list.length))
             ),
             list.length === 0
-              ? h('div', { className: 'prism-empty-cell' }, '—')
+              ? h('div', { className: 'alkaid-empty-cell' }, '—')
               : h(
                   'div',
-                  { className: 'prism-card' },
+                  { className: 'alkaid-card' },
                   list.map((intent) =>
                     h(
                       'div',
-                      { className: 'prism-row', key: intent.id },
-                      h('span', { className: 'prism-id prism-mono' }, intent.id),
+                      { className: 'alkaid-row', key: intent.id },
+                      h('span', { className: 'alkaid-id alkaid-mono' }, intent.id),
                       h(
                         'div',
-                        { className: 'prism-row-main' },
-                        h('div', { className: 'prism-row-title' }, clip(intent.description, 120)),
+                        { className: 'alkaid-row-main' },
+                        h('div', { className: 'alkaid-row-title' }, clip(intent.description, 120)),
                         h(
                           'div',
-                          { className: 'prism-row-sub' },
+                          { className: 'alkaid-row-sub' },
                           `${(intent.from ?? []).length} ← ${intent.to ?? '—'}${intent.confirm ? ' · confirm' : ''}`
                         )
                       )
@@ -757,24 +757,24 @@ window.__ModuleLoader__.load({
             : assignments.map((assignment) =>
                 h(
                   'div',
-                  { className: 'prism-row', key: assignment.id },
-                  h('span', { className: 'prism-id prism-mono' }, assignment.id),
+                  { className: 'alkaid-row', key: assignment.id },
+                  h('span', { className: 'alkaid-id alkaid-mono' }, assignment.id),
                   h(
                     'div',
-                    { className: 'prism-row-main' },
+                    { className: 'alkaid-row-main' },
                     h(
                       'div',
                       {
-                        className: 'prism-row-title',
+                        className: 'alkaid-row-title',
                         style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }
                       },
                       h(StateChip, { state: assignment.status }),
-                      h('span', { className: 'prism-mono' }, assignment.intent_id),
+                      h('span', { className: 'alkaid-mono' }, assignment.intent_id),
                       h('span', { style: { color: 'var(--p-muted)', fontSize: 11.5 } }, assignment.backend)
                     ),
                     h(
                       'div',
-                      { className: 'prism-row-sub' },
+                      { className: 'alkaid-row-sub' },
                       [
                         `${t.mandate} ${assignment.mandate_id}`,
                         `${t.attempts} ${assignment.attempts}`,
@@ -804,24 +804,24 @@ window.__ModuleLoader__.load({
               : executions.map((execution) =>
                   h(
                     'div',
-                    { className: 'prism-row', key: execution.id },
-                    h('span', { className: 'prism-id prism-mono' }, execution.id),
+                    { className: 'alkaid-row', key: execution.id },
+                    h('span', { className: 'alkaid-id alkaid-mono' }, execution.id),
                     h(
                       'div',
-                      { className: 'prism-row-main' },
+                      { className: 'alkaid-row-main' },
                       h(
                         'div',
-                        { className: 'prism-row-title', style: { display: 'flex', gap: 8, alignItems: 'center' } },
+                        { className: 'alkaid-row-title', style: { display: 'flex', gap: 8, alignItems: 'center' } },
                         h(StateChip, { state: execution.status }),
-                        h('span', { className: 'prism-mono', style: { color: 'var(--p-muted)' } }, execution.assignment_id)
+                        h('span', { className: 'alkaid-mono', style: { color: 'var(--p-muted)' } }, execution.assignment_id)
                       ),
                       h(
                         'div',
-                        { className: 'prism-row-sub' },
+                        { className: 'alkaid-row-sub' },
                         joinParts([
                           execution.command === undefined || execution.command === ''
                             ? null
-                            : h('code', { className: 'prism-mono' }, clip(execution.command, 80)),
+                            : h('code', { className: 'alkaid-mono' }, clip(execution.command, 80)),
                           `${t.cursor} ${execution.output_cursor}`,
                           execution.job_ref === null || execution.job_ref === undefined
                             ? null
@@ -852,18 +852,18 @@ window.__ModuleLoader__.load({
           : items.map((item) =>
               h(
                 'div',
-                { className: 'prism-row', key: item.id },
-                h('span', { className: 'prism-id prism-mono' }, item.id),
+                { className: 'alkaid-row', key: item.id },
+                h('span', { className: 'alkaid-id alkaid-mono' }, item.id),
                 h(
                   'div',
-                  { className: 'prism-row-main' },
-                  h('div', { className: 'prism-row-title' }, clip(item.title, 140)),
-                  h('div', { className: 'prism-row-sub' }, clip(item.summary, 240)),
+                  { className: 'alkaid-row-main' },
+                  h('div', { className: 'alkaid-row-title' }, clip(item.title, 140)),
+                  h('div', { className: 'alkaid-row-sub' }, clip(item.summary, 240)),
                   item.path === null || item.path === undefined
                     ? null
                     : h(
                         'div',
-                        { className: 'prism-row-sub prism-mono', style: { color: 'var(--p-faint)' } },
+                        { className: 'alkaid-row-sub alkaid-mono', style: { color: 'var(--p-faint)' } },
                         `${clip(item.path, 96)}${
                           item.bytes === undefined || item.bytes === null ? '' : ` · ${item.bytes} B`
                         }`
@@ -879,9 +879,9 @@ window.__ModuleLoader__.load({
       const ratio = total > 0 ? Math.min(1, value / total) : 0
       return h(
         'div',
-        { className: 'prism-bar' },
+        { className: 'alkaid-bar' },
         h('div', {
-          className: 'prism-bar-fill',
+          className: 'alkaid-bar-fill',
           style: {
             width: `${Math.max(ratio * 100, value > 0 ? 3 : 0)}%`,
             background: 'color-mix(in srgb, var(--p-accent) 55%, transparent)'
@@ -903,13 +903,13 @@ window.__ModuleLoader__.load({
           : keys.map((key) =>
               h(
                 'div',
-                { className: 'prism-row', key },
+                { className: 'alkaid-row', key },
                 h(
                   'div',
-                  { className: 'prism-row-main' },
+                  { className: 'alkaid-row-main' },
                   h(
                     'div',
-                    { className: 'prism-row-title', style: { display: 'flex', alignItems: 'center', gap: 8 } },
+                    { className: 'alkaid-row-title', style: { display: 'flex', alignItems: 'center', gap: 8 } },
                     h(StateChip, { state: key }),
                     h('span', { style: { marginLeft: 'auto', fontVariantNumeric: 'tabular-nums' } }, String(record[key]))
                   ),
@@ -934,13 +934,13 @@ window.__ModuleLoader__.load({
         null,
         h(
           'div',
-          { className: 'prism-kpi', style: { marginTop: 0, marginBottom: 12 } },
+          { className: 'alkaid-kpi', style: { marginTop: 0, marginBottom: 12 } },
           metrics.map(([label, value]) =>
             h(
               'div',
-              { className: 'prism-kpi-cell', key: label },
-              h('div', { className: 'prism-kpi-num' }, String(value)),
-              h('div', { className: 'prism-kpi-label' }, label)
+              { className: 'alkaid-kpi-cell', key: label },
+              h('div', { className: 'alkaid-kpi-num' }, String(value)),
+              h('div', { className: 'alkaid-kpi-label' }, label)
             )
           )
         ),
@@ -960,18 +960,18 @@ window.__ModuleLoader__.load({
                   .map((report) =>
                     h(
                       'div',
-                      { className: 'prism-row', key: report.id },
-                      h('span', { className: 'prism-id prism-mono' }, report.id),
+                      { className: 'alkaid-row', key: report.id },
+                      h('span', { className: 'alkaid-id alkaid-mono' }, report.id),
                       h(
                         'div',
-                        { className: 'prism-row-main' },
+                        { className: 'alkaid-row-main' },
                         h(
                           'div',
-                          { className: 'prism-row-title', style: { display: 'flex', gap: 8, alignItems: 'center' } },
+                          { className: 'alkaid-row-title', style: { display: 'flex', gap: 8, alignItems: 'center' } },
                           h(StateChip, { state: report.kind }),
-                          h('span', { className: 'prism-mono', style: { color: 'var(--p-muted)' } }, report.assignment_id)
+                          h('span', { className: 'alkaid-mono', style: { color: 'var(--p-muted)' } }, report.assignment_id)
                         ),
-                        h('div', { className: 'prism-row-sub' }, clip(report.text, 240))
+                        h('div', { className: 'alkaid-row-sub' }, clip(report.text, 240))
                       )
                     )
                   )
@@ -997,13 +997,13 @@ window.__ModuleLoader__.load({
     function Kpi(props) {
       return h(
         'div',
-        { className: 'prism-kpi' },
+        { className: 'alkaid-kpi' },
         props.cells.map((cell) =>
           h(
             'div',
-            { className: 'prism-kpi-cell', key: cell.label },
-            h('div', { className: 'prism-kpi-num' }, String(cell.value)),
-            h('div', { className: 'prism-kpi-label' }, cell.label)
+            { className: 'alkaid-kpi-cell', key: cell.label },
+            h('div', { className: 'alkaid-kpi-num' }, String(cell.value)),
+            h('div', { className: 'alkaid-kpi-label' }, cell.label)
           )
         )
       )
@@ -1032,7 +1032,7 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function PrismView(props) {
+    function AlkaidView(props) {
       const t = props.t
       const propSession = typeof props.sessionId === 'string' && props.sessionId.length > 0 ? props.sessionId : null
       const liveSession = useLiveSessionId(props)
@@ -1051,8 +1051,8 @@ window.__ModuleLoader__.load({
       if (sessionId === null) {
         return h(
           'div',
-          { className: 'prism-absent' },
-          h('div', { className: 'prism-absent-hint' }, t.loading)
+          { className: 'alkaid-absent' },
+          h('div', { className: 'alkaid-absent-hint' }, t.loading)
         )
       }
 
@@ -1103,24 +1103,24 @@ window.__ModuleLoader__.load({
       return h(
         'div',
         {
-          className: 'prism-root',
+          className: 'alkaid-root',
           'data-session': sessionId,
           'data-live': liveSession ?? '',
           'data-prop-session': propSession ?? ''
         },
         h(
           'header',
-          { className: 'prism-top' },
+          { className: 'alkaid-top' },
           h(
             'div',
-            { className: 'prism-head' },
-            h('span', { className: 'prism-origin' }, (boardPayload && boardPayload.origin) || 'Prism'),
-            h('span', { className: 'prism-goal' }, (boardPayload && boardPayload.goal) || ''),
+            { className: 'alkaid-head' },
+            h('span', { className: 'alkaid-origin' }, (boardPayload && boardPayload.origin) || 'Alkaid'),
+            h('span', { className: 'alkaid-goal' }, (boardPayload && boardPayload.goal) || ''),
             h(
               'div',
-              { className: 'prism-head-actions' },
-              h('span', { className: 'prism-live', title: '4s' }, h('span', { className: 'prism-live-dot' }), t.live),
-              h('button', { type: 'button', className: 'prism-btn', onClick: refresh, 'aria-label': t.refresh }, t.refresh)
+              { className: 'alkaid-head-actions' },
+              h('span', { className: 'alkaid-live', title: '4s' }, h('span', { className: 'alkaid-live-dot' }), t.live),
+              h('button', { type: 'button', className: 'alkaid-btn', onClick: refresh, 'aria-label': t.refresh }, t.refresh)
             )
           ),
           board.status === 'ok'
@@ -1137,7 +1137,7 @@ window.__ModuleLoader__.load({
         ),
         h(
           'nav',
-          { className: 'prism-tabs', role: 'tablist', 'aria-label': t.title },
+          { className: 'alkaid-tabs', role: 'tablist', 'aria-label': t.title },
           VIEW_IDS.map((id) =>
             h(
               'button',
@@ -1145,7 +1145,7 @@ window.__ModuleLoader__.load({
                 key: id,
                 type: 'button',
                 role: 'tab',
-                className: 'prism-tab',
+                className: 'alkaid-tab',
                 'aria-selected': tab === id ? 'true' : 'false',
                 onClick: () => setTab(id),
                 onKeyDown: (event) => {
@@ -1160,13 +1160,13 @@ window.__ModuleLoader__.load({
                 }
               },
               t[id],
-              counts[id] > 0 ? h('span', { className: 'prism-tab-count' }, String(counts[id])) : null
+              counts[id] > 0 ? h('span', { className: 'alkaid-tab-count' }, String(counts[id])) : null
             )
           )
         ),
         h(
           'div',
-          { className: 'prism-body', role: 'tabpanel', 'aria-label': t[tab] },
+          { className: 'alkaid-body', role: 'tabpanel', 'aria-label': t[tab] },
           state.status === 'loading' && state.payload === null
             ? h('p', { style: { fontSize: 12.5, color: 'var(--p-muted)' } }, t.loading)
             : state.status === 'error'
@@ -1179,9 +1179,9 @@ window.__ModuleLoader__.load({
         ),
         h(
           'footer',
-          { className: 'prism-foot' },
-          h('span', null, `.prism/ · ${t.readOnly}`),
-          h('span', { className: 'prism-spacer' }),
+          { className: 'alkaid-foot' },
+          h('span', null, `.alkaid/ · ${t.readOnly}`),
+          h('span', { className: 'alkaid-spacer' }),
           state.at > 0 ? h('span', null, new Date(state.at).toLocaleTimeString()) : null
         )
       )
@@ -1207,8 +1207,8 @@ window.__ModuleLoader__.load({
         // leakage. `label` is a thunk so it follows the active locale.
         ctx.slots.inject('conversation.view', () =>
           ctx.slots.register(
-            { name: 'conversation.view', id: 'prism', order: 100, label: () => t.tab },
-            (props) => h(PrismView, { ...props, t })
+            { name: 'conversation.view', id: 'alkaid', order: 100, label: () => t.tab },
+            (props) => h(AlkaidView, { ...props, t })
           )
         )
       }

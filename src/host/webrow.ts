@@ -1,4 +1,4 @@
-// Read-only HTTP views of `.prism/` for the web client.
+// Read-only HTTP views of `.alkaid/` for the web client.
 //
 // The five views are served as same-origin JSON instead of a typert `@Remote`
 // surface: generating a Remote contract needs the DSH monorepo's `build:lib`
@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
-import { PrismEngine } from '../engine/engine.js'
+import { AlkaidEngine } from '../engine/engine.js'
 import { liveSessionCwd } from './cwd.js'
 import { buildBoard, buildEvidence, buildGraph, buildReport, buildWorkers } from '../projection/readmodel.js'
 import { redactSecrets } from '../projection/untrusted.js'
@@ -16,7 +16,7 @@ import { redactSecrets } from '../projection/untrusted.js'
 export const VIEW_NAMES = ['board', 'graph', 'frontier', 'workers', 'evidence', 'report'] as const
 export type ViewName = (typeof VIEW_NAMES)[number]
 
-export const ROUTE_PATH = '/prism/view'
+export const ROUTE_PATH = '/alkaid/view'
 
 export interface ViewOk {
   ok: true
@@ -54,9 +54,9 @@ export function parseViewQuery(url: string): { view: ViewName; sessionId: string
   return { view, sessionId }
 }
 
-/** Build the payload for one view from an engagement root (`<cwd>/.prism`). */
+/** Build the payload for one view from an engagement root (`<cwd>/.alkaid`). */
 export async function payloadFor(view: ViewName, root: string): Promise<unknown> {
-  const engine = new PrismEngine(root)
+  const engine = new AlkaidEngine(root)
   switch (view) {
     case 'board':
       return await buildBoard(engine)
@@ -78,10 +78,10 @@ export function serializeView(response: ViewOk | ViewError): string {
   return redactSecrets(JSON.stringify(response))
 }
 
-/** Never create or write anything: the route only reads an existing `.prism/`. */
+/** Never create or write anything: the route only reads an existing `.alkaid/`. */
 export function engagementRootOf(cwd: string): string | null {
   if (typeof cwd !== 'string' || cwd.length === 0 || !isAbsolute(cwd)) return null
-  return join(cwd, '.prism')
+  return join(cwd, '.alkaid')
 }
 
 /**
@@ -125,8 +125,8 @@ function persistedRowsPreset(sessionId: string): string | null {
 
 export type SessionResolver = (sessionId: string) => SessionFacts
 
-/** The only preset whose sessions get the Prism surface (A2). */
-export const PRISM_PRESET = 'prism'
+/** The only preset whose sessions get the Alkaid surface (A2). */
+export const ALKAID_PRESET = 'alkaid'
 
 export interface MinimalRequest {
   method?: string
@@ -176,14 +176,14 @@ export function createViewHandler(resolveFacts: SessionResolver, probe?: (sessio
 
     try {
       const facts = resolveFacts(parsed.sessionId)
-      // A coding/standard/PPT session never sees Prism data, even when its
-      // working directory happens to hold a `.prism/` from another engagement.
-      if (facts.preset !== PRISM_PRESET) {
+      // A coding/standard/PPT session never sees Alkaid data, even when its
+      // working directory happens to hold a `.alkaid/` from another engagement.
+      if (facts.preset !== ALKAID_PRESET) {
         send(200, {
           ok: true,
           view: parsed.view,
           generated_at: new Date().toISOString(),
-          payload: { present: false, reason: 'not-a-prism-session', preset: facts.preset, preset_source: facts.preset_source }
+          payload: { present: false, reason: 'not-a-alkaid-session', preset: facts.preset, preset_source: facts.preset_source }
         })
         return
       }
@@ -192,7 +192,7 @@ export function createViewHandler(resolveFacts: SessionResolver, probe?: (sessio
         send(404, { ok: false, code: 'no-engagement', message: 'this session has no working directory' })
         return
       }
-      const engine = new PrismEngine(root)
+      const engine = new AlkaidEngine(root)
       if (!(await engine.exists())) {
         send(200, {
           ok: true,
@@ -265,15 +265,15 @@ function presetOf(ctx: any, session: any, sessionId: string): { preset: string |
   const rowPreset = persistedRowsPreset(sessionId)
   if (rowPreset !== null) claims.push({ preset: rowPreset, source: 'persisted-rows' })
   if (claims.length === 0) return { preset: null, source: 'none' }
-  // A `prism` claim wins over a lagging default. Both the live projection and the
+  // A `alkaid` claim wins over a lagging default. Both the live projection and the
   // session header can be older than the user's choice: the header records what
   // the session was created with, and switching preset in the UI updates the row
   // without rewriting that header. Verified on a real session whose header says
-  // `standard` while its own banner reads "Prism 渗透模式" and its row says
-  // `prism` — trusting the header there would have hidden a genuine Prism panel.
+  // `standard` while its own banner reads "Alkaid 渗透模式" and its row says
+  // `alkaid` — trusting the header there would have hidden a genuine Alkaid panel.
   // The surface this unlocks is read-only, so the narrower claim is the safe one.
-  const prism = claims.find((claim) => claim.preset === PRISM_PRESET)
-  if (prism !== undefined) return { preset: prism.preset, source: prism.source }
+  const alkaid = claims.find((claim) => claim.preset === ALKAID_PRESET)
+  if (alkaid !== undefined) return { preset: alkaid.preset, source: alkaid.source }
   return { preset: claims[0]!.preset, source: claims[0]!.source }
 }
 
@@ -296,7 +296,7 @@ function stringOrNull(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null
 }
 
-export const name = 'prism-web'
+export const name = 'alkaid-web'
 export const inject = ['webServer']
 
 /** Compact JSON preview so a diagnostic can never return an unbounded body. */
@@ -367,7 +367,7 @@ export function apply(ctx: any): void {
   const handle = createViewHandler(createSessionResolver(ctx), createProber(ctx))
   const route = { kind: 'exact', path: ROUTE_PATH, handler: handle }
   if (typeof ctx.effect === 'function') {
-    ctx.effect(() => webServer.register(route), 'prism: read-only view routes')
+    ctx.effect(() => webServer.register(route), 'alkaid: read-only view routes')
     return
   }
   webServer.register(route)

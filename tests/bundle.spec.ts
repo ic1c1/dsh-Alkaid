@@ -17,7 +17,7 @@ describe('bundle manifest', () => {
     // A string, not an array: the loader vendored with older `dsh` CLI releases
     // does join(packageDir, patchSpec), which throws on an array — and that made
     // `dsh --profile <p> --dump-config` (the README's verify step) unreachable.
-    expect(pkg.name).toBe('dsh-prism')
+    expect(pkg.name).toBe('dsh-alkaid')
     expect(pkg.dsh?.bundle?.patch).toBe(`./${BUNDLE_PATCH_OUTPUT}`)
     expect(Array.isArray(pkg.dsh?.bundle?.patch)).toBe(false)
   })
@@ -35,7 +35,7 @@ describe('bundle manifest', () => {
     expect(Array.isArray(doc)).toBe(true)
     expect(doc.length).toBe(BUNDLE_PATCH_SOURCES.length)
     const ids = doc.flatMap((entry) => entry.insert ?? []).map((row) => row.id)
-    expect(ids).toEqual(['prism-host', 'prism-web', 'preset-prism', 'preset-prism-worker'])
+    expect(ids).toEqual(['alkaid-host', 'alkaid-web', 'preset-alkaid', 'preset-alkaid-worker'])
   })
 
   it('keeps every source layer as a readable, non-empty patch array', () => {
@@ -55,7 +55,7 @@ describe('bundle manifest', () => {
     for (const row of rows) {
       expect(row.name, 'every row needs a package name').toBeTruthy()
       const name = String(row.name)
-      const local = name === 'dsh-prism' || name.startsWith('dsh-prism/')
+      const local = name === 'dsh-alkaid' || name.startsWith('dsh-alkaid/')
       const official = name.startsWith('@deepseek-ai/')
       expect(local || official, `unexpected row package ${name}`).toBe(true)
     }
@@ -85,9 +85,9 @@ describe('bundle manifest', () => {
     for (const entry of parse(read('cordis.patch.yml')) as { insert?: { id?: string; name?: string }[] }[]) {
       for (const row of entry.insert ?? []) rows.push(row)
     }
-    expect(rows.find((row) => row.id === 'prism-host')?.inject).toBeUndefined()
-    const web = rows.find((row) => row.id === 'prism-web')
-    expect(web?.name).toBe('dsh-prism/web')
+    expect(rows.find((row) => row.id === 'alkaid-host')?.inject).toBeUndefined()
+    const web = rows.find((row) => row.id === 'alkaid-web')
+    expect(web?.name).toBe('dsh-alkaid/web')
     expect(web?.inject).toEqual(['webServer'])
   })
 

@@ -2,7 +2,7 @@
 //
 // `dsh.bundle.patch` has two shapes in the wild: a string (the original form,
 // used by every `@deepseek-ai/*` bundle) and an array of paths (added later).
-// dsh-prism shipped the array form, which the loader vendored with the older
+// dsh-alkaid shipped the array form, which the loader vendored with the older
 // `dsh` CLI cannot resolve at all — `join(packageDir, patchSpec)` receives an
 // array and dies with ERR_INVALID_ARG_TYPE, so on a version-skewed machine
 // `dsh --profile <p> --dump-config` (the verification step in the README!) and
@@ -18,8 +18,8 @@
 // cannot silently drift.
 export const BUNDLE_PATCH_SOURCES = [
   './cordis.patch.yml',
-  './presets/prism.patch.yml',
-  './presets/prism-worker.patch.yml'
+  './presets/alkaid.patch.yml',
+  './presets/alkaid-worker.patch.yml'
 ] as const
 
 /** The single file `package.json` declares as `dsh.bundle.patch`. */

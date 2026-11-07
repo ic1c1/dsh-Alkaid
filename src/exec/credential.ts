@@ -9,7 +9,7 @@ import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-/** The slice of the DSH credentials service Prism needs. Never returns a cached value. */
+/** The slice of the DSH credentials service Alkaid needs. Never returns a cached value. */
 export interface CredentialResolver {
   resolve(ref: string): Promise<{ value: string; source: string } | undefined>
   describe?(ref: string): { configured: boolean; source: string; writable: boolean }
@@ -34,7 +34,7 @@ export async function materializeIdentity(ref: string, resolver: CredentialResol
   if (resolved === undefined || typeof resolved.value !== 'string' || resolved.value.length === 0) {
     throw new Error(`credential "${ref}" is not configured or could not be resolved; refusing to connect`)
   }
-  const dir = await mkdtemp(join(tmpdir(), 'prism-id-'))
+  const dir = await mkdtemp(join(tmpdir(), 'alkaid-id-'))
   const identityFile = join(dir, 'identity')
   await writeFile(identityFile, resolved.value, { encoding: 'utf8', mode: 0o600 })
   // A permissive umask can widen the mode; tighten explicitly where the platform

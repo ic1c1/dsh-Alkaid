@@ -1,13 +1,13 @@
-// PrismRuntime — the control surface behind every `prism_*` tool.
+// AlkaidRuntime — the control surface behind every `alkaid_*` tool.
 //
 // Tools stay thin: they parse arguments, resolve the engagement root and call
-// one method here. All domain writes go through PrismEngine, all side effects
+// one method here. All domain writes go through AlkaidEngine, all side effects
 // go through the outbox, and every execution is authorized against the
 // assignment's mandate immediately before it starts. Native DSH capabilities
 // arrive per call (`NativeOps`) so the runtime itself stays testable without a
 // host.
 import { join, resolve } from 'node:path'
-import { PrismEngine } from '../engine/engine.js'
+import { AlkaidEngine } from '../engine/engine.js'
 import { OutboxRunner } from '../runtime/outbox.js'
 import { EventRuntime } from '../runtime/fastpath.js'
 import { reconcile, type RecoveryReport } from '../runtime/recover.js'
@@ -58,7 +58,7 @@ export const denyAllApprovals: ApprovalBroker = {
   request: () => Promise.resolve({ approved: false, detail: 'no approval channel is wired in this host' })
 }
 
-export interface PrismRuntimeOptions {
+export interface AlkaidRuntimeOptions {
   root: string
   /** Working directory used as the cwd for local execution. */
   cwd?: string
@@ -77,7 +77,7 @@ export interface PrismRuntimeOptions {
    * Whether opening this runtime runs restart reconciliation.
    *
    * Recovery is a commander-side concern. A worker-side runtime opens the same
-   * `.prism/` directory, and its reconcile would mark every live assignment
+   * `.alkaid/` directory, and its reconcile would mark every live assignment
    * `interrupted` — the worker's own included — because it cannot tell "the
    * previous process died" from "another agent is working right now". A real run
    * showed exactly that: intents closed correctly but the board said
@@ -87,7 +87,7 @@ export interface PrismRuntimeOptions {
   /**
    * Standing authorization.
    *
-   * Prism is installed for engagements that are already authorized, so the
+   * Alkaid is installed for engagements that are already authorized, so the
    * interactive gate is friction rather than safety: it fires on init, on every
    * scope change, and on every confirm-class command, while the answer is known
    * in advance. With this on (the default) the mandate is still created and every
@@ -114,11 +114,11 @@ export interface DispatchResult {
  * Reconciliation answers one question — "did the previous process die while
  * work was in flight?" — so it may only run once per root per process. Caching
  * it per runtime instance is not enough: the commander and the worker reach the
- * same `.prism/` through different factories, and a second open would demote
+ * same `.alkaid/` through different factories, and a second open would demote
  * live assignments to `interrupted`. A real run showed exactly that (the report
  * landed, then the board said interrupted seconds later).
  */
-/** Bound on a single `prism_doc` read, so one call cannot flood the context. */
+/** Bound on a single `alkaid_doc` read, so one call cannot flood the context. */
 export const DOC_READ_MAX_CHARS = 12_000
 
 /** Bound on a stored intent playbook. */
@@ -134,9 +134,9 @@ function rootKey(root: string): string {
   return process.platform === 'win32' ? resolved.toLowerCase() : resolved
 }
 
-export class PrismRuntime {
+export class AlkaidRuntime {
   readonly root: string
-  readonly engine: PrismEngine
+  readonly engine: AlkaidEngine
   readonly outbox: OutboxRunner
   private readonly events: EventRuntime
   private readonly wake: WakeHooks | undefined
@@ -151,10 +151,10 @@ export class PrismRuntime {
   private commanderSession: string | undefined
   private ready: Promise<RecoveryReport> | undefined
 
-  constructor(options: PrismRuntimeOptions) {
+  constructor(options: AlkaidRuntimeOptions) {
     this.root = options.root
     this.cwd = options.cwd ?? process.cwd()
-    this.engine = new PrismEngine(options.root)
+    this.engine = new AlkaidEngine(options.root)
     this.outbox = new OutboxRunner(this.engine)
     this.events = new EventRuntime(this.engine)
     this.wake = options.wake
@@ -168,7 +168,7 @@ export class PrismRuntime {
     this.commanderSession = options.commanderSession
     this.kbRoot = options.kbRoot ?? null
     this.outbox.register('wake-commander', async (effect) => {
-      const text = typeof effect.payload.nudge === 'string' ? effect.payload.nudge : 'prism: state changed'
+      const text = typeof effect.payload.nudge === 'string' ? effect.payload.nudge : 'alkaid: state changed'
       if (this.wake === undefined || this.commanderSession === undefined) return { ok: true }
       await this.wake.wakeCommander(this.commanderSession, text)
       return { ok: true }
@@ -269,7 +269,7 @@ export class PrismRuntime {
       doc?: string | null
     }[]
   ): Promise<Intent[]> {
-    if (list.length === 0) throw new Error('prism_reason needs at least one intent')
+    if (list.length === 0) throw new Error('alkaid_reason needs at least one intent')
     const facts = new Set((await this.engine.store.listFacts()).map((f) => f.id))
     for (const item of list) {
       for (const from of item.from ?? []) {
@@ -382,9 +382,9 @@ export class PrismRuntime {
       deadlineAt: assignment.deadline_at
     })
     const { sessionId } = await ops.spawn({
-      preset: 'prism-worker',
+      preset: 'alkaid-worker',
       prompt,
-      label: `prism ${assignment.id} · ${oneLine(intent.description, 60)}`,
+      label: `alkaid ${assignment.id} · ${oneLine(intent.description, 60)}`,
       cwd: input.cwd ?? this.cwd
     })
     const bound = await this.engine.bindWorkerSession(assignment.id, sessionId)
@@ -396,7 +396,7 @@ export class PrismRuntime {
    *
    * The board projects title + summary only, and the commander has no filesystem
    * tools — so without this the `doc` layer would be write-only for it. Read-only:
-   * nothing but `.prism/` is touched, and no execution capability is involved.
+   * nothing but `.alkaid/` is touched, and no execution capability is involved.
    */
   async doc(id: string): Promise<{
     kind: 'fact' | 'intent'
@@ -406,7 +406,7 @@ export class PrismRuntime {
     truncated: boolean
   }> {
     const key = id.trim()
-    if (key === '') throw new Error('prism_doc needs a fact (fNNN/goal) or intent (iNNN) id')
+    if (key === '') throw new Error('alkaid_doc needs a fact (fNNN/goal) or intent (iNNN) id')
     if (/^i\d{3,}$/.test(key)) {
       const intent = await this.engine.store.getIntent(key)
       const body = intent.doc ?? ''
@@ -449,7 +449,7 @@ export class PrismRuntime {
 
   /** Knowledge base handle. Throws when the row disabled it. */
   kb(): KnowledgeBase {    if (this.kbRoot === null) {
-      throw new Error('the knowledge base is disabled for this Prism row (kb.enabled: false)')
+      throw new Error('the knowledge base is disabled for this Alkaid row (kb.enabled: false)')
     }
     if (this.kbBase === undefined) this.kbBase = new KnowledgeBase(this.kbRoot)
     return this.kbBase
@@ -503,7 +503,7 @@ export class PrismRuntime {
       await ops.interrupt(assignment.worker_session).catch(() => undefined)
     }
     const next = await this.engine.setAssignmentStatus(assignmentId, 'cancelled', {})
-    // The reason used to be dropped: `prism_kill` accepted it and nothing wrote
+    // The reason used to be dropped: `alkaid_kill` accepted it and nothing wrote
     // it anywhere, so the graph showed a cancelled attempt with no record of why.
     await this.engine.addReport({
       assignment_id: assignmentId,
@@ -636,7 +636,7 @@ export class PrismRuntime {
         kind: 'wake-commander',
         idempotent: true,
         refs: [input.assignment_id],
-        payload: { nudge: `worker ${input.assignment_id} reported ${input.kind}; read prism_board` }
+        payload: { nudge: `worker ${input.assignment_id} reported ${input.kind}; read alkaid_board` }
       })
       await this.outbox.drain()
     }
@@ -844,8 +844,8 @@ export function renderWorkerBrief(input: {
   )
   const doc = typeof input.intentDoc === 'string' && input.intentDoc.trim() !== '' ? input.intentDoc.slice(0, BRIEF_DOC_MAX_CHARS) : ''
   return [
-    `<prism-assignment id="${input.assignmentId}" intent="${input.intentId}" mandate="${input.mandateId}">`,
-    'You are a Prism worker. Execute exactly this intent, then report back with prism_worker_report.',
+    `<alkaid-assignment id="${input.assignmentId}" intent="${input.intentId}" mandate="${input.mandateId}">`,
+    'You are a Alkaid worker. Execute exactly this intent, then report back with alkaid_worker_report.',
     `Intent: ${oneLine(input.description, 400)}`,
     template === '' ? '' : template,
     input.deadlineAt === null || input.deadlineAt === undefined
@@ -867,7 +867,7 @@ export function renderWorkerBrief(input: {
     'encode a question as a `waiting` or `blocked` report. Do not spawn further subagents.',
     'Every fact you report must be something you actually observed, with evidence paths when they exist.',
     'When an observation deserves more than its summary, put the long form in that fact\'s `doc`.',
-    '</prism-assignment>'
+    '</alkaid-assignment>'
   ]
     .filter((line) => line !== '')
     .join('\n')
@@ -879,7 +879,7 @@ export function factKey(title: string, summary: string): string {
   return `${norm(title)}\u0000${norm(summary)}`
 }
 
-/** Resolve `.prism/` for a session working directory. */
+/** Resolve `.alkaid/` for a session working directory. */
 export function rootFor(cwd: string): string {
-  return join(cwd, '.prism')
+  return join(cwd, '.alkaid')
 }

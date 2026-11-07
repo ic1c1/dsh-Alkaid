@@ -14,12 +14,12 @@ describe('P1-5 / P2-7 doctrine and brief templates', () => {
       expect(COMMANDER_PROTOCOL_SECTION).toContain(needle)
     }
     expect(COMMANDER_PROTOCOL_SECTION).toMatch(/time_left/)
-    expect(COMMANDER_PROTOCOL_SECTION).toMatch(/prism_kb_search/)
+    expect(COMMANDER_PROTOCOL_SECTION).toMatch(/alkaid_kb_search/)
   })
 
   it('the worker charter tells it where long-form observations go', () => {
     expect(WORKER_PROTOCOL_SECTION).toMatch(/`doc`/)
-    expect(WORKER_PROTOCOL_SECTION).toMatch(/prism_kb_search/)
+    expect(WORKER_PROTOCOL_SECTION).toMatch(/alkaid_kb_search/)
   })
 
   it('every non-custom template has text and renders its time box', () => {

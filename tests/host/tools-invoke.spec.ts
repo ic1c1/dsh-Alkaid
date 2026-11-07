@@ -41,7 +41,7 @@ const c = (name: string, args: Record<string, unknown> = {}): Promise<any> => ca
 const w = (name: string, args: Record<string, unknown> = {}): Promise<any> => call(worker, name, args, workerExec())
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'prism-tools-invoke-'))
+  dir = await mkdtemp(join(tmpdir(), 'alkaid-tools-invoke-'))
   prompts = []
   ctx = {
     get(name: string) {
@@ -77,7 +77,7 @@ afterEach(async () => {
 })
 
 const initEngagement = async (deadline?: string): Promise<void> => {
-  await c('prism_init', {
+  await c('alkaid_init', {
     origin: 'acme',
     goal: 'find the auth bypass',
     authorization: 'SOE-42',
@@ -88,8 +88,8 @@ const initEngagement = async (deadline?: string): Promise<void> => {
 }
 
 const dispatchOne = async (extra: Record<string, unknown> = {}): Promise<string> => {
-  const intents = await c('prism_reason', { intents: [{ description: 'work', from: ['goal'] }] })
-  const dispatched = await c('prism_spawn', {
+  const intents = await c('alkaid_reason', { intents: [{ description: 'work', from: ['goal'] }] })
+  const dispatched = await c('alkaid_spawn', {
     intent_id: intents[0].id,
     mandate_id: 'md001',
     brief: 'go',
@@ -99,83 +99,83 @@ const dispatchOne = async (extra: Record<string, unknown> = {}): Promise<string>
 }
 
 describe('commander tools are wired end to end', () => {
-  it('prism_init accepts a deadline and the board reports the clock', async () => {
+  it('alkaid_init accepts a deadline and the board reports the clock', async () => {
     const deadline = new Date(Date.now() + 2 * 3_600_000).toISOString()
     await initEngagement(deadline)
-    const board = await c('prism_board')
+    const board = await c('alkaid_board')
     expect(board.present).toBe(true)
     expect(board.deadline_at).toBe(deadline)
     expect(board.time_left_ms).toBeGreaterThan(0)
     expect(board.overdue).toBe(false)
   })
 
-  it('prism_init rejects a deadline in the past', async () => {
+  it('alkaid_init rejects a deadline in the past', async () => {
     await expect(initEngagement('2020-01-01T00:00:00Z')).rejects.toThrow(/past/i)
   })
 
-  it('prism_reason stores the doc and prism_doc reads it back', async () => {
+  it('alkaid_reason stores the doc and alkaid_doc reads it back', async () => {
     await initEngagement()
-    const intents = await c('prism_reason', {
+    const intents = await c('alkaid_reason', {
       intents: [{ description: 'probe /admin', from: ['goal'], doc: 'curl -i http://10.0.0.5/admin' }]
     })
     const id = String(intents[0].id)
-    const board = await c('prism_board')
+    const board = await c('alkaid_board')
     expect(board.frontier.available.find((i: { id: string }) => i.id === id)?.has_doc).toBe(true)
-    const doc = await c('prism_doc', { id })
+    const doc = await c('alkaid_doc', { id })
     expect(doc.kind).toBe('intent')
     expect(doc.doc).toContain('curl -i')
   })
 
-  it('prism_spawn persists brief/template/time box and briefs the worker with them', async () => {
+  it('alkaid_spawn persists brief/template/time box and briefs the worker with them', async () => {
     await initEngagement()
     await dispatchOne({ brief: 'Run nmap -sV on 10.0.0.5:443 only.', template: 'grunt', timebox_ms: 300_000 })
-    const workers = await c('prism_board')
+    const workers = await c('alkaid_board')
     const assignment = workers.assignments[0]
     expect(assignment.template).toBe('grunt')
     expect(assignment.deadline_at).not.toBeNull()
     expect(prompts).toHaveLength(1)
-    expect(prompts[0]?.preset).toBe('prism-worker')
+    expect(prompts[0]?.preset).toBe('alkaid-worker')
     expect(prompts[0]?.prompt).toContain('BRIEF TEMPLATE: grunt')
     expect(prompts[0]?.prompt).toContain('nmap -sV')
     expect(prompts[0]?.prompt).toContain('Hard stop:')
     // The persisted brief is what a successor would receive.
-    const peeked = await c('prism_peek', { assignment_id: assignment.id })
+    const peeked = await c('alkaid_peek', { assignment_id: assignment.id })
     expect(peeked.assignment.brief).toContain('nmap -sV')
     expect(peeked.assignment.timebox_ms).toBe(300_000)
   })
 
-  it('prism_handover writes a snapshot the board then summarises', async () => {
+  it('alkaid_handover writes a snapshot the board then summarises', async () => {
     await initEngagement()
-    await c('prism_reason', { intents: [{ description: 'probe', from: ['goal'] }] })
-    const snapshot = await c('prism_handover', { notes: 'ruled out default creds' })
+    await c('alkaid_reason', { intents: [{ description: 'probe', from: ['goal'] }] })
+    const snapshot = await c('alkaid_handover', { notes: 'ruled out default creds' })
     expect(snapshot.frontier).toHaveLength(1)
-    const board = await c('prism_board')
+    const board = await c('alkaid_board')
     expect(board.handover.notes).toContain('default creds')
   })
 
-  it('prism_kb_add merges duplicates, refuses near-duplicates, and promote exposes an entry', async () => {
+  it('alkaid_kb_add merges duplicates, refuses near-duplicates, and promote exposes an entry', async () => {
     await initEngagement()
-    const first = await c('prism_kb_add', {
+    const first = await c('alkaid_kb_add', {
       title: 'tomcat ajp file read',
       description: 'AJP connector file read',
       confidence: 'proposed'
     })
     expect(first.created).toBe(true)
-    expect((await c('prism_kb_search', { query: 'tomcat' })).entries).toHaveLength(0)
-    await c('prism_kb_promote', { id: first.entry.id, confidence: 'verified' })
-    const found = await c('prism_kb_search', { query: 'tomcat ajp file' })
+    expect((await c('alkaid_kb_search', { query: 'tomcat' })).entries).toHaveLength(0)
+    await c('alkaid_kb_promote', { id: first.entry.id, confidence: 'verified' })
+    const found = await c('alkaid_kb_search', { query: 'tomcat ajp file' })
     expect(found.entries.map((e: { id: string }) => e.id)).toEqual([first.entry.id])
 
-    const dup = await c('prism_kb_add', { title: 'Tomcat AJP file read' })
+    const dup = await c('alkaid_kb_add', { title: 'Tomcat AJP file read' })
     expect(dup.merged).toBe(true)
     expect(dup.entry.id).toBe(first.entry.id)
     // 4 shared title tokens out of 5 -> Jaccard 0.8, i.e. at the refusal threshold.
-    const near = await c('prism_kb_add', { title: 'tomcat ajp file read bypass' })
+    const near = await c('alkaid_kb_add', { title: 'tomcat ajp file read bypass' })
     expect(near.created).toBe(false)
     expect(near.merged).toBe(false)
     expect(near.similar[0].id).toBe(first.entry.id)
 
-    const entry = await c('prism_kb_get', { id: first.entry.id })
+    const entry = await c('alkaid_kb_get', { id: first.entry.id })
     expect(entry.description).toContain('AJP')
   })
 })
@@ -184,17 +184,17 @@ describe('worker tools are wired end to end', () => {
   it('a worker reads the shared knowledge base it did not write', async () => {
     await initEngagement()
     await dispatchOne()
-    await c('prism_kb_add', { title: 'redis unauth write', tags: ['redis'], confidence: 'verified' })
-    const found = await w('prism_kb_search', { query: 'redis' })
+    await c('alkaid_kb_add', { title: 'redis unauth write', tags: ['redis'], confidence: 'verified' })
+    const found = await w('alkaid_kb_search', { query: 'redis' })
     expect(found.entries.map((e: { title: string }) => e.title)).toContain('redis unauth write')
-    const entry = await w('prism_kb_get', { id: found.entries[0].id })
+    const entry = await w('alkaid_kb_get', { id: found.entries[0].id })
     expect(entry.tags).toContain('redis')
   })
 
-  it('a worker report carrying a doc becomes readable through prism_doc', async () => {
+  it('a worker report carrying a doc becomes readable through alkaid_doc', async () => {
     await initEngagement()
     await dispatchOne()
-    const reported = await w('prism_worker_report', {
+    const reported = await w('alkaid_worker_report', {
       kind: 'ready',
       text: 'default creds work',
       facts: [
@@ -206,15 +206,15 @@ describe('worker tools are wired end to end', () => {
       ]
     })
     const factId = String(reported.fact_ids[0])
-    const doc = await c('prism_doc', { id: factId })
+    const doc = await c('alkaid_doc', { id: factId })
     expect(doc.kind).toBe('fact')
     expect(doc.doc).toContain('Location: /dashboard')
   })
 
-  it('prism_evidence_add records an artifact from the worker session', async () => {
+  it('alkaid_evidence_add records an artifact from the worker session', async () => {
     await initEngagement()
     await dispatchOne()
-    const evidence = await w('prism_evidence_add', {
+    const evidence = await w('alkaid_evidence_add', {
       title: 'nginx banner',
       summary: 'nginx/1.25.3',
       path: 'evidence/banner.txt',
@@ -226,7 +226,7 @@ describe('worker tools are wired end to end', () => {
 
   it('the worker surface carries no commander-only tool', () => {
     const names = worker.map((t) => t.name)
-    for (const forbidden of ['prism_kb_add', 'prism_kb_promote', 'prism_doc', 'prism_handover', 'prism_spawn']) {
+    for (const forbidden of ['alkaid_kb_add', 'alkaid_kb_promote', 'alkaid_doc', 'alkaid_handover', 'alkaid_spawn']) {
       expect(names, `${forbidden} must not be on the worker surface`).not.toContain(forbidden)
     }
   })

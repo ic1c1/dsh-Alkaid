@@ -1,4 +1,4 @@
-// Row configuration for `dsh-prism/commander` and `dsh-prism/worker`.
+// Row configuration for `dsh-alkaid/commander` and `dsh-alkaid/worker`.
 //
 // The values arrive as untrusted YAML from the profile's patch file, so every
 // field is read defensively: a malformed entry is dropped rather than allowed to
@@ -9,7 +9,7 @@ import type { KaliConfig } from '../exec/kali.js'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-export interface PrismRowConfig {
+export interface AlkaidRowConfig {
   /** Remote execution target. Omit to run local-only. */
   kali?: {
     host?: string
@@ -23,7 +23,7 @@ export interface PrismRowConfig {
     connectTimeoutSec?: number
   }
   /**
-   * Shared knowledge base location. Defaults to `<DSH_HOME>/prism-kb`, which is
+   * Shared knowledge base location. Defaults to `<DSH_HOME>/alkaid-kb`, which is
    * deliberately OUTSIDE any single engagement: the point of the KB is that it
    * survives the engagement that produced it.
    */
@@ -35,7 +35,7 @@ export interface PrismRowConfig {
   /** Optional engagement root override; relative paths resolve against the session cwd. */
   root?: string
   /**
-   * Standing authorization. Defaults to true because Prism is installed for
+   * Standing authorization. Defaults to true because Alkaid is installed for
    * engagements that are already agreed; set `preAuthorized: false` in the row
    * config to restore the per-action host approval prompt.
    */
@@ -107,11 +107,11 @@ export function dshHomeOf(): string {
   return join(homedir(), '.dsh')
 }
 
-/** Default KB root: shared across engagements, outside `.prism/`. */
+/** Default KB root: shared across engagements, outside `.alkaid/`. */
 export function defaultKbRoot(): string {
-  const env = process.env.PRISM_KB_ROOT
+  const env = process.env.ALKAID_KB_ROOT
   if (typeof env === 'string' && env.trim() !== '') return resolve(env.trim())
-  return join(dshHomeOf(), 'prism-kb')
+  return join(dshHomeOf(), 'alkaid-kb')
 }
 
 /**

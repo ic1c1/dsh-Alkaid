@@ -2,7 +2,7 @@
 // assignments stranded and effects with an unobserved outcome. Recovery is
 // deliberately conservative — interrupted work is resumable, an unknown side
 // effect is quarantined for review, and nothing is silently replayed.
-import type { PrismEngine } from '../engine/engine.js'
+import type { AlkaidEngine } from '../engine/engine.js'
 import type { Effect } from '../domain/index.js'
 
 export interface RecoveryReport {
@@ -15,14 +15,14 @@ export interface RecoveryReport {
 }
 
 /**
- * Bring `.prism/` back to a coherent state.
+ * Bring `.alkaid/` back to a coherent state.
  *
  * - `running`/`spawned`/`waiting`/`ready` assignments cannot survive the exit:
  *   they become `interrupted` and stay resumable.
  * - `unknown` effects are surfaced for review and never dispatched.
  * - `pending` effects stay for the outbox, which only runs after a commit.
  */
-export async function reconcile(engine: PrismEngine): Promise<RecoveryReport> {
+export async function reconcile(engine: AlkaidEngine): Promise<RecoveryReport> {
   const schemaVersion = await engine.open()
   const interrupted = await engine.recoverAssignments()
   const assignments = await engine.listAssignments()

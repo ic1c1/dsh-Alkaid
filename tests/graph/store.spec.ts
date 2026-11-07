@@ -8,8 +8,8 @@ let dir: string
 let store: GraphStore
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'prism-store-'))
-  store = new GraphStore(join(dir, '.prism'))
+  dir = await mkdtemp(join(tmpdir(), 'alkaid-store-'))
+  store = new GraphStore(join(dir, '.alkaid'))
 })
 
 afterEach(async () => {
@@ -60,7 +60,7 @@ describe('GraphStore: init / facts / immutability / recall', () => {
 
   it('a corrupted fact file throws on read instead of crashing silently', async () => {
     await store.init('acme', 'g')
-    await writeFile(join(dir, '.prism', 'facts', 'f999.json'), '{not json', 'utf8')
+    await writeFile(join(dir, '.alkaid', 'facts', 'f999.json'), '{not json', 'utf8')
     await expect(store.getFact('f999')).rejects.toThrow()
   })
 
@@ -68,7 +68,7 @@ describe('GraphStore: init / facts / immutability / recall', () => {
     await store.init('acme', 'g')
     await store.addFact({ title: 'a', summary: 's', creator: 'w' })
     const { readdir } = await import('node:fs/promises')
-    const files = await readdir(join(dir, '.prism', 'facts'))
+    const files = await readdir(join(dir, '.alkaid', 'facts'))
     expect(files.some((f) => f.endsWith('.tmp'))).toBe(false)
   })
 })

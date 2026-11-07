@@ -2,18 +2,18 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { PrismEngine } from '../../src/engine/engine'
+import { AlkaidEngine } from '../../src/engine/engine'
 import { OutboxRunner } from '../../src/runtime/outbox'
 import { EventRuntime } from '../../src/runtime/fastpath'
 import { reconcile, describeRecovery } from '../../src/runtime/recover'
 import { Watchdog, isWatchdogOp, WATCHDOG_OPS } from '../../src/runtime/watchdog'
 
 let dir: string
-let engine: PrismEngine
+let engine: AlkaidEngine
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'prism-rt-'))
-  engine = new PrismEngine(join(dir, '.prism'))
+  dir = await mkdtemp(join(tmpdir(), 'alkaid-rt-'))
+  engine = new AlkaidEngine(join(dir, '.alkaid'))
   await engine.init('acme', 'g')
 })
 afterEach(async () => {

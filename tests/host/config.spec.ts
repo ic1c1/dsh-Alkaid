@@ -56,7 +56,7 @@ describe('kaliConfigOf', () => {
 
 describe('rootOverrideOf', () => {
   it('returns a trimmed path only when a non-empty string is given', () => {
-    expect(rootOverrideOf({ root: '  .prism-acme  ' })).toBe('.prism-acme')
+    expect(rootOverrideOf({ root: '  .alkaid-acme  ' })).toBe('.alkaid-acme')
     expect(rootOverrideOf({ root: '' })).toBeUndefined()
     expect(rootOverrideOf({})).toBeUndefined()
     expect(rootOverrideOf('nope')).toBeUndefined()
@@ -64,7 +64,7 @@ describe('rootOverrideOf', () => {
 })
 
 describe('preAuthorizedOf', () => {
-  it('defaults to on, because Prism is installed for already-agreed work', () => {
+  it('defaults to on, because Alkaid is installed for already-agreed work', () => {
     expect(preAuthorizedOf({})).toBe(true)
     expect(preAuthorizedOf(undefined)).toBe(true)
     expect(preAuthorizedOf('nope')).toBe(true)

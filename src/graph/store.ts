@@ -1,4 +1,4 @@
-// GraphStore — authoritative `.prism/` storage. One file per node, atomic writes,
+// GraphStore — authoritative `.alkaid/` storage. One file per node, atomic writes,
 // Windows-safe lock around the (allocate id → write node → update counters) critical
 // section. Facts are append-only (immutable). Reads validate with zod.
 import { mkdir, readdir, readFile } from 'node:fs/promises'
@@ -115,7 +115,7 @@ export class GraphStore {
       await mkdir(join(this.root, dir), { recursive: true })
     }
     return withLock(this.lockPath, async () => {
-      if (await this.exists()) throw new Error(`prism graph already exists at ${this.root}`)
+      if (await this.exists()) throw new Error(`alkaid graph already exists at ${this.root}`)
       const t = nowIso()
       const counters: Record<string, number> = {}
       for (const k of COUNTER_KINDS) counters[k] = 0

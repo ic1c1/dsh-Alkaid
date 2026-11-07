@@ -13,7 +13,7 @@ export const FactSchema = z.object({
   /**
    * Optional third documentation layer: the long form behind `summary` (raw
    * output excerpts, reasoning, the exact command that produced it). It is never
-   * projected onto the board — the commander reads it on demand via `prism_doc`,
+   * projected onto the board — the commander reads it on demand via `alkaid_doc`,
    * which is what keeps that layer out of every turn's context.
    */
   doc: z.string().nullable().default(null),
@@ -34,7 +34,7 @@ export const IntentSchema = z.object({
   claimed_by: z.string().nullable().default(null),
   backend: z.enum(['local', 'kali']).default('local'),
   stop_condition: z.string().nullable().default(null),
-  /** Optional playbook layer behind `description`; read with `prism_doc`. */
+  /** Optional playbook layer behind `description`; read with `alkaid_doc`. */
   doc: z.string().nullable().default(null),
   created_at: z.string().min(1),
   updated_at: z.string().min(1).optional()
@@ -53,7 +53,7 @@ export const ProjectSchema = z.object({
    */
   deadline_at: z.string().nullable().default(null),
   counters: z.record(z.string(), z.number().int().nonnegative()).default({}),
-  // Carried on project.json so a `.prism/` directory is self-describing. Kept
+  // Carried on project.json so a `.alkaid/` directory is self-describing. Kept
   // optional here: legacy graphs are stamped by `domain/migrate.ts` on open.
   schema_version: z.number().int().nonnegative().optional(),
   created_at: z.string().min(1),
@@ -125,7 +125,7 @@ export const COUNTER_KINDS = [
 ] as const
 export type CounterKind = (typeof COUNTER_KINDS)[number]
 
-/** Entity directories under `.prism/` that hold domain records (one file per id). */
+/** Entity directories under `.alkaid/` that hold domain records (one file per id). */
 export const ENTITY_DIRS = {
   facts: 'facts',
   intents: 'intents',

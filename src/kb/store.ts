@@ -1,6 +1,6 @@
-// Knowledge base — shared, offline, cross-engagement memory for Prism.
+// Knowledge base — shared, offline, cross-engagement memory for Alkaid.
 //
-// The graph (`.prism/`) is one engagement and dies with it; the KB is the layer
+// The graph (`.alkaid/`) is one engagement and dies with it; the KB is the layer
 // that survives. It is MECHANISM ONLY: the package ships no entries, and nothing
 // here knows anything about a specific technique. An operator (or the commander,
 // on their instruction) fills it in.

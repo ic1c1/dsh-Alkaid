@@ -4,27 +4,27 @@
 // reconciler and the structural tests.
 
 export const COMMANDER_TOOL_NAMES = [
-  'prism_board',
-  'prism_init',
-  'prism_reason',
-  'prism_hint',
-  'prism_spawn',
-  'prism_peek',
-  'prism_msg',
-  'prism_kill',
-  'prism_verify',
-  'prism_effect_resolve',
-  'prism_capabilities',
-  'prism_tighten',
+  'alkaid_board',
+  'alkaid_init',
+  'alkaid_reason',
+  'alkaid_hint',
+  'alkaid_spawn',
+  'alkaid_peek',
+  'alkaid_msg',
+  'alkaid_kill',
+  'alkaid_verify',
+  'alkaid_effect_resolve',
+  'alkaid_capabilities',
+  'alkaid_tighten',
   // Third documentation layer: read one fact/intent body on demand. Read-only,
-  // touches nothing but `.prism/`, and grants no execution capability.
-  'prism_doc',
+  // touches nothing but `.alkaid/`, and grants no execution capability.
+  'alkaid_doc',
   // Succession snapshot (HandoverSchema): what a successor needs to take over.
-  'prism_handover',
+  'alkaid_handover',
   // Knowledge curation. Consumption is shared with workers; CURATION is a
   // commander decision, so add/promote live here and nowhere else.
-  'prism_kb_add',
-  'prism_kb_promote'
+  'alkaid_kb_add',
+  'alkaid_kb_promote'
 ] as const
 
 /**
@@ -35,18 +35,18 @@ export const COMMANDER_TOOL_NAMES = [
  * the isolation invariants stay literal — the two role sets remain disjoint, and
  * neither contains anything executable or controlling.
  */
-export const SHARED_READ_TOOLS = ['prism_kb_search', 'prism_kb_get'] as const
+export const SHARED_READ_TOOLS = ['alkaid_kb_search', 'alkaid_kb_get'] as const
 
 export const WORKER_EXEC_TOOLS = [
-  'prism_exec_start',
-  'prism_exec_output',
-  'prism_exec_stop',
-  'prism_run'
+  'alkaid_exec_start',
+  'alkaid_exec_output',
+  'alkaid_exec_stop',
+  'alkaid_run'
 ] as const
 
-export const WORKER_TOOL_NAMES = ['prism_worker_report', 'prism_evidence_add', ...WORKER_EXEC_TOOLS] as const
+export const WORKER_TOOL_NAMES = ['alkaid_worker_report', 'alkaid_evidence_add', ...WORKER_EXEC_TOOLS] as const
 
-/** Full surface each role registers, for tests and `prism_capabilities`. */
+/** Full surface each role registers, for tests and `alkaid_capabilities`. */
 export const COMMANDER_ALL_TOOLS = [...COMMANDER_TOOL_NAMES, ...SHARED_READ_TOOLS] as const
 export const WORKER_ALL_TOOLS = [...WORKER_TOOL_NAMES, ...SHARED_READ_TOOLS] as const
 

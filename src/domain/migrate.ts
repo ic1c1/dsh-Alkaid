@@ -1,4 +1,4 @@
-// Explicit schema migration for `.prism/`. Version is carried on project.json.
+// Explicit schema migration for `.alkaid/`. Version is carried on project.json.
 // v0 (legacy, no schema_version) -> v1 is a stamp-on-read upgrade.
 //
 // v1 -> v2 added only OPTIONAL, defaulted fields — `fact.doc`, `intent.doc`,

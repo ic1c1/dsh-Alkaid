@@ -2,10 +2,10 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { PrismRuntime, rootFor, type NativeOps } from '../../src/host/runtime'
+import { AlkaidRuntime, rootFor, type NativeOps } from '../../src/host/runtime'
 
 let dir: string
-let runtime: PrismRuntime
+let runtime: AlkaidRuntime
 let prompts: string[]
 
 function fakeOps(): NativeOps {
@@ -30,9 +30,9 @@ async function mandate() {
 }
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'prism-doc-'))
+  dir = await mkdtemp(join(tmpdir(), 'alkaid-doc-'))
   prompts = []
-  runtime = new PrismRuntime({ root: rootFor(dir), cwd: dir })
+  runtime = new AlkaidRuntime({ root: rootFor(dir), cwd: dir })
   await runtime.init('acme', 'find the auth bypass', 'SOE-42')
 })
 
@@ -41,7 +41,7 @@ afterEach(async () => {
 })
 
 describe('P0-1 the third documentation layer', () => {
-  it('keeps an intent playbook out of the board until prism_doc asks for it', async () => {
+  it('keeps an intent playbook out of the board until alkaid_doc asks for it', async () => {
     const playbook = 'curl -s -X POST /api/login -d "user=admin&pass=admin"  # expect 302 + cookie'
     const [intent] = await runtime.reason([{ description: 'probe the login form', from: ['goal'], doc: playbook }])
     const board = await runtime.board()

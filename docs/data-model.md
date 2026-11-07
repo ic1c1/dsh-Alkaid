@@ -1,13 +1,13 @@
-# 数据模型（`.prism/`）
+# 数据模型（`.alkaid/`）
 
-Prism 的全部领域状态落在**会话工作目录**下的 `<cwd>/.prism/`，一文件一节点。`PrismEngine` 是唯一写入口；UI 与工具读到的都是只读投影。
+Alkaid 的全部领域状态落在**会话工作目录**下的 `<cwd>/.alkaid/`，一文件一节点。`AlkaidEngine` 是唯一写入口；UI 与工具读到的都是只读投影。
 
-共享知识库（KB）**不在** `.prism/` 内——它必须活得比单次 engagement 更久，见第 5 节。
+共享知识库（KB）**不在** `.alkaid/` 内——它必须活得比单次 engagement 更久，见第 5 节。
 
 ## 1. 目录结构
 
 ```text
-.prism/
+.alkaid/
 ├── project.json          # { id:'proj', schema_version, origin, authorization, goal, status, deadline_at, counters{...} }
 ├── handover.json         # 接班快照（单文件，非实体）：{ project_id, frontier[], workers[], notes, updated_at }
 ├── facts/{goal,fNNN}.json        # 不可变：{ title, summary, doc|null, evidence[], creator, source_intent, created_at }
@@ -30,17 +30,17 @@ Prism 的全部领域状态落在**会话工作目录**下的 `<cwd>/.prism/`，
 |---|---|---|---|
 | 标题 | `title`（fact）/ `description`（intent） | 是（截断 160 / 240 字符） | 直接可见 |
 | 摘要 | `summary`（fact） | 是（截断 600 字符） | 直接可见 |
-| 正文 | `doc` | **否**，只给 `has_doc: true` | `prism_doc <id>`（截断 12 000 字符） |
+| 正文 | `doc` | **否**，只给 `has_doc: true` | `alkaid_doc <id>`（截断 12 000 字符） |
 
-正文用于放「原始输出、确切 payload、越过一行的推理」。指挥官没有文件系统工具，所以 `doc` 是它唯一能拿到深度的通道——也因此它必须由 `prism_doc` 按需拉取，而不能随 board 一起下发。
+正文用于放「原始输出、确切 payload、越过一行的推理」。指挥官没有文件系统工具，所以 `doc` 是它唯一能拿到深度的通道——也因此它必须由 `alkaid_doc` 按需拉取，而不能随 board 一起下发。
 
-- 事实的 `doc` 只能由产生它的工兵在 `prism_worker_report` 的 `facts[].doc` 里写入（fact 不可变，事后不可追加）。**若同一条 title+summary 已被记录，重复上报时带的 `doc` 无处落地，工具会在返回里列出 `docs_dropped`**——这是本层唯一可能丢数据的地方，所以不静默。
-- 意图的 `doc` 由指挥官在 `prism_reason` 的 `doc` 里写入，单条上限 8 000 字符；派单时会被截断到 4 000 字符随 brief 送给工兵。
+- 事实的 `doc` 只能由产生它的工兵在 `alkaid_worker_report` 的 `facts[].doc` 里写入（fact 不可变，事后不可追加）。**若同一条 title+summary 已被记录，重复上报时带的 `doc` 无处落地，工具会在返回里列出 `docs_dropped`**——这是本层唯一可能丢数据的地方，所以不静默。
+- 意图的 `doc` 由指挥官在 `alkaid_reason` 的 `doc` 里写入，单条上限 8 000 字符；派单时会被截断到 4 000 字符随 brief 送给工兵。
 
 ## 3. 时间：engagement 死线与工兵时间盒
 
-- `project.deadline_at`：engagement 死线（ISO 瞬时），`prism_init` 的 `deadline` 参数写入；`null` 表示未声明，此时 watchog 只报停滞不报超时。
-- `assignment.timebox_ms` / `assignment.deadline_at`：单次派工的时间盒与它的绝对死线（`created_at + timebox_ms`），由 `prism_spawn` 的 `timebox_ms` 写入。
+- `project.deadline_at`：engagement 死线（ISO 瞬时），`alkaid_init` 的 `deadline` 参数写入；`null` 表示未声明，此时 watchog 只报停滞不报超时。
+- `assignment.timebox_ms` / `assignment.deadline_at`：单次派工的时间盒与它的绝对死线（`created_at + timebox_ms`），由 `alkaid_spawn` 的 `timebox_ms` 写入。
 - board 投影 `time_left_ms` / `overdue`，指挥官据此调整策略；watchdog 在这些时刻发出 `deadline-soon` / `deadline-reached` / `timebox-exceeded` 观测（见 architecture.md §10）。
 
 ## 4. brief 持久化与接班
@@ -50,14 +50,14 @@ Prism 的全部领域状态落在**会话工作目录**下的 `<cwd>/.prism/`，
 1. **冷接手**：继任工兵看不到前任被要求做什么，于是重复已经失败的做法；
 2. **审计**：事后无法回答"当时到底授权/交代了什么"。
 
-现在派单即落盘，`prism_peek` 可查，`resume_of` 接手时会把前任的 `brief` 与最后一份报告一并注入继任者的 brief。
+现在派单即落盘，`alkaid_peek` 可查，`resume_of` 接手时会把前任的 `brief` 与最后一份报告一并注入继任者的 brief。
 
-`handover.json` 是**接班快照**，由 `prism_handover` 写入（`PrismEngine.saveHandover`）：`frontier` 是当前开放意图 id，`workers` 是活着的派工 id，`notes` 是出交者认为"图上读不出来"的东西。board 会给摘要（`updated_at` / 开放意图数 / 在跑工兵数 / notes 截断 400 字符），完整快照读文件。
+`handover.json` 是**接班快照**，由 `alkaid_handover` 写入（`AlkaidEngine.saveHandover`）：`frontier` 是当前开放意图 id，`workers` 是活着的派工 id，`notes` 是出交者认为"图上读不出来"的东西。board 会给摘要（`updated_at` / 开放意图数 / 在跑工兵数 / notes 截断 400 字符），完整快照读文件。
 
-## 5. 共享知识库（`.prism/` 之外）
+## 5. 共享知识库（`.alkaid/` 之外）
 
 ```text
-<kb root>/                       # 默认 <DSH_HOME>/prism-kb，可用 PRISM_KB_ROOT 或行配置 kb.root 覆盖
+<kb root>/                       # 默认 <DSH_HOME>/alkaid-kb，可用 ALKAID_KB_ROOT 或行配置 kb.root 覆盖
 ├── .lock                        # 目录锁，写入串行化
 └── entries/kbNNN.json           # 一文件一条：{ id, title, description, detail, commands[], tags[], source, confidence, revision, created_at, updated_at }
 ```
@@ -69,14 +69,14 @@ Prism 的全部领域状态落在**会话工作目录**下的 `<cwd>/.prism/`，
 | 完全相同（标题 token 集合 Jaccard ≥ 0.999） | **合并**进已有条目，`revision += 1`，不新建 |
 | 近重复（≥ 0.8） | **拒绝写入**，返回 `similar[{id,title,score}]` 与提示，要求 `merge_into` |
 | 硬上限 | `detail` 8 000 字符、`commands` 20 条、`tags` 12 个、`description` 400 字符 |
-| `confidence` | `proposed` 默认**不进检索结果**，由指挥官 `prism_kb_promote` 提升后才会被搜到 |
+| `confidence` | `proposed` 默认**不进检索结果**，由指挥官 `alkaid_kb_promote` 提升后才会被搜到 |
 
-检索是 token 重叠打分（标题权重加倍；中文按字切分），返回**摘要级 brief**，正文由 `prism_kb_get` 按需读取。KB 与 single-writer 无关：它是跨 engagement 的共享目录，多会话同时写由目录锁串行化。
+检索是 token 重叠打分（标题权重加倍；中文按字切分），返回**摘要级 brief**，正文由 `alkaid_kb_get` 按需读取。KB 与 single-writer 无关：它是跨 engagement 的共享目录，多会话同时写由目录锁串行化。
 
 ## 6. 写保证
 
 - **原子写**：临时文件 → fsync → rename，进程崩溃不会留下半写节点。
-- **跨平台目录锁**：同一 `.prism/` 的并发写由目录锁串行化（同进程内以"每 root 只恢复一次"兜底；跨进程多写者不受支持，见已知边界）。KB 目录同理。
+- **跨平台目录锁**：同一 `.alkaid/` 的并发写由目录锁串行化（同进程内以"每 root 只恢复一次"兜底；跨进程多写者不受支持，见已知边界）。KB 目录同理。
 - **zod 校验**：每次读取与写入都经 schema 校验，损坏文件在投影层显式报错而不是带病展示。KB 条目例外：单条损坏只被跳过并计入 `scanned`，不会让整个检索失败。
 
 ## 7. 前沿（frontier）判定

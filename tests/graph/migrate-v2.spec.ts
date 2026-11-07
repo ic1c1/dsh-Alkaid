@@ -2,11 +2,11 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { PrismEngine } from '../../src/engine/engine'
-import { PrismRuntime } from '../../src/host/runtime'
+import { AlkaidEngine } from '../../src/engine/engine'
+import { AlkaidRuntime } from '../../src/host/runtime'
 import { CURRENT_SCHEMA_VERSION } from '../../src/domain/migrate'
 
-// A 0.1.0 `.prism/` must open in 0.2.0 without a rewrite: the upgrade only added
+// A 0.1.0 `.alkaid/` must open in 0.2.0 without a rewrite: the upgrade only added
 // optional, defaulted fields. This fixture is written by hand (not through the
 // engine) on purpose — it is what a real 0.1.0 engagement looks like on disk,
 // including the absence of every new key.
@@ -118,8 +118,8 @@ async function writeLegacyGraph(): Promise<void> {
 }
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'prism-migrate-'))
-  root = join(dir, '.prism')
+  dir = await mkdtemp(join(tmpdir(), 'alkaid-migrate-'))
+  root = join(dir, '.alkaid')
   await writeLegacyGraph()
 })
 
@@ -130,7 +130,7 @@ afterEach(async () => {
 describe('schema v1 -> v2 on a real 0.1.0 engagement', () => {
   it('stamps the version without rewriting any node', async () => {
     const before = await readFile(join(root, 'facts', 'f001.json'), 'utf8')
-    const engine = new PrismEngine(root)
+    const engine = new AlkaidEngine(root)
     expect(await engine.schemaVersion()).toBe(1)
     expect(await engine.open()).toBe(CURRENT_SCHEMA_VERSION)
     expect(await engine.schemaVersion()).toBe(CURRENT_SCHEMA_VERSION)
@@ -139,7 +139,7 @@ describe('schema v1 -> v2 on a real 0.1.0 engagement', () => {
   })
 
   it('fills every new field with a default instead of failing zod', async () => {
-    const engine = new PrismEngine(root)
+    const engine = new AlkaidEngine(root)
     await engine.open()
     const fact = await engine.store.getFact('f001')
     expect(fact.doc).toBeNull()
@@ -156,7 +156,7 @@ describe('schema v1 -> v2 on a real 0.1.0 engagement', () => {
   })
 
   it('projects a legacy graph onto the new board shape', async () => {
-    const runtime = new PrismRuntime({ root, cwd: dir })
+    const runtime = new AlkaidRuntime({ root, cwd: dir })
     const board = await runtime.board()
     expect(board.present).toBe(true)
     expect(board.schema_version).toBe(CURRENT_SCHEMA_VERSION)
@@ -172,7 +172,7 @@ describe('schema v1 -> v2 on a real 0.1.0 engagement', () => {
 
   it('keeps working on the legacy graph: new intent, handover, KB', async () => {
     const kbRoot = join(dir, 'kb')
-    const runtime = new PrismRuntime({ root, cwd: dir, kbRoot })
+    const runtime = new AlkaidRuntime({ root, cwd: dir, kbRoot })
     const [intent] = await runtime.reason([{ description: 'exploit the legacy host', from: ['f001'], doc: 'PLAYBOOK: v2 doc on a v1 graph' }])
     expect((await runtime.doc(intent!.id)).doc).toContain('v2 doc on a v1 graph')
 
@@ -186,7 +186,7 @@ describe('schema v1 -> v2 on a real 0.1.0 engagement', () => {
   })
 
   it('still audits clean after the upgrade', async () => {
-    const engine = new PrismEngine(root)
+    const engine = new AlkaidEngine(root)
     await engine.open()
     const audit = await engine.audit()
     expect(audit.ok).toBe(true)

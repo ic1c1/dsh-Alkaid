@@ -2,12 +2,12 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { PrismRuntime, rootFor, type NativeOps } from '../../src/host/runtime'
+import { AlkaidRuntime, rootFor, type NativeOps } from '../../src/host/runtime'
 import { Watchdog } from '../../src/runtime/watchdog'
 import { KnowledgeBase } from '../../src/kb/store'
 
 let dir: string
-let runtime: PrismRuntime
+let runtime: AlkaidRuntime
 let interrupted: string[]
 
 const ops: NativeOps = {
@@ -29,7 +29,7 @@ async function mandate() {
 }
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'prism-deadline-'))
+  dir = await mkdtemp(join(tmpdir(), 'alkaid-deadline-'))
   interrupted = []
 })
 
@@ -40,7 +40,7 @@ afterEach(async () => {
 describe('P2-6 engagement deadline and per-attempt time box', () => {
   it('records the deadline and reports time left on the board', async () => {
     const deadline = new Date(Date.now() + 3_600_000).toISOString()
-    runtime = new PrismRuntime({ root: rootFor(dir), cwd: dir })
+    runtime = new AlkaidRuntime({ root: rootFor(dir), cwd: dir })
     await runtime.init('acme', 'goal', 'SOE-42', deadline)
     const board = await runtime.board()
     expect(board.deadline_at).toBe(deadline)
@@ -50,14 +50,14 @@ describe('P2-6 engagement deadline and per-attempt time box', () => {
   })
 
   it('refuses an already-expired deadline at init', async () => {
-    runtime = new PrismRuntime({ root: rootFor(dir), cwd: dir })
+    runtime = new AlkaidRuntime({ root: rootFor(dir), cwd: dir })
     await expect(runtime.init('acme', 'goal', 'SOE-42', '2020-01-01T00:00:00Z')).rejects.toThrow(/past/i)
     await expect(runtime.init('acme', 'goal', 'SOE-42', 'not-a-date')).rejects.toThrow(/ISO instant/i)
   })
 
   it('marks the board overdue once the deadline has passed', async () => {
     const deadline = new Date(Date.now() + 600_000).toISOString()
-    runtime = new PrismRuntime({ root: rootFor(dir), cwd: dir })
+    runtime = new AlkaidRuntime({ root: rootFor(dir), cwd: dir })
     await runtime.init('acme', 'goal', 'SOE-42', deadline)
     const file = join(rootFor(dir), 'project.json')
     const project = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>
@@ -69,7 +69,7 @@ describe('P2-6 engagement deadline and per-attempt time box', () => {
   })
 
   it('warns before the deadline and escalates after it, without pausing anyone', async () => {
-    runtime = new PrismRuntime({ root: rootFor(dir), cwd: dir })
+    runtime = new AlkaidRuntime({ root: rootFor(dir), cwd: dir })
     const deadline = new Date(Date.now() + 3_600_000).toISOString()
     await runtime.init('acme', 'goal', 'SOE-42', deadline)
     const m = await mandate()
@@ -103,7 +103,7 @@ describe('P2-6 engagement deadline and per-attempt time box', () => {
   })
 
   it('pauses an attempt whose own time box expired', async () => {
-    runtime = new PrismRuntime({ root: rootFor(dir), cwd: dir })
+    runtime = new AlkaidRuntime({ root: rootFor(dir), cwd: dir })
     await runtime.init('acme', 'goal', 'SOE-42')
     const m = await mandate()
     const [intent] = await runtime.reason([{ description: 'work', from: ['goal'] }])
@@ -132,7 +132,7 @@ describe('P2-6 engagement deadline and per-attempt time box', () => {
 describe('P1-3 knowledge base wired through the runtime', () => {
   it('searches and curates through the runtime handle', async () => {
     const kbRoot = join(dir, 'kb')
-    runtime = new PrismRuntime({ root: rootFor(dir), cwd: dir, kbRoot })
+    runtime = new AlkaidRuntime({ root: rootFor(dir), cwd: dir, kbRoot })
     await runtime.init('acme', 'goal', 'SOE-42')
     expect(runtime.kbRootPath).toBe(kbRoot)
     expect(runtime.kb()).toBeInstanceOf(KnowledgeBase)

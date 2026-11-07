@@ -4,7 +4,7 @@ import { createContext, runInContext } from 'node:vm'
 import { join } from 'node:path'
 
 const root = join(import.meta.dirname, '..', '..')
-const clientPath = join(root, 'client', 'prism-client.js')
+const clientPath = join(root, 'client', 'alkaid-client.js')
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 
 /**
@@ -109,14 +109,14 @@ describe('P8 client bundle contract', () => {
     expect(pkg.dsh.client.platform).toBe('web')
     expect(pkg.dsh.client.immediately).toBe(true)
     expect(pkg.dsh.client.inject).toEqual(['@deepseek-ai/dsh-client-ui-conversation'])
-    expect(pkg.exports['./client']).toBe('./client/prism-client.js')
+    expect(pkg.exports['./client']).toBe('./client/alkaid-client.js')
     expect(existsSync(clientPath)).toBe(true)
   })
 
   it('registers exactly one entry: the conversation view beside 对话/轨迹', () => {
     const { registered, injected } = applyAndCollect()
     expect(injected).toEqual(['conversation.view'])
-    expect(registered.map((entry) => `${entry.name}#${entry.id}`)).toEqual(['conversation.view#prism'])
+    expect(registered.map((entry) => `${entry.name}#${entry.id}`)).toEqual(['conversation.view#alkaid'])
     expect(registered[0]!.order).toBe(100)
   })
 
@@ -124,7 +124,7 @@ describe('P8 client bundle contract', () => {
     const { registered } = applyAndCollect()
     const label = registered[0]!.label
     expect(typeof label).toBe('function')
-    expect((label as () => string)()).toBe('Prism')
+    expect((label as () => string)()).toBe('Alkaid')
   })
 
   it('no longer registers a header utility or a shell overlay', () => {
@@ -139,37 +139,37 @@ describe('P8 client bundle contract', () => {
 
   it('says it is still loading, not "no session", before the host binds a session id', () => {
     const { components } = applyAndCollect()
-    const component = components.get('conversation.view#prism')!
+    const component = components.get('conversation.view#alkaid')!
     const wrapper = component({ sessionId: undefined, t: anyCopy })
     // The slot registers a thin wrapper that closes over the locale copy; the
     // view itself is its child.
     const element = wrapper.type(wrapper.props)
     expect(element).not.toBeNull()
-    expect(element.props.className).toBe('prism-absent')
+    expect(element.props.className).toBe('alkaid-absent')
     const hint = element.props.children[0]
-    expect(hint.props.className).toBe('prism-absent-hint')
+    expect(hint.props.className).toBe('alkaid-absent-hint')
     // No engagement is claimed and no "no session selected" is asserted: on a
     // switch this state lasts a frame and the honest word is "loading".
     // The copy comes from the plugin's own table (the wrapper closes over it),
     // so assert the meaning rather than a literal: it must talk about reading.
-    expect(String(hint.props.children[0])).toContain('.prism')
+    expect(String(hint.props.children[0])).toContain('.alkaid')
   })
 
   it('renders the shell for a session before the first payload arrives', () => {
     const { components } = applyAndCollect()
-    const component = components.get('conversation.view#prism')!
+    const component = components.get('conversation.view#alkaid')!
     const wrapper = component({ sessionId: 'session-1', t: anyCopy })
     const element = wrapper.type(wrapper.props)
-    expect(element.props.className).toBe('prism-root')
+    expect(element.props.className).toBe('alkaid-root')
     // Nothing is claimed about the engagement until the board answers.
-    expect(element.props.children[0].props.className).toBe('prism-top')
+    expect(element.props.children[0].props.className).toBe('alkaid-top')
   })
 
   it('draws the graph as SVG rather than a table', () => {
     const source = readFileSync(clientPath, 'utf8')
     expect(source).toMatch(/h\(\s*'svg'/)
     expect(source).toContain('viewBox')
-    expect(source).toContain('className: \'prism-node\'')
+    expect(source).toContain('className: \'alkaid-node\'')
     // Fact → intent use solid edges, intent → result use dashed ones.
     expect(source).toContain('strokeDasharray')
     expect(source).toContain('layoutGraph')
@@ -185,7 +185,7 @@ describe('P8 client bundle contract', () => {
 
   it('builds relative view requests so no host origin is hard-coded', () => {
     const source = readFileSync(clientPath, 'utf8')
-    expect(source).toContain("'/prism/view'")
+    expect(source).toContain("'/alkaid/view'")
     expect(source).not.toMatch(/https?:\/\/(?!127\.0\.0\.1)[a-z]/)
   })
 
@@ -198,7 +198,7 @@ describe('P8 client bundle contract', () => {
 
   it('injects one stylesheet instead of hardcoding a light or dark palette', () => {
     const source = readFileSync(clientPath, 'utf8')
-    expect(source).toContain("id = 'prism-style'")
+    expect(source).toContain("id = 'alkaid-style'")
     expect(source).toContain('CanvasText')
     expect(source).toContain('prefers-reduced-motion')
     // No hardcoded page background: the panel must sit on any host theme.

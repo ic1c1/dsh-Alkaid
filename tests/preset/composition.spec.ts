@@ -29,16 +29,16 @@ const EXEC_ROW_IDS = ['tool-bash', 'tool-pwsh', 'tool-fs', 'tool-fs-search', 'to
 const EXEC_PKGS = ['dsh-tool-bash', 'dsh-tool-pwsh', 'dsh-tool-fs', 'dsh-tool-web', 'dsh-scanner-tools', 'dsh-mcp-client']
 
 describe('P2 preset composition isolation', () => {
-  const commander = presetPlugins('presets/prism.patch.yml')
-  const worker = presetPlugins('presets/prism-worker.patch.yml')
+  const commander = presetPlugins('presets/alkaid.patch.yml')
+  const worker = presetPlugins('presets/alkaid-worker.patch.yml')
   const cIds = ids(commander)
   const wIds = ids(worker)
 
-  it('declares the Prism commander preset with the prism control row', () => {
-    const declared = rows('presets/prism.patch.yml').find((r) => r.config?.id === 'prism')
+  it('declares the Alkaid commander preset with the alkaid control row', () => {
+    const declared = rows('presets/alkaid.patch.yml').find((r) => r.config?.id === 'alkaid')
     expect(declared?.name).toBe('@deepseek-ai/dsh-agent-preset')
-    expect(String(declared?.config?.name)).toContain('Prism')
-    expect(cIds.has('prism-commander')).toBe(true)
+    expect(String(declared?.config?.name)).toContain('Alkaid')
+    expect(cIds.has('alkaid-commander')).toBe(true)
   })
 
   it('commander preset mounts NO execution rows or packages', () => {
@@ -47,9 +47,9 @@ describe('P2 preset composition isolation', () => {
     for (const pkg of EXEC_PKGS) expect(cNames, `commander must not mount ${pkg}`).not.toContain(pkg)
   })
 
-  it('worker preset mounts execution rows and the prism worker row', () => {
+  it('worker preset mounts execution rows and the alkaid worker row', () => {
     expect(wIds.has('tool-fs')).toBe(true)
-    expect(wIds.has('prism-worker')).toBe(true)
+    expect(wIds.has('alkaid-worker')).toBe(true)
     const hasShell = wIds.has('tool-bash') || wIds.has('tool-pwsh')
     expect(hasShell, 'worker needs a shell tool').toBe(true)
   })
@@ -61,11 +61,11 @@ describe('P2 preset composition isolation', () => {
   })
 
   it('worker preset does NOT mount the commander control row', () => {
-    expect(wIds.has('prism-commander')).toBe(false)
+    expect(wIds.has('alkaid-commander')).toBe(false)
   })
 
   it('neither preset mounts both control and exec roles', () => {
-    expect(cIds.has('prism-commander') && cIds.has('tool-fs')).toBe(false)
-    expect(wIds.has('prism-worker') && wIds.has('prism-commander')).toBe(false)
+    expect(cIds.has('alkaid-commander') && cIds.has('tool-fs')).toBe(false)
+    expect(wIds.has('alkaid-worker') && wIds.has('alkaid-commander')).toBe(false)
   })
 })

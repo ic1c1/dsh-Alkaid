@@ -9,8 +9,8 @@ let dir: string
 let store: GraphStore
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'prism-conc-'))
-  store = new GraphStore(join(dir, '.prism'))
+  dir = await mkdtemp(join(tmpdir(), 'alkaid-conc-'))
+  store = new GraphStore(join(dir, '.alkaid'))
   await store.init('acme', 'g')
 })
 

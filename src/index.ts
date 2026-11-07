@@ -1,14 +1,14 @@
-// Prism bundle entry — the GLOBAL host row.
+// Alkaid bundle entry — the GLOBAL host row.
 //
 // It owns nothing agent-facing: no tools, no prompt sections. Its single job is
 // to turn a finished worker into a persisted event and, only when the fast path
 // says the commander actually needs to think, wake it. All domain state lives in
-// `.prism/`; this row never caches an engagement.
-import { PrismRuntime, rootFor } from './host/runtime.js'
+// `.alkaid/`; this row never caches an engagement.
+import { AlkaidRuntime, rootFor } from './host/runtime.js'
 import { wakeNudge } from './runtime/fastpath.js'
 import { guardrailTrackerFor, snapshotProgress, type GuardrailTrip } from './runtime/guardrails.js'
 
-export const name = 'dsh-prism'
+export const name = 'dsh-alkaid'
 export const inject: string[] = []
 
 /** Assignment count seen at the previous event, per engagement root (progress signal). */
@@ -46,7 +46,7 @@ function textOf(message: any): string {
  * The commander is not woken; a durable watchdog report records why.
  */
 async function applyGuardrailTrip(
-  runtime: PrismRuntime,
+  runtime: AlkaidRuntime,
   ctx: any,
   parent: any,
   childId: string,
@@ -69,7 +69,7 @@ async function applyGuardrailTrip(
     }
   }
   await dog.persist({ wrote_at: new Date().toISOString(), findings: [], actions })
-  ctx.logger?.warn?.(`prism guardrail tripped (${trip.reason}): ${trip.detail}`)
+  ctx.logger?.warn?.(`alkaid guardrail tripped (${trip.reason}): ${trip.detail}`)
 }
 
 export function apply(ctx: any): void {
@@ -97,7 +97,7 @@ export function apply(ctx: any): void {
           credentialsSvc !== undefined && typeof credentialsSvc.resolve === 'function'
             ? { resolve: (ref: string) => credentialsSvc.resolve(ref) }
             : undefined
-        const runtime = new PrismRuntime({
+        const runtime = new AlkaidRuntime({
           root: rootFor(cwd),
           cwd,
           wake: { wakeCommander: wake },
@@ -139,7 +139,7 @@ export function apply(ctx: any): void {
 
         await wake(commanderSession, wakeNudge(1))
       } catch (err) {
-        ctx.logger?.warn?.(`prism: subagent/end handling failed: ${(err as Error).message}`)
+        ctx.logger?.warn?.(`alkaid: subagent/end handling failed: ${(err as Error).message}`)
       }
     })()
   })

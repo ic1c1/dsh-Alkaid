@@ -1,11 +1,11 @@
 // Shared session working-directory resolution.
 //
 // The tool surface (`src/host/tools.ts`) and the read-only view route
-// (`src/host/webrow.ts`) MUST agree on which `.prism/` is "the" engagement for a
+// (`src/host/webrow.ts`) MUST agree on which `.alkaid/` is "the" engagement for a
 // session. They used to differ: `cwdOf` preferred the live `workingDirectory`
 // service while `createSessionResolver` preferred the immutable `header.cwd`, so
 // after an operator switched into a sub-directory the panel read a different,
-// frozen `.prism/` — the graph looked frozen while real work continued elsewhere
+// frozen `.alkaid/` — the graph looked frozen while real work continued elsewhere
 // (BUG-001). Both now resolve through this single helper.
 
 /**

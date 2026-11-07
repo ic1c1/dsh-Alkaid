@@ -2,11 +2,11 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { PrismRuntime, rootFor, type NativeOps } from '../../src/host/runtime'
+import { AlkaidRuntime, rootFor, type NativeOps } from '../../src/host/runtime'
 import { buildGraph } from '../../src/projection/readmodel'
 
 let dir: string
-let runtime: PrismRuntime
+let runtime: AlkaidRuntime
 
 const ops: NativeOps = {
   spawn: async () => ({ sessionId: 'sess-graph-worker' }),
@@ -15,8 +15,8 @@ const ops: NativeOps = {
 }
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'prism-graph-'))
-  runtime = new PrismRuntime({ root: rootFor(dir), cwd: dir })
+  dir = await mkdtemp(join(tmpdir(), 'alkaid-graph-'))
+  runtime = new AlkaidRuntime({ root: rootFor(dir), cwd: dir })
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 120 })

@@ -7,7 +7,7 @@ import { migrate, CURRENT_SCHEMA_VERSION } from '../../src/domain/migrate'
 let root: string
 
 beforeEach(async () => {
-  root = join(await mkdtemp(join(tmpdir(), 'prism-mig-')), '.prism')
+  root = join(await mkdtemp(join(tmpdir(), 'alkaid-mig-')), '.alkaid')
   await mkdir(join(root, 'facts'), { recursive: true })
 })
 afterEach(async () => {

@@ -69,5 +69,5 @@ export const AssignmentSchema = z.object({
 })
 export type Assignment = z.infer<typeof AssignmentSchema>
 
-/** Upper bound on a persisted brief, so one dispatch cannot bloat `.prism/`. */
+/** Upper bound on a persisted brief, so one dispatch cannot bloat `.alkaid/`. */
 export const BRIEF_MAX_CHARS = 8000

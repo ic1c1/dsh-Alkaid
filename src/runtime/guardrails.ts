@@ -1,6 +1,6 @@
 // Autonomous-loop guardrails.
 //
-// Prism has no scheduler and no timer; this module must never become one. The
+// Alkaid has no scheduler and no timer; this module must never become one. The
 // guardrail is a PURE decision (`assessGuardrails`) plus a tiny stateful tracker
 // that is evaluated at an event boundary the loop already crosses (a worker turn
 // ending), using an INJECTED clock. When it trips, the commander is not woken

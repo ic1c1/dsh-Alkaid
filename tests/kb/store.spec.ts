@@ -14,7 +14,7 @@ let dir: string
 let kb: KnowledgeBase
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'prism-kb-'))
+  dir = await mkdtemp(join(tmpdir(), 'alkaid-kb-'))
   kb = new KnowledgeBase(join(dir, 'kb'))
 })
 

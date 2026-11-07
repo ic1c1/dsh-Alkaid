@@ -24,7 +24,7 @@ export async function existsPath(path: string): Promise<boolean> {
 /**
  * Acquire an exclusive lock by atomically creating a lock DIRECTORY (mkdir is
  * atomic on NTFS and POSIX alike). A stale lock (older than staleMs, e.g. a
- * crashed process) is reclaimed. Kept deliberately simple: all Prism critical
+ * crashed process) is reclaimed. Kept deliberately simple: all Alkaid critical
  * sections are short (allocate id + write one node + update counters).
  */
 export async function withLock<T>(

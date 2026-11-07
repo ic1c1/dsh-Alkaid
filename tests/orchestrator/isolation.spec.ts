@@ -37,17 +37,17 @@ describe('P2 commander/worker structural isolation', () => {
 
   it('assertWorkerCapable requires exec tools and rejects control tools', () => {
     expect(() => assertWorkerCapable(WORKER_TOOL_NAMES)).not.toThrow()
-    expect(() => assertWorkerCapable(WORKER_TOOL_NAMES.filter((n) => n !== 'prism_run'))).toThrow(
+    expect(() => assertWorkerCapable(WORKER_TOOL_NAMES.filter((n) => n !== 'alkaid_run'))).toThrow(
       /exec/i
     )
-    expect(() => assertWorkerCapable([...WORKER_TOOL_NAMES, 'prism_spawn'])).toThrow(/control/i)
+    expect(() => assertWorkerCapable([...WORKER_TOOL_NAMES, 'alkaid_spawn'])).toThrow(/control/i)
   })
 
   it('dynamic restriction strips execution tools (incl. newly mounted mcp__) from commander', () => {
-    const visible = ['prism_board', 'prism_spawn', 'read', 'write', 'bash', 'mcp__kali__run', 'prism_run']
+    const visible = ['alkaid_board', 'alkaid_spawn', 'read', 'write', 'bash', 'mcp__kali__run', 'alkaid_run']
     const filter = computeCommanderRestriction(visible)
-    expect(filter.deny).toEqual(expect.arrayContaining(['read', 'write', 'bash', 'mcp__kali__run', 'prism_run']))
-    expect(filter.deny).not.toContain('prism_board')
-    expect(filter.deny).not.toContain('prism_spawn')
+    expect(filter.deny).toEqual(expect.arrayContaining(['read', 'write', 'bash', 'mcp__kali__run', 'alkaid_run']))
+    expect(filter.deny).not.toContain('alkaid_board')
+    expect(filter.deny).not.toContain('alkaid_spawn')
   })
 })

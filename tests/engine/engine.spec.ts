@@ -2,16 +2,16 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { PrismEngine } from '../../src/engine/engine'
+import { AlkaidEngine } from '../../src/engine/engine'
 
 let dir: string
-let engine: PrismEngine
+let engine: AlkaidEngine
 let root: string
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'prism-engine-'))
-  root = join(dir, '.prism')
-  engine = new PrismEngine(root)
+  dir = await mkdtemp(join(tmpdir(), 'alkaid-engine-'))
+  root = join(dir, '.alkaid')
+  engine = new AlkaidEngine(root)
   await engine.init('acme', 'find auth bypass')
 })
 afterEach(async () => {
@@ -30,7 +30,7 @@ async function seedIntentAndMandate(actions = ['scan', 'read']) {
   return { intent, mandate }
 }
 
-describe('PrismEngine: domain writers + integrity', () => {
+describe('AlkaidEngine: domain writers + integrity', () => {
   it('creates a mandate, assignment, report and reads them back', async () => {
     const { intent, mandate } = await seedIntentAndMandate()
     const a = await engine.createAssignment({ intent_id: intent.id, mandate_id: mandate.id, backend: 'local' })
@@ -65,7 +65,7 @@ describe('PrismEngine: domain writers + integrity', () => {
     const unknownFx = await engine.enqueueEffect({ kind: 'http', payload: { url: 'y' } })
     await engine.markEffectUnknown(unknownFx.id)
     // fresh engine = simulated restart, same root
-    const reopened = new PrismEngine(root)
+    const reopened = new AlkaidEngine(root)
     const list = await reopened.listEffects()
     expect(list.find((e) => e.id === fx.id)?.status).toBe('done')
     expect(list.find((e) => e.id === unknownFx.id)?.status).toBe('unknown')
@@ -97,7 +97,7 @@ describe('PrismEngine: domain writers + integrity', () => {
     const { intent, mandate } = await seedIntentAndMandate()
     const a = await engine.createAssignment({ intent_id: intent.id, mandate_id: mandate.id, backend: 'local' })
     await engine.setAssignmentStatus(a.id, 'running')
-    const reopened = new PrismEngine(root)
+    const reopened = new AlkaidEngine(root)
     const paused = await reopened.recoverAssignments()
     expect(paused).toContain(a.id)
     expect((await reopened.getAssignment(a.id)).status).toBe('interrupted')

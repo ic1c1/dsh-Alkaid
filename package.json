@@ -1,9 +1,9 @@
 {
-  "name": "dsh-prism",
+  "name": "dsh-alkaid",
   "version": "0.2.0",
   "private": true,
   "packageManager": "pnpm@10.34.9",
-  "description": "Prism — authorized engagement super-agent for DSH Desktop: a commander drives replaceable worker subagents through a persistent fact-intent graph.",
+  "description": "Alkaid — authorized engagement super-agent for DSH Desktop: a commander drives replaceable worker subagents through a persistent fact-intent graph.",
   "type": "module",
   "main": "./lib/index.js",
   "exports": {
@@ -11,7 +11,7 @@
     "./commander": "./lib/host/commander.js",
     "./worker": "./lib/host/worker.js",
     "./web": "./lib/host/webrow.js",
-    "./client": "./client/prism-client.js",
+    "./client": "./client/alkaid-client.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./presets/*.patch.yml": "./presets/*.patch.yml",
     "./package.json": "./package.json"

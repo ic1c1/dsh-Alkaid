@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { PrismRuntime, rootFor, type NativeOps } from '../../src/host/runtime'
+import { AlkaidRuntime, rootFor, type NativeOps } from '../../src/host/runtime'
 import {
   ROUTE_PATH,
   VIEW_NAMES,
@@ -17,11 +17,11 @@ import {
 import { cwdOf } from '../../src/host/tools'
 
 let dir: string
-let runtime: PrismRuntime
+let runtime: AlkaidRuntime
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'prism-web-'))
-  runtime = new PrismRuntime({ root: rootFor(dir), cwd: dir })
+  dir = await mkdtemp(join(tmpdir(), 'alkaid-web-'))
+  runtime = new AlkaidRuntime({ root: rootFor(dir), cwd: dir })
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 120 })
@@ -78,7 +78,7 @@ async function seed(): Promise<void> {
   )
 }
 
-const resolver = () => (sessionId: string) => ({ cwd: dir, preset: sessionId === 'worker-session' ? 'prism-worker' : 'prism' })
+const resolver = () => (sessionId: string) => ({ cwd: dir, preset: sessionId === 'worker-session' ? 'alkaid-worker' : 'alkaid' })
 
 describe('P8 read-only view route', () => {
   it('serves every view name from a real engagement', async () => {
@@ -107,16 +107,16 @@ describe('P8 read-only view route', () => {
   })
 
   it('returns present:false instead of failing when the session has no engagement', async () => {
-    const handler = createViewHandler(() => ({ cwd: null, preset: 'prism' }))
+    const handler = createViewHandler(() => ({ cwd: null, preset: 'alkaid' }))
     const response = await call(handler, `${ROUTE_PATH}?view=board&session=session-1`)
     expect(response.status).toBe(404)
     expect(json(response).code).toBe('no-engagement')
   })
 
-  it('returns an empty projection when the working directory has no .prism yet', async () => {
-    const empty = await mkdtemp(join(tmpdir(), 'prism-web-empty-'))
+  it('returns an empty projection when the working directory has no .alkaid yet', async () => {
+    const empty = await mkdtemp(join(tmpdir(), 'alkaid-web-empty-'))
     try {
-      const handler = createViewHandler(() => ({ cwd: empty, preset: 'prism' }))
+      const handler = createViewHandler(() => ({ cwd: empty, preset: 'alkaid' }))
       const body = json(await call(handler, `${ROUTE_PATH}?view=board&session=session-1`))
       expect(body.ok).toBe(true)
       expect(body.payload.present).toBe(false)
@@ -147,7 +147,7 @@ describe('P8 read-only view route', () => {
 
   it('never accepts a path from the client: only the session resolves the root', async () => {
     await seed()
-    expect(engagementRootOf('C:\\work\\acme')).toBe(join('C:\\work\\acme', '.prism'))
+    expect(engagementRootOf('C:\\work\\acme')).toBe(join('C:\\work\\acme', '.alkaid'))
     // A relative or empty cwd cannot become an engagement root.
     expect(engagementRootOf('')).toBeNull()
     expect(engagementRootOf('relative/dir')).toBeNull()
@@ -203,7 +203,7 @@ describe('P8 view route wiring', () => {
     }
     apply(ctx)
     expect(registered).toEqual([{ kind: 'exact', path: ROUTE_PATH }])
-    expect(ROUTE_PATH).toBe('/prism/view')
+    expect(ROUTE_PATH).toBe('/alkaid/view')
   })
 
   it('stays inert when the profile has no webServer', () => {
@@ -211,35 +211,35 @@ describe('P8 view route wiring', () => {
   })
 
   it('falls back to the session header cwd when the live working directory is unavailable', () => {
-    const session = { header: { cwd: 'C:\\work\\acme', agentPreset: 'prism' } }
+    const session = { header: { cwd: 'C:\\work\\acme', agentPreset: 'alkaid' } }
     const ctx = {
       get(name: string) {
         if (name === 'sessions') return { get: (id: string) => (id === 's1' ? session : undefined) }
-        if (name === 'agentPresets') return { presetForSession: () => 'prism' }
+        if (name === 'agentPresets') return { presetForSession: () => 'alkaid' }
         if (name === 'workingDirectory') throw new Error('no workingDirectory service in this profile')
         return undefined
       }
     }
-    expect(createSessionResolver(ctx)('s1')).toEqual({ cwd: 'C:\\work\\acme', preset: 'prism', preset_source: 'registry' })
+    expect(createSessionResolver(ctx)('s1')).toEqual({ cwd: 'C:\\work\\acme', preset: 'alkaid', preset_source: 'registry' })
   })
 
   // BUG-001: the panel resolved its root from `header.cwd` (the directory at
   // creation) while the tools ran in the live `workingDirectory`, so after the
   // operator switched into a sub-directory (`_work/nss`) the five views read a
-  // different, frozen `.prism`. The resolver must prefer the live working
+  // different, frozen `.alkaid`. The resolver must prefer the live working
   // directory, exactly like `cwdOf`, and fall back to the header only when the
   // service answers nothing.
   it('prefers the live working directory over a stale session header cwd (BUG-001)', () => {
-    const session = { header: { cwd: 'C:\\work\\pentest', agentPreset: 'prism' } }
+    const session = { header: { cwd: 'C:\\work\\pentest', agentPreset: 'alkaid' } }
     const ctx = {
       get(name: string) {
         if (name === 'sessions') return { get: (id: string) => (id === 's1' ? session : undefined) }
-        if (name === 'agentPresets') return { presetForSession: () => 'prism' }
+        if (name === 'agentPresets') return { presetForSession: () => 'alkaid' }
         if (name === 'workingDirectory') return { get: () => 'C:\\work\\pentest\\_work\\nss' }
         return undefined
       }
     }
-    expect(createSessionResolver(ctx)('s1')).toMatchObject({ cwd: 'C:\\work\\pentest\\_work\\nss', preset: 'prism' })
+    expect(createSessionResolver(ctx)('s1')).toMatchObject({ cwd: 'C:\\work\\pentest\\_work\\nss', preset: 'alkaid' })
   })
 
   it('agrees with the tool-side cwd when header.cwd and workingDirectory differ (BUG-001)', () => {
@@ -273,21 +273,21 @@ describe('P8 view route wiring', () => {
     expect(createSessionResolver(ctx)('nope')).toEqual({ cwd: null, preset: null, preset_source: 'none' })
   })
 
-  it('believes a persisted prism selection even when the live projection still says standard', () => {
-    // Observed on a real host: the user switches to the Prism preset, the row is
+  it('believes a persisted alkaid selection even when the live projection still says standard', () => {
+    // Observed on a real host: the user switches to the Alkaid preset, the row is
     // written to disk, but presetForSession() keeps reporting the previous
     // default until the projection catches up. Trusting only the registry left a
-    // real Prism session with no panel at all.
+    // real Alkaid session with no panel at all.
     const session = { header: { cwd: '/srv/acme' } }
     const ctx = {
       get(name: string) {
         if (name === 'sessions') return { get: () => session }
         if (name === 'agentPresets') return { presetForSession: () => 'standard' }
-        if (name === 'sessionPersistence') return { stat: () => ({ header: { cwd: '/srv/acme', agentPreset: 'prism' } }) }
+        if (name === 'sessionPersistence') return { stat: () => ({ header: { cwd: '/srv/acme', agentPreset: 'alkaid' } }) }
         return undefined
       }
     }
-    expect(createSessionResolver(ctx)('s1')).toEqual({ cwd: '/srv/acme', preset: 'prism', preset_source: 'persistence' })
+    expect(createSessionResolver(ctx)('s1')).toEqual({ cwd: '/srv/acme', preset: 'alkaid', preset_source: 'persistence' })
   })
 
   it('keeps a genuine standard session standard when every source agrees', () => {
@@ -303,19 +303,19 @@ describe('P8 view route wiring', () => {
     expect(createSessionResolver(ctx)('s1')).toMatchObject({ preset: 'standard', preset_source: 'registry' })
   })
 
-  it('gives a non-Prism session no data even when the directory holds a .prism', async () => {
+  it('gives a non-Alkaid session no data even when the directory holds a .alkaid', async () => {
     await seed()
     const handler = createViewHandler(() => ({ cwd: dir, preset: 'standard' }))
     const body = json(await call(handler, `${ROUTE_PATH}?view=board&session=session-1`))
     expect(body.ok).toBe(true)
     expect(body.payload.present).toBe(false)
-    expect(body.payload.reason).toBe('not-a-prism-session')
+    expect(body.payload.reason).toBe('not-a-alkaid-session')
     expect(body.payload.preset).toBe('standard')
   })
 
-  it('gives a prism-worker session no panel either: only the commander has one', async () => {
+  it('gives a alkaid-worker session no panel either: only the commander has one', async () => {
     await seed()
-    const handler = createViewHandler(() => ({ cwd: dir, preset: 'prism-worker' }))
+    const handler = createViewHandler(() => ({ cwd: dir, preset: 'alkaid-worker' }))
     const body = json(await call(handler, `${ROUTE_PATH}?view=graph&session=worker-session`))
     expect(body.payload.present).toBe(false)
   })

@@ -1,4 +1,4 @@
-// PrismEngine — the ONLY domain writer for a `.prism/` engagement.
+// AlkaidEngine — the ONLY domain writer for a `.alkaid/` engagement.
 //
 // Every control tool, worker report, event-runtime step and recovery routine
 // goes through this class; GraphStore owns persistence and the UI only reads a
@@ -140,7 +140,7 @@ export interface RevocationRecord {
   paused: string[]
 }
 
-export class PrismEngine {
+export class AlkaidEngine {
   readonly root: string
   readonly store: GraphStore
 
