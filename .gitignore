@@ -24,3 +24,6 @@ PRISM_CONTINUE_PROMPT.md
 PRISM_NEW_SESSION_PROMPT.md
 开发提示词.md
 原文.md
+
+dist/
+
