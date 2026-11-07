@@ -715,8 +715,11 @@ export class PrismEngine {
   /** Current schema version on disk (0 for a legacy graph). */
   async schemaVersion(): Promise<number> {
     try {
-      const raw = JSON.parse(await readJson(join(this.root, 'project.json'))) as { schema_version?: number }
-      return raw.schema_version ?? 0
+      // readJson already parses; parsing its result again threw (and the catch then
+      // reported 0), so every recovery report claimed a legacy graph regardless of
+      // the real version on disk.
+      const raw = await readJson<{ schema_version?: number }>(join(this.root, 'project.json'))
+      return typeof raw.schema_version === 'number' ? raw.schema_version : 0
     } catch {
       return 0
     }
