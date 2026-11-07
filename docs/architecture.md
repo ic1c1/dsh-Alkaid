@@ -6,7 +6,10 @@
 
 ```
 dsh-prism/
-├── package.json            # bundle 声明：dsh.bundle.patch + dsh.client + 子路径 exports
+├── package.json            # bundle 声明：dsh.bundle.patch（单一文件）+ dsh.client + 子路径 exports
+├── dsh.bundle.yml          # 生成物：三层 patch 的合并（npm run bundle:patch；prepack 自动跑）
+├── scripts/
+│   └── build-bundle-patch.mjs  # 生成器入口（渲染逻辑在 src/bundle/patch.ts，可被测试比对）
 ├── cordis.patch.yml        # 全局 host 行：prism-host（不挂工具）+ prism-web（只读视图路由）
 ├── presets/
 │   ├── prism.patch.yml         # 指挥官组合（prism）
@@ -41,6 +44,8 @@ dsh-prism/
 1. `cordis.patch.yml` —— 全局行 `prism-host`（始终加载但不挂工具）与 `prism-web`（只读视图 HTTP 路由，`inject: [webServer]`）。
 2. `presets/prism.patch.yml` —— 注册 `prism`：persona / agent-instructions / ask-user / `dsh-prism/commander`。
 3. `presets/prism-worker.patch.yml` —— 注册 `prism-worker`：bash / pwsh / fs / fs-search / `dsh-prism/worker`，不含 ask-user / goal / todo / subagent。
+
+这三层在打包时被合并为单一文件 `dsh.bundle.yml`，`dsh.bundle.patch` 指向它——字符串形式是各代加载器都支持的唯一形态；数组形式会让旧版 `dsh` CLI 的 `join(packageDir, patchSpec)` 直接抛 `ERR_INVALID_ARG_TYPE`，profile 连 compose 都进不去。
 
 控制工具仅挂载于 `prism`，执行工具仅挂载于 `prism-worker`。普通会话不会加载任何 `prism_*` 工具或 Prism 提示词——隔离由组合关系保证，而非运行时开关。
 
