@@ -112,6 +112,14 @@ describe('KB mechanism — accumulation without redundancy', () => {
     await expect(kb.get('nope')).rejects.toThrow(/kb001/i)
   })
 
+  it('keeps non-ASCII tags instead of silently dropping them', async () => {
+    const added = await kb.add({ title: '弱口令爆破的三条纪律', tags: ['越权', 'BOLA', 'auth-bypass', '坏 tag!'] })
+    expect(added.entry.tags).toEqual(['越权', 'bola', 'auth-bypass'])
+    // and they are searchable as a tag filter
+    const byTag = await kb.search('', { tag: '越权' })
+    expect(byTag.entries.map((e) => e.title)).toEqual(['弱口令爆破的三条纪律'])
+  })
+
   it('tokenises CJK per character so Chinese entries are searchable', () => {
     expect(tokenize('弱口令爆破 ssh')).toEqual(expect.arrayContaining(['弱', '口', '令', '爆', '破', 'ssh']))
     expect(similarity(tokenize('弱口令'), tokenize('弱口令爆破'))).toBeGreaterThan(0)

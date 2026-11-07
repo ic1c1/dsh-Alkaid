@@ -42,7 +42,15 @@ export const KB_LIMITS = {
 /** Above this title similarity an entry is treated as a re-worded duplicate. */
 export const KB_DUPLICATE_THRESHOLD = 0.8
 
-const TAG_RE = /^[a-z0-9][a-z0-9_-]*$/
+/**
+ * Tag shape: letters/digits/underscore/hyphen, in ANY script.
+ *
+ * The first cut was `[a-z0-9][a-z0-9_-]*`, i.e. ASCII only — which silently
+ * dropped every Chinese tag on a Chinese deployment (the wildcard a caller never
+ * asked for). Unicode classes keep the intent (no spaces, no punctuation, no
+ * slashes) without assuming the operator writes English.
+ */
+const TAG_RE = /^[\p{L}\p{N}][\p{L}\p{N}_-]*$/u
 
 export const KbEntrySchema = z.object({
   id: z.string().regex(KB_ID_RE, 'kb id must look like kb001'),
