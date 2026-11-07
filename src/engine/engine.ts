@@ -665,13 +665,16 @@ export class PrismEngine {
     const intents = await this.store.listIntents()
     const facts = await this.store.listFacts()
     const frontier = classify(intents, facts)
-    const open = [...frontier.ready, ...frontier.available, ...frontier.running]
+    // `ready` and `available` deliberately carry the same intents (one is semantic,
+    // one emphasises "dispatchable now"), so a plain concat lists each twice — the
+    // snapshot counted open work double until a test read it back.
+    const open = [...new Set([...frontier.ready, ...frontier.available, ...frontier.running].map((i) => i.id))]
     const live = (await this.listAssignments()).filter((a) =>
       (ACTIVE_ASSIGNMENT_STATUSES as readonly string[]).includes(a.status)
     )
     return this.store.saveHandover({
       project_id: 'proj',
-      frontier: open.map((i) => i.id),
+      frontier: open,
       workers: live.map((a) => a.id),
       notes,
       updated_at: nowIso()
