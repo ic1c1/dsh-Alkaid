@@ -49,6 +49,9 @@ window.__ModuleLoader__.load({
         openIntents: '待办意图',
         activeWorkers: '在跑工兵',
         blocked: '受阻',
+        timeLeft: '剩余',
+        overdue: '已超时',
+        noDeadline: '无死线',
         nodes: '节点',
         edges: '边',
         legendFact: '事实',
@@ -93,6 +96,9 @@ window.__ModuleLoader__.load({
         openIntents: 'Open intents',
         activeWorkers: 'Active workers',
         blocked: 'Blocked',
+        timeLeft: 'Time left',
+        overdue: 'Overdue',
+        noDeadline: 'No deadline',
         nodes: 'nodes',
         edges: 'edges',
         legendFact: 'fact',
@@ -1071,6 +1077,20 @@ window.__ModuleLoader__.load({
       const blocked = Array.isArray(frontier.blocked) ? frontier.blocked.length : 0
       const facts = boardPayload && Array.isArray(boardPayload.facts) ? boardPayload.facts.length : 0
 
+      // Engagement clock (0.2.0). Absent deadline = no cell at all rather than a
+      // permanent "—": an engagement without a deadline is normal, not empty.
+      const deadlineCell = (() => {
+        const raw = boardPayload && boardPayload.time_left_ms
+        if (typeof raw !== 'number') return null
+        const overdue = raw <= 0
+        const minutes = Math.round(Math.abs(raw) / 60000)
+        const text =
+          minutes >= 60
+            ? `${String(Math.floor(minutes / 60))}h ${String(minutes % 60)}m`
+            : `${String(minutes)}m`
+        return { label: overdue ? t.overdue : t.timeLeft, value: overdue ? `+${text}` : text }
+      })()
+
       const c = (boardPayload && boardPayload.counts) || {}
       const counts = {
         graph: (c.facts ?? facts) + (c.intents ?? 0) + (c.assignments ?? 0),
@@ -1109,7 +1129,8 @@ window.__ModuleLoader__.load({
                   { label: t.facts, value: facts },
                   { label: t.openIntents, value: openIntents },
                   { label: t.activeWorkers, value: active },
-                  { label: t.blocked, value: blocked }
+                  { label: t.blocked, value: blocked },
+                  ...(deadlineCell === null ? [] : [deadlineCell])
                 ]
               })
             : null
