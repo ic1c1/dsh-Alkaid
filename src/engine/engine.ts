@@ -8,7 +8,8 @@ import { join } from 'node:path'
 import { mkdir, readdir } from 'node:fs/promises'
 import { GraphStore } from '../graph/store.js'
 import { atomicWriteJson, existsPath, readJson } from '../graph/lock.js'
-import { ENTITY_DIRS, EvidenceSchema, type Evidence, type Intent } from '../graph/types.js'
+import { ENTITY_DIRS, EvidenceSchema, type Evidence, type Handover, type Intent } from '../graph/types.js'
+import { classify } from '../graph/frontier.js'
 import { firstOutOfScope } from '../domain/scope.js'
 import {
   ASSIGNMENT_STATUSES,
@@ -21,8 +22,10 @@ import {
   ReportSchema,
   migrate,
   CURRENT_SCHEMA_VERSION,
+  BRIEF_MAX_CHARS,
   type Assignment,
   type AssignmentStatus,
+  type AssignmentTemplate,
   type Backend,
   type Effect,
   type EventRecord,
@@ -82,6 +85,10 @@ export interface CreateAssignmentInput {
   backend: Backend
   worker_session?: string | null
   resume_of?: string | null
+  /** Persisted commander brief (see AssignmentSchema.brief). */
+  brief?: string
+  template?: AssignmentTemplate
+  timebox_ms?: number | null
 }
 
 export interface AddReportInput {
@@ -145,12 +152,12 @@ export class PrismEngine {
   // -- lifecycle -----------------------------------------------------------
 
   /** Create a fresh engagement: schema-versioned graph plus every entity directory. */
-  async init(origin: string, goal: string, authorization = ''): Promise<void> {
+  async init(origin: string, goal: string, authorization = '', deadlineAt: string | null = null): Promise<void> {
     await mkdir(this.root, { recursive: true })
     for (const dir of Object.values(ENTITY_DIRS)) {
       await mkdir(join(this.root, dir), { recursive: true })
     }
-    const created = await this.store.init(origin, goal, authorization)
+    const created = await this.store.init(origin, goal, authorization, deadlineAt)
     await migrate(this.root)
     return void created
   }
@@ -243,11 +250,16 @@ export class PrismEngine {
     }
     const id = await this.store.nextId('assignment', 'a', ENTITY_DIRS.assignments)
     const t = nowIso()
+    const timebox = typeof input.timebox_ms === 'number' && input.timebox_ms > 0 ? input.timebox_ms : null
     const assignment = AssignmentSchema.parse({
       id,
       intent_id: input.intent_id,
       mandate_id: input.mandate_id,
       backend: input.backend,
+      brief: typeof input.brief === 'string' ? input.brief.slice(0, BRIEF_MAX_CHARS) : '',
+      template: input.template ?? 'custom',
+      timebox_ms: timebox,
+      deadline_at: timebox === null ? null : new Date(Date.parse(t) + timebox).toISOString(),
       worker_session: input.worker_session ?? null,
       status: 'spawned',
       attempts: 0,
@@ -636,6 +648,44 @@ export class PrismEngine {
   private actionAllowed(actions: readonly string[], action: string): boolean {
     if (actions.includes(action)) return true
     return RUN_COVERED_ACTIONS.includes(action) && actions.includes('run')
+  }
+
+  // -- handover (succession snapshot) --------------------------------------
+
+  /**
+   * Write the succession snapshot: what is open, who is working on it, and the
+   * outgoing commander's notes.
+   *
+   * The schema always existed but nothing wrote it, so a successor (or a human
+   * taking over after the context ran out) had to reconstruct the situation from
+   * the board alone — including intents already claimed by workers that no longer
+   * exist. This is the missing writer.
+   */
+  async saveHandover(notes: string): Promise<Handover> {
+    const intents = await this.store.listIntents()
+    const facts = await this.store.listFacts()
+    const frontier = classify(intents, facts)
+    const open = [...frontier.ready, ...frontier.available, ...frontier.running]
+    const live = (await this.listAssignments()).filter((a) =>
+      (ACTIVE_ASSIGNMENT_STATUSES as readonly string[]).includes(a.status)
+    )
+    return this.store.saveHandover({
+      project_id: 'proj',
+      frontier: open.map((i) => i.id),
+      workers: live.map((a) => a.id),
+      notes,
+      updated_at: nowIso()
+    })
+  }
+
+  /** Last handover snapshot, or null when the engagement never wrote one. */
+  async getHandover(): Promise<Handover | null> {
+    return this.store.loadHandover()
+  }
+
+  /** Read-only project access for the narrow port the watchdog is handed. */
+  async loadProject() {
+    return this.store.loadProject()
   }
 
   // -- integrity -----------------------------------------------------------

@@ -10,6 +10,13 @@ export const FactSchema = z.object({
   id: z.string().regex(/^(goal|f\d{3,})$/, 'fact id must be "goal" or fNNN'),
   title: z.string().min(1),
   summary: z.string().min(1),
+  /**
+   * Optional third documentation layer: the long form behind `summary` (raw
+   * output excerpts, reasoning, the exact command that produced it). It is never
+   * projected onto the board — the commander reads it on demand via `prism_doc`,
+   * which is what keeps that layer out of every turn's context.
+   */
+  doc: z.string().nullable().default(null),
   evidence: z.array(z.string()).default([]),
   creator: z.string().min(1),
   source_intent: z.string().nullable().default(null),
@@ -27,6 +34,8 @@ export const IntentSchema = z.object({
   claimed_by: z.string().nullable().default(null),
   backend: z.enum(['local', 'kali']).default('local'),
   stop_condition: z.string().nullable().default(null),
+  /** Optional playbook layer behind `description`; read with `prism_doc`. */
+  doc: z.string().nullable().default(null),
   created_at: z.string().min(1),
   updated_at: z.string().min(1).optional()
 })
@@ -38,6 +47,11 @@ export const ProjectSchema = z.object({
   authorization: z.string().default(''),
   goal: z.string().min(1),
   status: z.enum(['active', 'done']).default('active'),
+  /**
+   * Engagement deadline (ISO instant). `null` means none was declared, and the
+   * watchdog then only reports stalls rather than running out of time.
+   */
+  deadline_at: z.string().nullable().default(null),
   counters: z.record(z.string(), z.number().int().nonnegative()).default({}),
   // Carried on project.json so a `.prism/` directory is self-describing. Kept
   // optional here: legacy graphs are stamped by `domain/migrate.ts` on open.

@@ -12,6 +12,8 @@ export interface FactView {
   summary: string
   evidence: string[]
   source_intent: string | null
+  /** Whether a deeper `doc` exists (read it with prism_doc; the body is never inlined). */
+  has_doc: boolean
 }
 
 export interface IntentView {
@@ -23,6 +25,8 @@ export interface IntentView {
   approved: boolean
   claimed_by: string | null
   backend: string
+  /** Whether a playbook `doc` exists (read it with prism_doc). */
+  has_doc: boolean
 }
 
 export interface AssignmentView {
@@ -34,6 +38,10 @@ export interface AssignmentView {
   attempts: number
   worker_session: string | null
   resume_of: string | null
+  /** Which brief shape this attempt was dispatched with. */
+  template: string
+  /** Absolute instant this attempt's own time box expires, if any. */
+  deadline_at: string | null
 }
 
 export interface ReportView {
@@ -63,6 +71,14 @@ export interface BoardView {
   recent_reports: ReportView[]
   pending_effects: number
   unknown_effects: number
+  /** Engagement deadline, if one was declared at prism_init. */
+  deadline_at: string | null
+  /** Milliseconds left on that deadline; null when none was declared. */
+  time_left_ms: number | null
+  /** True once the deadline passed — the board says so before the watchdog acts. */
+  overdue: boolean
+  /** Last succession snapshot, summarised (write one with prism_handover). */
+  handover: { updated_at: string; notes: string; open_intents: number; live_workers: number } | null
   /** Assignments this open marked `interrupted` (restart reconciliation). */
   recovered: string[]
   /** Cheap totals so nav badges are accurate without fetching every view. */
@@ -95,6 +111,10 @@ export async function buildBoard(engine: PrismEngine, recovered: string[] = []):
       recent_reports: [],
       pending_effects: 0,
       unknown_effects: 0,
+      deadline_at: null,
+      time_left_ms: null,
+      overdue: false,
+      handover: null,
       recovered,
       counts: { facts: 0, intents: 0, assignments: 0, active: 0, reports: 0, executions: 0, evidence: 0 }
     }
@@ -116,7 +136,8 @@ export async function buildBoard(engine: PrismEngine, recovered: string[] = []):
         confirm: i.confirm,
         approved: i.approved,
         claimed_by: i.claimed_by,
-        backend: i.backend
+        backend: i.backend,
+        has_doc: (i.doc ?? '').length > 0
       }))
   const [assignments, reports, effects, executions, evidence] = await Promise.all([
     engine.listAssignments(),
@@ -125,6 +146,10 @@ export async function buildBoard(engine: PrismEngine, recovered: string[] = []):
     engine.listExecutions(),
     engine.store.listEntities('evidence', EvidenceSchema)
   ])
+  const handover = await engine.getHandover().catch(() => null)
+  const deadline_at = project.deadline_at ?? null
+  const deadlineMs = deadline_at === null ? null : Date.parse(deadline_at)
+  const time_left_ms = deadlineMs === null || !Number.isFinite(deadlineMs) ? null : deadlineMs - Date.now()
   return {
     present: true,
     origin: project.origin,
@@ -146,7 +171,9 @@ export async function buildBoard(engine: PrismEngine, recovered: string[] = []):
       backend: a.backend,
       attempts: a.attempts,
       worker_session: a.worker_session,
-      resume_of: a.resume_of
+      resume_of: a.resume_of,
+      template: a.template,
+      deadline_at: a.deadline_at
     })),
     facts: facts
       .filter((f) => f.id !== 'goal')
@@ -155,7 +182,8 @@ export async function buildBoard(engine: PrismEngine, recovered: string[] = []):
         title: oneLine(f.title, 160),
         summary: oneLine(f.summary, 600),
         evidence: f.evidence,
-        source_intent: f.source_intent
+        source_intent: f.source_intent,
+        has_doc: (f.doc ?? '').length > 0
       })),
     recent_reports: reports.slice(-10).map((r) => ({
       id: r.id,
@@ -166,6 +194,18 @@ export async function buildBoard(engine: PrismEngine, recovered: string[] = []):
     })),
     pending_effects: effects.filter((e) => e.status === 'pending').length,
     unknown_effects: effects.filter((e) => e.status === 'unknown').length,
+    deadline_at,
+    time_left_ms,
+    overdue: time_left_ms !== null && time_left_ms <= 0,
+    handover:
+      handover === null
+        ? null
+        : {
+            updated_at: handover.updated_at,
+            notes: oneLine(handover.notes, 400),
+            open_intents: handover.frontier.length,
+            live_workers: handover.workers.length
+          },
     recovered,
     counts: {
       facts: facts.filter((f) => f.id !== 'goal').length,
@@ -204,7 +244,9 @@ export async function buildWorkers(engine: PrismEngine): Promise<WorkersView> {
       backend: a.backend,
       attempts: a.attempts,
       worker_session: a.worker_session,
-      resume_of: a.resume_of
+      resume_of: a.resume_of,
+      template: a.template,
+      deadline_at: a.deadline_at
     })),
     executions: executions.map((x) => ({
       id: x.id,

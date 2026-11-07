@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { commanderTools, workerTools, nativeOps, RuntimeFactory, type AgentContext, type ToolDefinition } from '../../src/host/tools'
-import { COMMANDER_TOOL_NAMES, WORKER_TOOL_NAMES, isExecutionTool } from '../../src/orchestrator/catalog'
+import { COMMANDER_ALL_TOOLS, COMMANDER_TOOL_NAMES, WORKER_ALL_TOOLS, isExecutionTool } from '../../src/orchestrator/catalog'
 
 let dir: string
 let registered: ToolDefinition[]
@@ -43,14 +43,16 @@ describe('P2 tool surface', () => {
   it('the commander registers exactly the catalog control tools and nothing executable', () => {
     const ctx = stubContext()
     const tools = commanderTools(ctx, new RuntimeFactory(ctx))
-    expect(tools.map((t) => t.name)).toEqual([...COMMANDER_TOOL_NAMES])
+    expect([...tools.map((t) => t.name)].sort()).toEqual([...COMMANDER_ALL_TOOLS].sort())
     for (const t of tools) expect(isExecutionTool(t.name)).toBe(false)
   })
 
   it('the worker registers exactly the catalog worker tools and no control tool', () => {
     const ctx = stubContext()
     const tools = workerTools(ctx, new RuntimeFactory(ctx))
-    expect(tools.map((t) => t.name)).toEqual([...WORKER_TOOL_NAMES])
+    expect([...tools.map((t) => t.name)].sort()).toEqual([...WORKER_ALL_TOOLS].sort())
+    // Shared read-only tools are the one intentional overlap: reading memory is
+    // not authority. No CONTROL tool may appear on the worker surface.
     for (const t of tools) expect(COMMANDER_TOOL_NAMES as readonly string[]).not.toContain(t.name)
   })
 

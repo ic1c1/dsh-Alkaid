@@ -15,8 +15,27 @@ export const COMMANDER_TOOL_NAMES = [
   'prism_verify',
   'prism_effect_resolve',
   'prism_capabilities',
-  'prism_tighten'
+  'prism_tighten',
+  // Third documentation layer: read one fact/intent body on demand. Read-only,
+  // touches nothing but `.prism/`, and grants no execution capability.
+  'prism_doc',
+  // Succession snapshot (HandoverSchema): what a successor needs to take over.
+  'prism_handover',
+  // Knowledge curation. Consumption is shared with workers; CURATION is a
+  // commander decision, so add/promote live here and nowhere else.
+  'prism_kb_add',
+  'prism_kb_promote'
 ] as const
+
+/**
+ * Read-only tools both roles may use.
+ *
+ * Reading memory is not authority: a worker that can look up a payload is not a
+ * worker that can widen a scope. Keeping these in their own list is what lets
+ * the isolation invariants stay literal — the two role sets remain disjoint, and
+ * neither contains anything executable or controlling.
+ */
+export const SHARED_READ_TOOLS = ['prism_kb_search', 'prism_kb_get'] as const
 
 export const WORKER_EXEC_TOOLS = [
   'prism_exec_start',
@@ -26,6 +45,10 @@ export const WORKER_EXEC_TOOLS = [
 ] as const
 
 export const WORKER_TOOL_NAMES = ['prism_worker_report', 'prism_evidence_add', ...WORKER_EXEC_TOOLS] as const
+
+/** Full surface each role registers, for tests and `prism_capabilities`. */
+export const COMMANDER_ALL_TOOLS = [...COMMANDER_TOOL_NAMES, ...SHARED_READ_TOOLS] as const
+export const WORKER_ALL_TOOLS = [...WORKER_TOOL_NAMES, ...SHARED_READ_TOOLS] as const
 
 // Native DSH execution tools that must never reach the commander.
 const NATIVE_EXEC_TOOLS = new Set([
@@ -59,6 +82,11 @@ export function isExecutionTool(name: string): boolean {
 
 export function isControlTool(name: string): boolean {
   return (COMMANDER_TOOL_NAMES as readonly string[]).includes(name)
+}
+
+/** A tool every role may call: reads memory, holds no authority. */
+export function isSharedReadTool(name: string): boolean {
+  return (SHARED_READ_TOOLS as readonly string[]).includes(name)
 }
 
 export function assertCommanderClean(names: readonly string[]): void {

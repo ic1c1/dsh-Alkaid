@@ -6,7 +6,8 @@
 // a matter of the worker's good behaviour.
 import { workerTools, RuntimeFactory, type AgentContext } from './tools.js'
 import { WORKER_PROTOCOL_SECTION } from '../protocol/sections.js'
-import { kaliConfigOf, preAuthorizedOf } from './config.js'
+import { kaliConfigOf, preAuthorizedOf, kbRootOf } from './config.js'
+import { isSharedReadTool } from '../orchestrator/catalog.js'
 
 export const name = 'prism-worker'
 export const inject = ['tools', 'systemPrompt']
@@ -18,7 +19,8 @@ export function apply(ctx: AgentContext, config?: unknown): void {
   const factory = new RuntimeFactory(ctx, {
     kaliConfig: kaliConfigOf(config),
     reconcileOnOpen: false,
-    preAuthorized: preAuthorizedOf(config)
+    preAuthorized: preAuthorizedOf(config),
+    kbRoot: kbRootOf(config)
   })
   for (const definition of workerTools(ctx, factory)) {
     ctx.tools.register(definition)
@@ -28,11 +30,14 @@ export function apply(ctx: AgentContext, config?: unknown): void {
     order: 490,
     text: WORKER_PROTOCOL_SECTION
   })
-  // A worker may never reach a control tool, whatever else gets mounted.
+  // A worker may never reach a control tool, whatever else gets mounted. Reading
+  // shared memory is explicitly not control: it holds no authority and cannot
+  // widen a mandate, so the KB read tools pass this gate.
   ctx.tools.guard?.((exec: any) => {
     const toolName: unknown = exec?.toolName ?? exec?.tool?.name ?? exec?.name
     if (typeof toolName === 'string' && toolName.startsWith('prism_') && toolName !== 'prism_worker_report'
-      && !toolName.startsWith('prism_exec') && toolName !== 'prism_run') {
+      && !toolName.startsWith('prism_exec') && toolName !== 'prism_run'
+      && !isSharedReadTool(toolName)) {
       return `prism worker may not use control tool "${toolName}"`
     }
     return undefined

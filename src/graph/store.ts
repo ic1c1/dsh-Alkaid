@@ -9,9 +9,11 @@ import {
   COUNTER_KINDS,
   ENTITY_DIRS,
   FactSchema,
+  HandoverSchema,
   IntentSchema,
   ProjectSchema,
   type Fact,
+  type Handover,
   type Intent,
   type Project
 } from './types.js'
@@ -26,6 +28,8 @@ export interface AddFactInput {
   creator: string
   source_intent?: string | null
   evidence?: string[]
+  /** Optional long-form layer; see FactSchema.doc. */
+  doc?: string | null
 }
 export interface AddIntentInput {
   description: string
@@ -35,6 +39,8 @@ export interface AddIntentInput {
   approved?: boolean
   backend?: 'local' | 'kali'
   stop_condition?: string | null
+  /** Optional playbook layer; see IntentSchema.doc. */
+  doc?: string | null
 }
 export interface FactRecall {
   id: string
@@ -75,11 +81,34 @@ export class GraphStore {
     return join(this.root, '.lock')
   }
 
+  /** One file (not one-per-id): a handover is a snapshot, not an entity. */
+  get handoverFile(): string {
+    return join(this.root, 'handover.json')
+  }
+
+  /** Write the handover snapshot. Called by the engine, never directly. */
+  async saveHandover(snapshot: Handover): Promise<Handover> {
+    return withLock(this.lockPath, async () => {
+      const parsed = HandoverSchema.parse(snapshot)
+      await atomicWriteJson(this.handoverFile, parsed)
+      return parsed
+    })
+  }
+
+  /** Last handover snapshot, or null when none was ever written. */
+  async loadHandover(): Promise<Handover | null> {
+    try {
+      return HandoverSchema.parse(await readJson(this.handoverFile))
+    } catch {
+      return null
+    }
+  }
+
   async exists(): Promise<boolean> {
     return existsPath(this.projectFile)
   }
 
-  async init(origin: string, goal: string, authorization = ''): Promise<Project> {
+  async init(origin: string, goal: string, authorization = '', deadlineAt: string | null = null): Promise<Project> {
     await mkdir(this.factsDir, { recursive: true })
     await mkdir(this.intentsDir, { recursive: true })
     for (const dir of Object.values(ENTITY_DIRS)) {
@@ -96,6 +125,7 @@ export class GraphStore {
         authorization,
         goal,
         status: 'active',
+        deadline_at: deadlineAt,
         counters,
         schema_version: CURRENT_SCHEMA_VERSION,
         created_at: t,
@@ -106,6 +136,7 @@ export class GraphStore {
         id: 'goal',
         title: `goal: ${goal}`,
         summary: goal,
+        doc: null,
         evidence: [],
         creator: 'system',
         source_intent: null,
@@ -143,6 +174,7 @@ export class GraphStore {
         id,
         title: input.title,
         summary: input.summary,
+        doc: input.doc ?? null,
         evidence: input.evidence ?? [],
         creator: input.creator,
         source_intent: input.source_intent ?? null,
@@ -206,6 +238,7 @@ export class GraphStore {
         claimed_by: null,
         backend: input.backend ?? 'local',
         stop_condition: input.stop_condition ?? null,
+        doc: input.doc ?? null,
         created_at: t,
         updated_at: t
       })

@@ -24,6 +24,8 @@ export interface WatchdogPort {
   listReports(): Promise<Report[]>
   listEffects(): Promise<Effect[]>
   listExecutions(): Promise<ExecutionRecord[]>
+  /** Read-only project view: the engagement deadline lives here. */
+  loadProject(): Promise<{ deadline_at?: string | null }>
   setAssignmentStatus(id: string, status: 'paused'): Promise<unknown>
   importEntity(dirName: string, id: string, value: unknown): Promise<void>
 }
@@ -39,7 +41,17 @@ void WATCHDOG_PORT_IS_NARROW
 
 export interface WatchdogFinding {
   assignment_id: string
-  reason: 'stalled' | 'over-budget' | 'unknown-effect' | 'no-progress'
+  reason:
+    | 'stalled'
+    | 'over-budget'
+    | 'unknown-effect'
+    | 'no-progress'
+    /** This attempt's own time box ran out. */
+    | 'timebox-exceeded'
+    /** The engagement deadline is close enough to change strategy. */
+    | 'deadline-soon'
+    /** The engagement deadline passed. */
+    | 'deadline-reached'
   detail: string
 }
 
@@ -54,6 +66,8 @@ export interface WatchdogLimits {
   stallMs: number
   /** Maximum concurrent live assignments before the watchdog intervenes. */
   maxActive: number
+  /** How close to the engagement deadline counts as "time to change strategy". */
+  deadlineWarnMs?: number
   now?: number
 }
 
@@ -89,6 +103,21 @@ export class Watchdog {
     const executions = await this.port.listExecutions()
     const active = assignments.filter((a) => (ACTIVE_STATUSES as readonly string[]).includes(a.status))
     for (const a of active) {
+      // A per-attempt time box outranks the stall heuristic: the commander said
+      // how long this attempt was worth, so the watchdog does not need to infer.
+      if (a.deadline_at !== null && a.deadline_at !== undefined) {
+        const left = Date.parse(a.deadline_at) - now
+        if (Number.isFinite(left) && left <= 0) {
+          findings.push({
+            assignment_id: a.id,
+            reason: 'timebox-exceeded',
+            detail: `this attempt's ${String(Math.round((a.timebox_ms ?? 0) / 60_000))}min time box expired ${String(
+              Math.round(-left / 1000)
+            )}s ago`
+          })
+          continue
+        }
+      }
       const mine = reports.filter((r) => r.assignment_id === a.id)
       const last = mine.at(-1)
       const progressedAt = lastProgressAt(a, last, executions.filter((e) => e.assignment_id === a.id))
@@ -126,6 +155,28 @@ export class Watchdog {
         })
       }
     }
+    // Engagement deadline last: it reframes every other finding, so it should
+    // never be the reason a stall detail gets dropped.
+    const project = await this.port.loadProject().catch(() => null)
+    const deadlineAt = project?.deadline_at ?? null
+    if (deadlineAt !== null && deadlineAt !== undefined) {
+      const left = Date.parse(deadlineAt) - now
+      if (Number.isFinite(left)) {
+        if (left <= 0) {
+          findings.push({
+            assignment_id: 'proj',
+            reason: 'deadline-reached',
+            detail: `engagement deadline passed ${String(Math.round(-left / 1000))}s ago`
+          })
+        } else if (left <= (this.limits.deadlineWarnMs ?? 15 * 60_000)) {
+          findings.push({
+            assignment_id: 'proj',
+            reason: 'deadline-soon',
+            detail: `${String(Math.round(left / 60_000))}min left on the engagement deadline`
+          })
+        }
+      }
+    }
     return findings
   }
 
@@ -140,13 +191,19 @@ export class Watchdog {
   ): Promise<WatchdogReport> {
     const actions: WatchdogReport['actions'] = []
     for (const finding of findings) {
-      if (finding.reason === 'stalled' || finding.reason === 'over-budget') {
+      if (
+        finding.reason === 'stalled' ||
+        finding.reason === 'over-budget' ||
+        finding.reason === 'timebox-exceeded'
+      ) {
         actions.push(await this.pause(finding.assignment_id, finding.detail))
         const stopped = await interrupt(finding.assignment_id).catch(() => false)
         if (stopped) {
           actions.push({ op: 'interrupt', assignment_id: finding.assignment_id, detail: 'hosted child interrupted' })
         }
-      } else if (finding.reason === 'unknown-effect') {
+      } else if (finding.reason === 'unknown-effect' || finding.reason === 'deadline-reached') {
+        // Running out of engagement time is a human decision, not a pause: the
+        // watchdog stops nothing, it raises a marker the operator will see.
         actions.push(await this.requestHuman(finding.detail))
       } else {
         actions.push(await this.writeReport(finding.assignment_id, finding.detail))

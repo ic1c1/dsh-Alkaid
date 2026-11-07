@@ -1,11 +1,16 @@
 // Explicit schema migration for `.prism/`. Version is carried on project.json.
-// v0 (legacy, no schema_version) -> v1 is a stamp-on-read upgrade; future
-// structural changes add their own step functions here.
+// v0 (legacy, no schema_version) -> v1 is a stamp-on-read upgrade.
+//
+// v1 -> v2 added only OPTIONAL, defaulted fields — `fact.doc`, `intent.doc`,
+// `project.deadline_at`, `assignment.brief/template/timebox_ms/deadline_at` and
+// the `handover.json` snapshot. Zod fills the defaults on read, so existing
+// records stay readable and no file is rewritten; only the version stamp moves.
+// Future STRUCTURAL changes add their own step function here.
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { atomicWriteJson } from '../graph/lock.js'
 
-export const CURRENT_SCHEMA_VERSION = 1
+export const CURRENT_SCHEMA_VERSION = 2
 
 export async function migrate(root: string): Promise<number> {
   const file = join(root, 'project.json')

@@ -48,7 +48,7 @@ describe('P3 structured control loop', () => {
     const board = await runtime.board()
     expect(board.present).toBe(true)
     expect(board.origin).toBe('acme')
-    expect(board.schema_version).toBe(1)
+    expect(board.schema_version).toBe(2)
     expect(board.frontier.ready).toEqual([])
   })
 

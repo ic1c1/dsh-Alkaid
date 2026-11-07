@@ -143,7 +143,7 @@ describe('P5 recovery', () => {
     expect(report.interrupted).toContain(assignment.id)
     expect(report.resumable.map((r) => r.assignment_id)).toContain(assignment.id)
     expect((await engine.getAssignment(assignment.id)).status).toBe('interrupted')
-    expect(describeRecovery(report)).toContain('schema v1')
+    expect(describeRecovery(report)).toContain('schema v2')
   })
 
   it('surfaces unknown effects for review instead of dispatching them', async () => {

@@ -24,11 +24,42 @@ export const ACTIVE_ASSIGNMENT_STATUSES: readonly AssignmentStatus[] = [
   'ready'
 ]
 
+/**
+ * Brief shapes the commander can dispatch with.
+ *
+ * The preset is the same in every case — only the brief structure changes, so
+ * role specialisation costs no extra agent composition.
+ *
+ * - `recon`   — cheap scout: answer "is it alive, what is exposed, how hard does
+ *               it look" and stop. No exploitation.
+ * - `grunt`   — mass-produced work: one known technique, one pass/fail.
+ * - `assault` — the expensive one: a multi-step chain with an explicit
+ *               hypothesis and a written failure criterion.
+ * - `custom`  — the commander writes the structure itself.
+ */
+export const ASSIGNMENT_TEMPLATES = ['recon', 'grunt', 'assault', 'custom'] as const
+export type AssignmentTemplate = (typeof ASSIGNMENT_TEMPLATES)[number]
+
 export const AssignmentSchema = z.object({
   id: z.string().regex(/^a\d{3,}$/, 'assignment id must be aNNN'),
   intent_id: z.string().min(1),
   mandate_id: z.string().min(1),
   backend: z.enum(BACKENDS),
+  /**
+   * The commander's full task brief, persisted.
+   *
+   * It used to live only in the rendered child prompt, which meant a successor
+   * taking over an interrupted assignment could not see what its predecessor was
+   * told, and an auditor could not see what had actually been authorised in
+   * words. It is capped at write time (`BRIEF_MAX_CHARS`) so the graph stays
+   * bounded.
+   */
+  brief: z.string().default(''),
+  template: z.enum(ASSIGNMENT_TEMPLATES).default('custom'),
+  /** Per-attempt time box; `null` inherits the engagement deadline only. */
+  timebox_ms: z.number().int().nonnegative().nullable().default(null),
+  /** Absolute instant this attempt runs out of time (`created_at + timebox_ms`). */
+  deadline_at: z.string().nullable().default(null),
   worker_session: z.string().nullable().default(null),
   status: z.enum(ASSIGNMENT_STATUSES),
   attempts: z.number().int().nonnegative().default(0),
@@ -37,3 +68,6 @@ export const AssignmentSchema = z.object({
   updated_at: z.string().optional()
 })
 export type Assignment = z.infer<typeof AssignmentSchema>
+
+/** Upper bound on a persisted brief, so one dispatch cannot bloat `.prism/`. */
+export const BRIEF_MAX_CHARS = 8000

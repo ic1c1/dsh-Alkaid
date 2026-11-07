@@ -32,6 +32,17 @@
                   fact closes it) before reasoning the next step.
                 - Keep the graph moving: new facts should produce new intents. If nothing new landed in the
                   fact/intent graph, you have not made modelled progress — reason again before spawning more work.
+                Depth without context cost: a fact or intent may carry a long-form `doc` (the playbook, the raw
+                output, the exact payload). Read one with prism_doc only when you need it; put anything longer
+                than a line there instead of into a summary.
+                Brief shapes: recon (cheap scout: alive / exposed / how hard, no exploitation), grunt (one known
+                technique, one verdict), assault (multi-step chain with a stated hypothesis and failure
+                criterion). The worker preset is identical for all three — only the brief changes.
+                Before your context or the deadline runs out, call prism_handover with what a successor needs:
+                current hypothesis, dead ends already paid for, next step.
+                Curate memory: when a technique proved itself, record it once with prism_kb_add and merge into an
+                existing entry rather than writing a near-copy. Workers may only file `proposed` entries; promoting
+                them is your decision.
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -49,3 +60,13 @@
             #     user: kali
             #     identityFile: /home/you/.ssh/id_ed25519
             #     connectTimeoutSec: 8
+            #
+            # Shared knowledge base (cross-engagement memory). Defaults to
+            # <DSH_HOME>/prism-kb, which is deliberately outside any one
+            # engagement: the point is that it survives the engagement that
+            # produced it. Set kb.enabled: false to keep every write inside the
+            # engagement directory instead.
+            #   config:
+            #     kb:
+            #       root: D:/prism-kb
+            #       enabled: true

@@ -6,6 +6,8 @@
 // here has a default that points somewhere: no kali.host means no remote backend,
 // and the backend keeps reporting itself as unconfigured.
 import type { KaliConfig } from '../exec/kali.js'
+import { homedir } from 'node:os'
+import { join, resolve } from 'node:path'
 
 export interface PrismRowConfig {
   /** Remote execution target. Omit to run local-only. */
@@ -19,6 +21,16 @@ export interface PrismRowConfig {
     enabled?: boolean
     strictHostKeyChecking?: boolean
     connectTimeoutSec?: number
+  }
+  /**
+   * Shared knowledge base location. Defaults to `<DSH_HOME>/prism-kb`, which is
+   * deliberately OUTSIDE any single engagement: the point of the KB is that it
+   * survives the engagement that produced it.
+   */
+  kb?: {
+    root?: string
+    /** Turn the KB tools off entirely (no search, no add). */
+    enabled?: boolean
   }
   /** Optional engagement root override; relative paths resolve against the session cwd. */
   root?: string
@@ -86,4 +98,33 @@ export function rootOverrideOf(config: unknown): string | undefined {
 export function preAuthorizedOf(config: unknown): boolean {
   if (!isObject(config)) return true
   return config.preAuthorized !== false
+}
+
+/** `<DSH_HOME>`, resolved the same way the rest of the host resolves it. */
+export function dshHomeOf(): string {
+  const env = process.env.DSH_HOME ?? process.env.DSH_HOME_DIR
+  if (typeof env === 'string' && env.trim() !== '') return env.trim()
+  return join(homedir(), '.dsh')
+}
+
+/** Default KB root: shared across engagements, outside `.prism/`. */
+export function defaultKbRoot(): string {
+  const env = process.env.PRISM_KB_ROOT
+  if (typeof env === 'string' && env.trim() !== '') return resolve(env.trim())
+  return join(dshHomeOf(), 'prism-kb')
+}
+
+/**
+ * KB root from the row config, or the shared default.
+ *
+ * `kb.enabled: false` disables the KB tools entirely; that is the switch for an
+ * operator who does not want anything written outside the engagement directory.
+ */
+export function kbRootOf(config: unknown): string | null {
+  if (isObject(config) && isObject(config.kb)) {
+    if (config.kb.enabled === false) return null
+    const root = asString(config.kb.root)
+    if (root !== undefined) return resolve(root)
+  }
+  return defaultKbRoot()
 }
