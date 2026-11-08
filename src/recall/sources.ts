@@ -15,12 +15,14 @@ import { mkdir, readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parse as parseYaml } from 'yaml'
 import { AlkaidEngine } from '../engine/engine.js'
-import { atomicWriteJson, readJson } from '../graph/lock.js'
+import { atomicWriteJson, existsPath, readJson, withLock } from '../graph/lock.js'
 import type { RecallDoc } from './engine.js'
 
 /** Bounds, so a long engagement cannot make the derived index unbounded. */
 export const PRECEDENT_FACT_CAP = 200
 export const PRECEDENT_INTENT_CAP = 200
+/** How many engagements the derived index keeps (newest first). */
+export const PRECEDENT_ENGAGEMENT_CAP = 50
 
 /** This engagement, as searchable documents. */
 export async function graphDocs(engine: AlkaidEngine): Promise<RecallDoc[]> {
@@ -60,7 +62,8 @@ export async function graphDocs(engine: AlkaidEngine): Promise<RecallDoc[]> {
       id: report.id,
       scope: 'graph',
       title: `report ${report.kind} (${report.assignment_id})`,
-      summary: report.text,
+      // Reports are raw worker output: cap what recall can carry back.
+      summary: report.text.slice(0, 1000),
       meta: { kind: 'report', facts: report.facts.join(',') }
     })
   }
@@ -125,15 +128,19 @@ export async function refreshPrecedent(root: string, indexPath: string): Promise
       .slice(-PRECEDENT_INTENT_CAP)
       .map((i) => ({ id: i.id, description: i.description }))
   }
-  const index = await readIndex(indexPath)
-  const next: PrecedentIndex = {
-    version: 1,
-    engagements: [...index.engagements.filter((e) => e.root !== root), entry].sort((a, b) =>
-      b.updated_at.localeCompare(a.updated_at)
-    )
-  }
   await mkdir(join(indexPath, '..'), { recursive: true })
-  await atomicWriteJson(indexPath, next)
+  // Read-modify-write under a lock: two engagements can be handed over at once, and
+  // a lost update here means silently forgetting an engagement.
+  await withLock(`${indexPath}.lock`, async () => {
+    const index = await readIndex(indexPath)
+    const next: PrecedentIndex = {
+      version: 1,
+      engagements: [...index.engagements.filter((e) => e.root !== root), entry]
+        .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+        .slice(0, PRECEDENT_ENGAGEMENT_CAP)
+    }
+    await atomicWriteJson(indexPath, next)
+  })
   return entry
 }
 
@@ -141,7 +148,13 @@ export async function refreshPrecedent(root: string, indexPath: string): Promise
 export async function precedentDocs(indexPath: string, limit = 20): Promise<RecallDoc[]> {
   const index = await readIndex(indexPath)
   const docs: RecallDoc[] = []
-  for (const engagement of index.engagements.slice(0, limit)) {
+  let seen = 0
+  for (const engagement of index.engagements) {
+    if (seen >= limit) break
+    // A root that no longer exists is a ghost: the index is derived, so skipping it
+    // is correct and needs no cleanup pass.
+    if (!(await existsPath(engagement.root))) continue
+    seen += 1
     const label = `${engagement.origin} · ${engagement.goal.slice(0, 60)}`
     docs.push({
       id: engagement.root,
@@ -227,7 +240,7 @@ export async function doctrineDocs(root: string): Promise<RecallDoc[]> {
     id: `doctrine/${entry.id}`,
     scope: 'doctrine',
     title: entry.title,
-    summary: firstSentence(entry.body),
+    summary: firstSentence(entry.body).slice(0, 240),
     body: entry.body,
     tags: entry.tags,
     meta: { file: entry.path }

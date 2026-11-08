@@ -173,4 +173,14 @@ describe('recall over the graph and over past engagements', () => {
     expect(precedent.counts.precedent).toBeGreaterThan(0)
     expect(precedent.hits.some((h) => h.scope === 'precedent')).toBe(true)
   })
+
+  it('writes no precedent index unless the host asks for one', async () => {
+    runtime = new AlkaidRuntime({ root: rootFor(dir), cwd: dir })
+    await runtime.init('acme', 'goal', 'SOE-42')
+    await runtime.handover('nothing to index here')
+    expect(runtime.precedentIndexPath).toBeNull()
+    const recalled = await runtime.recall({ query: 'acme', scope: 'precedent' })
+    expect(recalled.counts.precedent).toBe(0)
+  })
+
 })

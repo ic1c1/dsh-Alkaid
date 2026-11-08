@@ -6,7 +6,7 @@
 // a matter of the worker's good behaviour.
 import { workerTools, RuntimeFactory, type AgentContext } from './tools.js'
 import { WORKER_PROTOCOL_SECTION } from '../protocol/sections.js'
-import { doctrineRootOf, kaliConfigOf, preAuthorizedOf } from './config.js'
+import { doctrineRootOf, kaliConfigOf, precedentIndexPath, preAuthorizedOf } from './config.js'
 import { SHARED_READ_TOOLS, WORKER_TOOL_NAMES } from '../orchestrator/catalog.js'
 
 export const name = 'alkaid-worker'
@@ -20,7 +20,8 @@ export function apply(ctx: AgentContext, config?: unknown): void {
     kaliConfig: kaliConfigOf(config),
     reconcileOnOpen: false,
     preAuthorized: preAuthorizedOf(config),
-    doctrineRoot: doctrineRootOf(config)
+    doctrineRoot: doctrineRootOf(config),
+    indexRoot: precedentIndexPath()
   })
   for (const definition of workerTools(ctx, factory)) {
     ctx.tools.register(definition)

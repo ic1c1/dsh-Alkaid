@@ -21,7 +21,7 @@ import type { CredentialResolver } from '../exec/credential.js'
 import { Watchdog } from '../runtime/watchdog.js'
 import { rankDocs, type RecallHit } from '../recall/engine.js'
 import { graphDocs, precedentDocs, doctrineDocs, findDoctrine, refreshPrecedent } from '../recall/sources.js'
-import { defaultDoctrineRoot, precedentIndexPath } from './config.js'
+import { defaultDoctrineRoot } from './config.js'
 import { renderBriefTemplate } from '../protocol/sections.js'
 import type { Intent } from '../graph/types.js'
 import type { Assignment, AssignmentTemplate, Effect, ExecutionRecord, ReportKind } from '../domain/index.js'
@@ -100,10 +100,15 @@ export interface AlkaidRuntimeOptions {
   preAuthorized?: boolean
   /** Read-only doctrine corpus root (markdown a human or a skill pack drops in). */
   doctrineRoot?: string
-  /** Derived index over past engagements, used for precedent recall. */
-  indexRoot?: string
-  /** Skip the precedent refresh (read-only hosts, tests). */
-  indexOnWrite?: boolean
+  /**
+   * Derived index over past engagements, used for precedent recall.
+   *
+   * `null` (the default) means OFF: the runtime performs no writes outside the
+   * engagement directory unless a host explicitly asks for an index. That default is
+   * load-bearing — an earlier version defaulted to the real <DSH_HOME> file, and the
+   * test suite quietly filled it with 413 entries pointing at deleted temp dirs.
+   */
+  indexRoot?: string | null
 }
 
 export interface DispatchResult {
@@ -150,8 +155,7 @@ export class AlkaidRuntime {
   private readonly kali: ExecutionBackend
   private readonly cwd: string
   private readonly doctrineRoot: string
-  private readonly indexRoot: string
-  private readonly indexOnWrite: boolean
+  private readonly indexRoot: string | null
   private commanderSession: string | undefined
   private ready: Promise<RecoveryReport> | undefined
 
@@ -171,8 +175,7 @@ export class AlkaidRuntime {
       createKaliBackend(options.kaliConfig ?? {}, { credentials: options.credentials })
     this.commanderSession = options.commanderSession
     this.doctrineRoot = options.doctrineRoot ?? defaultDoctrineRoot()
-    this.indexRoot = options.indexRoot ?? precedentIndexPath()
-    this.indexOnWrite = options.indexOnWrite !== false
+    this.indexRoot = options.indexRoot ?? null
     this.outbox.register('wake-commander', async (effect) => {
       const text = typeof effect.payload.nudge === 'string' ? effect.payload.nudge : 'alkaid: state changed'
       if (this.wake === undefined || this.commanderSession === undefined) return { ok: true }
@@ -458,8 +461,8 @@ export class AlkaidRuntime {
     return this.doctrineRoot
   }
 
-  /** Derived precedent index path, for `alkaid_capabilities`. */
-  get precedentIndexPath(): string {
+  /** Derived precedent index path, or null when indexing is off. */
+  get precedentIndexPath(): string | null {
     return this.indexRoot
   }
 
@@ -485,13 +488,25 @@ export class AlkaidRuntime {
     const want = (kind: 'graph' | 'precedent' | 'doctrine'): boolean => scope === 'all' || scope === kind
     const [graph, precedent, doctrine] = await Promise.all([
       want('graph') ? graphDocs(this.engine).catch(() => []) : Promise.resolve([]),
-      want('precedent') ? precedentDocs(this.indexRoot).catch(() => []) : Promise.resolve([]),
+      want('precedent') && this.indexRoot !== null
+        ? precedentDocs(this.indexRoot).catch(() => [])
+        : Promise.resolve([]),
       want('doctrine') ? doctrineDocs(this.doctrineRoot).catch(() => []) : Promise.resolve([])
     ])
+    // Recall carries worker- and target-derived text, so it gets the same treatment as
+    // every other read path: redact credentials, collapse to one line. Skipping this
+    // was a real gap — the board and doc paths did it, recall did not.
+    const hits = rankDocs([...graph, ...precedent, ...doctrine], input.query, input.limit ?? 5).map(
+      (hit) => ({
+        ...hit,
+        title: oneLine(redactSecrets(hit.title), 200),
+        summary: oneLine(redactSecrets(hit.summary), 600)
+      })
+    )
     return {
       query: input.query,
       scope,
-      hits: rankDocs([...graph, ...precedent, ...doctrine], input.query, input.limit ?? 5),
+      hits,
       counts: { graph: graph.length, precedent: precedent.length, doctrine: doctrine.length },
       doctrine_root: this.doctrineRoot
     }
@@ -507,14 +522,14 @@ export class AlkaidRuntime {
       id: entry.id,
       title: entry.title,
       tags: entry.tags,
-      body: entry.body.slice(0, DOC_READ_MAX_CHARS),
+      body: block(redactSecrets(entry.body), DOC_READ_MAX_CHARS),
       path: entry.path
     }
   }
 
   /** Refresh the derived precedent index for this engagement (never throws). */
   async refreshPrecedent(): Promise<void> {
-    if (!this.indexOnWrite) return
+    if (this.indexRoot === null) return
     await refreshPrecedent(this.root, this.indexRoot).catch(() => null)
   }
 

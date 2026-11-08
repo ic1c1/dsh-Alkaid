@@ -50,8 +50,8 @@ export interface ToolHostOptions {
   preAuthorized?: boolean
   /** Read-only doctrine corpus root. */
   doctrineRoot?: string
-  /** Derived precedent index. */
-  indexRoot?: string
+  /** Derived precedent index; omit to disable precedent recall entirely. */
+  indexRoot?: string | null
 }
 
 const textOutput = () => ({
@@ -555,7 +555,10 @@ export function commanderTools(ctx: AgentContext, factory: RuntimeFactory): Tool
           root: rt.root,
           recovery,
           integrity,
-          recall: { doctrine_root: rt.doctrineRootPath, precedents: rt.precedentIndexPath }
+          recall: {
+            doctrine_root: rt.doctrineRootPath,
+            precedents: rt.precedentIndexPath ?? 'disabled (no index root configured)'
+          }
         }
       }
     ),

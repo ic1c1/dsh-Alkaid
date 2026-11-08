@@ -15,7 +15,7 @@ Alkaid 走相反的方向：**该由结构保证的交给结构，该由智能�
 
 | 卸下什么 | 交给谁 | 模型因此可以专心 |
 |---|---|---|
-| 记性 | 事实—意图图（落盘 `.alkaid/`） | 判断下一步，不必背历史 |
+| 记性 | 事实—意图图（落盘 `.alkaid/`）+ 只读教条 | 判断下一步，不必背历史 |
 | 边界 | 不可变 Mandate + 执行前端点比对 | 做决策，不必自证克制 |
 | 节奏 | 事件驱动（无定时器、无轮询） | 有新事实才被唤醒 |
 | 评判 | 证据与结构化回报 | 下结论，不必自我宣称 |
@@ -34,7 +34,7 @@ Alkaid 走相反的方向：**该由结构保证的交给结构，该由智能�
 
 ## 功能
 
-**指挥官 18 个工具**
+**指挥官 16 个工具**
 
 | 分组 | 工具 |
 |---|---|
@@ -66,7 +66,7 @@ dsh plugin --profile desktop add "D:\path\to\dsh-Alkaid"
 
 - [dsh-prism](https://github.com/uf9n1x/dsh-prism) —— 本项目基于它改进，沿用其 MIT 许可与版权声明
 - [nvwabase · 女娲基座](https://github.com/N1nEmAn/nvwabase) —— 事实—意图图与分层记忆（本项目按其模型重做了记忆层）
-- [sapper-v2](https://github.com/N1nEmAn/sapper-v2) —— 多 Agent 编排思路（三层文档、知识库、死线、接班）
+- [sapper-v2](https://github.com/N1nEmAn/sapper-v2) —— 多 Agent 编排思路（三层文档、死线、接班）
 - [dsh-pentest](https://github.com/howmp/dsh-pentest) —— DSH bundle 包结构
 - [Cairn](https://github.com/oritera/Cairn) —— 给 AI 记历史的思路
 
@@ -80,7 +80,7 @@ dsh plugin --profile desktop add "D:\path\to\dsh-Alkaid"
 | [docs/usage.md](docs/usage.md) | 上手、恢复、Kali / 审批、教条与召回、死线、模板 |
 | [docs/known-limits.md](docs/known-limits.md) | 已知边界、常见问题、环境要求 |
 
-测试：`npm run verify`（类型 + 构建 + 合并 patch + 308 项测试）。schema 1 → 2 为纯附加，旧数据直接可读。
+测试：`npm run verify`（类型 + 构建 + 合并 patch + 309 项测试）。当前版本 **0.3.0**；schema 1 → 2 为纯附加，旧数据直接可读。
 
 ## License
 

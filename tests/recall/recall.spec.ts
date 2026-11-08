@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { readFileSync } from 'node:fs'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { indexTokens, rankDocs, type RecallDoc } from '../../src/recall/engine'
@@ -137,4 +139,69 @@ describe('recall sources', () => {
     const again = await precedentDocs(indexPath)
     expect(again.filter((d) => d.title === 'jmx console exposed')).toHaveLength(1)
   })
+
+  it('skips engagements whose directory is gone, so a stale index heals itself', async () => {
+    const indexPath = join(dir, 'engagements.json')
+    const ghost = join(dir, 'gone', '.alkaid')
+    await writeFile(
+      indexPath,
+      JSON.stringify({
+        version: 1,
+        engagements: [
+          {
+            root: ghost,
+            origin: 'ghost',
+            goal: 'deleted engagement',
+            status: 'open',
+            created_at: '2020-01-01T00:00:00.000Z',
+            updated_at: '2020-01-01T00:00:00.000Z',
+            facts: [{ id: 'f001', title: 'ghost fact', summary: 'ghost fact' }],
+            intents: []
+          }
+        ]
+      }),
+      'utf8'
+    )
+    // The root is a deleted temp directory: recall must not answer with ghosts.
+    expect(await precedentDocs(indexPath)).toEqual([])
+  })
+
+  it('keeps the newest engagements only, replacing by root', async () => {
+    const indexPath = join(dir, 'engagements.json')
+    const roots: string[] = []
+    for (let i = 0; i < 3; i++) {
+      const root = join(dir, `e${String(i)}`, '.alkaid')
+      roots.push(root)
+      const engine = new AlkaidEngine(root)
+      await engine.init(`org${String(i)}`, `goal ${String(i)}`)
+      await engine.store.addFact({ title: `fact ${String(i)}`, summary: 's', creator: 'w001' })
+      await refreshPrecedent(root, indexPath)
+    }
+    const index = JSON.parse(readFileSync(indexPath, 'utf8')) as { engagements: { root: string }[] }
+    expect(index.engagements).toHaveLength(3)
+    // refreshing the oldest again moves it to the front instead of duplicating it
+    await refreshPrecedent(roots[0]!, indexPath)
+    const again = JSON.parse(readFileSync(indexPath, 'utf8')) as { engagements: { root: string }[] }
+    expect(again.engagements).toHaveLength(3)
+    expect(again.engagements[0]?.root).toBe(roots[0])
+  })
+
+
+  it('redacts credentials in recall output, like every other read path', async () => {
+    const { AlkaidRuntime, rootFor } = await import('../../src/host/runtime')
+    const runtime = new AlkaidRuntime({ root: rootFor(dir), cwd: dir })
+    await runtime.init('acme', 'goal', 'SOE-1')
+    await runtime.reason([{ description: 'probe the auth header', from: ['goal'] }])
+    await runtime.engine.store.addFact({
+      title: 'auth header observed',
+      summary: 'Authorization: Bearer eyJhbGciOiJIUzI1NiJ9abcdef password=hunter2',
+      creator: 'w001'
+    })
+    const recalled = await runtime.recall({ query: 'auth header', scope: 'graph' })
+    const text = recalled.hits.map((h) => h.summary).join(' ')
+    expect(text).toContain('[redacted]')
+    expect(text).not.toContain('hunter2')
+    expect(text).not.toContain('eyJhbGciOiJIUzI1NiJ9abcdef')
+  })
+
 })
