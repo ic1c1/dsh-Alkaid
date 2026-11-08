@@ -55,6 +55,8 @@ export interface ReportView {
 export interface BoardView {
   /** False when no engagement exists in this working directory. */
   present: boolean
+  /** Absolute `.alkaid/` this board was read from: a session may hold several. */
+  root: string
   origin: string
   goal: string
   status: string
@@ -103,6 +105,7 @@ export async function buildBoard(engine: AlkaidEngine, recovered: string[] = [])
   if (!present) {
     return {
       present: false,
+    root: engine.root,
       origin: '',
       goal: '',
       status: 'absent',
@@ -156,6 +159,7 @@ export async function buildBoard(engine: AlkaidEngine, recovered: string[] = [])
   const time_left_ms = deadlineMs === null || !Number.isFinite(deadlineMs) ? null : deadlineMs - Date.now()
   return {
     present: true,
+    root: engine.root,
     origin: project.origin,
     goal: project.goal,
     status: project.status,

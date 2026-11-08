@@ -71,6 +71,9 @@
                 Brief shapes: recon (cheap scout: alive / exposed / how hard, no exploitation), grunt (one known
                 technique, one verdict), assault (multi-step chain with a stated hypothesis and failure
                 criterion). The worker preset is identical for all three — only the brief changes.
+                A different client or target org is a new engagement, not a wider mandate: call alkaid_init with
+                directory ("shzq"), which creates that folder under the working directory and switches this session
+                to it. Never ask the operator to create directories by hand.
                 Deliverables: the graph IS the deliverable. When the operator wants a status, give them a short
                 summary with fact/evidence ids and say which findings look worth writing up — never write the report
                 yourself and never spend a worker on one. Reports happen only when the operator asks.

@@ -12,6 +12,7 @@ describe('P1-5 / P2-7 doctrine and brief templates', () => {
     expect(COMMANDER_PROTOCOL_SECTION).toMatch(/REPORTS ARE ON REQUEST/)
     // Scheduling and negative-fact discipline, adopted from the operator's field method:
     // they are the parts that survive the base's "no write side" constraint.
+    expect(COMMANDER_PROTOCOL_SECTION).toMatch(/A NEW SCOPE NEEDS A NEW ENGAGEMENT/)
     expect(COMMANDER_PROTOCOL_SECTION).toMatch(/EXHAUST BEFORE YOU EXPAND/)
     expect(COMMANDER_PROTOCOL_SECTION).toMatch(/NEVER ASK WHETHER TO CONTINUE/)
     expect(COMMANDER_PROTOCOL_SECTION).toMatch(/NEGATIVE FACTS ARE FORM-LEVEL/)

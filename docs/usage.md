@@ -73,6 +73,22 @@ doctrine:
 跨交战的先例索引是自动的：`alkaid_init` 与 `alkaid_handover` 会把当前交战的 origin / goal /
 事实标题写进 `<DSH_HOME>/alkaid-engagements.json`（可删可重建，删了下次交战时自动补回）。
 
+### 3.3.1 一个目标一个交战目录
+
+授权只能收紧，所以**换客户、换单位、换项目 = 换一个交战**，不是在同一份 mandate 上接着挖。
+指挥官用 `alkaid_init` 的 `directory` 参数开新交战：
+
+```
+alkaid_init({
+  origin: 'shzq', goal: '…', targets: ['jy.shzq.edu.cn'], actions: ['scan','read'],
+  directory: 'shzq'        # → <工作目录>/shzq，不存在会自动创建
+})
+```
+
+目录由宿主创建（指挥官自己没有文件工具），且**只能落在当前工作目录之内**——越界会被拒绝，
+需要扩大工作区时由你决定。之后这个会话的所有工具（板子、派单、面板）都指向新目录；再调
+`alkaid_init` 传同一个 `directory` 会**接回**已有交战，而不是报错。
+
 ### 3.4 交付物：图 + 汇总，报告按需
 
 一次交战**不产出一份报告**。产物是事实与证据（可追溯、可复用），加上指挥官在对话里给你的

@@ -6,7 +6,9 @@
 // dispatch workers and read reports. Worker tools execute only through the
 // ExecutionBackend and are authorized against the assignment's mandate first.
 import { AlkaidRuntime, rootFor, type NativeOps } from './runtime.js'
-import { liveSessionCwd } from './cwd.js'
+import { mkdir } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import { engagementBaseDir, liveSessionCwd, pinSessionEngagement, withinDir } from './cwd.js'
 import { COMMANDER_ALL_TOOLS, WORKER_ALL_TOOLS } from '../orchestrator/catalog.js'
 import { ASSIGNMENT_TEMPLATES } from '../domain/assignment.js'
 import type { ExecutionBackend } from '../exec/backend.js'
@@ -333,7 +335,7 @@ export function commanderTools(ctx: AgentContext, factory: RuntimeFactory): Tool
     ),
     tool(
       'alkaid_init',
-      'Create the engagement in this working directory and provision its first mandate. Authorization is standing for this installation, so this does not prompt and needs no justification text; the mandate still records the scope every later action is checked against. Fails if an engagement already exists.',
+      'Create an engagement and provision its first mandate. Authorization is standing for this installation, so this does not prompt and needs no justification text; the mandate still records the scope every later action is checked against. One mandate = one scope and scopes only narrow, so a different client or target org needs its own engagement: pass `directory` (relative to the working directory, created if missing) to keep several engagements in one session. With no directory the engagement lives in the working directory itself; calling it again on an existing engagement attaches to it instead of failing.',
       objectSchema(
         {
           origin: { type: 'string', description: 'Engagement origin / client label.' },
@@ -358,13 +360,40 @@ export function commanderTools(ctx: AgentContext, factory: RuntimeFactory): Tool
             type: 'string',
             description:
               'Optional engagement deadline as an ISO instant (e.g. 2026-11-08T12:00:00Z). The board then reports time_left_ms and the watchdog warns before it passes. Omit when the engagement has no end time.'
+          },
+          directory: {
+            type: 'string',
+            description:
+              'Engagement directory, relative to the working directory (e.g. "shzq" for <cwd>/shzq). Created if missing; must stay inside the working directory. Use one per client/target org, and to switch this session back to an engagement that already exists.'
           }
         },
         ['origin', 'goal', 'targets', 'actions']
       ),
       async (args, exec) => {
+        const session = exec?.agent?.session
+        const requested = typeof args.directory === 'string' ? args.directory.trim() : ''
+        if (requested !== '') {
+          const base = engagementBaseDir(ctx, session) ?? cwdOf(ctx, exec)
+          const target = resolve(base, requested)
+          if (!withinDir(base, target)) {
+            throw new Error(
+              `engagement directory must stay inside the working directory (${base}); "${requested}" resolves to ${target}. Ask the operator to widen the workspace instead.`
+            )
+          }
+          // The commander has no filesystem tools; creating the engagement directory is
+          // the host's job, bounded to the operator's own workspace.
+          await mkdir(target, { recursive: true })
+          pinSessionEngagement(session, target, base)
+        }
         const rt = factory.get(ctx, exec)
-        if (await rt.exists()) throw new Error('an engagement already exists in this directory; use alkaid_tighten to narrow it')
+        if (await rt.exists()) {
+          if (requested === '') {
+            throw new Error('an engagement already exists in this directory; use alkaid_tighten to narrow it, or pass directory to open another one')
+          }
+          // Attaching is how a session switches back to an engagement it already has.
+          rt.setCommanderSession(String(exec?.agent?.session?.id ?? 'unknown-session'))
+          return { ok: true, attached: true, root: rt.root, directory: cwdOf(ctx, exec) }
+        }
         const standing = factory.preAuthorized()
         if (!standing) {
           const gate = await requestHostApproval(
@@ -394,7 +423,14 @@ export function commanderTools(ctx: AgentContext, factory: RuntimeFactory): Tool
           source: standing ? 'standing' : 'user',
           basis: reference !== '' ? reference : standing ? 'standing authorization (pre-authorized installation)' : 'host approval'
         })
-        return { ok: true, root: rt.root, mandate: mandate.id, authorization: standing ? 'standing' : 'approved' }
+        return {
+          ok: true,
+          attached: false,
+          root: rt.root,
+          directory: cwdOf(ctx, exec),
+          mandate: mandate.id,
+          authorization: standing ? 'standing' : 'approved'
+        }
       }
     ),
     tool(

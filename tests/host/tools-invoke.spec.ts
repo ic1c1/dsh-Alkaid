@@ -1,8 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { commanderTools, workerTools, RuntimeFactory, type AgentContext, type ToolDefinition } from '../../src/host/tools'
+import { resetSessionEngagements } from '../../src/host/cwd'
 
 // The registration tests prove WHICH tools exist. These prove they are WIRED:
 // every call goes through the real ToolDefinition.execute with the argument shape
@@ -41,6 +43,7 @@ const c = (name: string, args: Record<string, unknown> = {}): Promise<any> => ca
 const w = (name: string, args: Record<string, unknown> = {}): Promise<any> => call(worker, name, args, workerExec())
 
 beforeEach(async () => {
+  resetSessionEngagements()
   dir = await mkdtemp(join(tmpdir(), 'alkaid-tools-invoke-'))
   prompts = []
   // A tiny read-only doctrine corpus, in the shape the loader expects.
@@ -277,4 +280,66 @@ describe('operator-supplied facts', () => {
   it('stays off the worker surface: workers report, they do not author facts', async () => {
     expect(worker.map((t) => t.name)).not.toContain('alkaid_fact')
   })
+
+describe('engagement directories', () => {
+  it('creates the directory for a second engagement and moves the session into it', async () => {
+    // The commander has no filesystem tools, so a new client org used to mean the
+    // operator hand-creating a folder and starting a new session. It now provisions
+    // the directory itself, bounded to the working directory.
+    await initEngagement()
+    const first = await c('alkaid_board', {})
+    expect(first.root).toBe(join(dir, '.alkaid'))
+
+    const nested = await c('alkaid_init', {
+      origin: 'shzq',
+      goal: 'enumerate the second org',
+      authorization: 'SOE-43',
+      targets: ['jy.shzq.edu.cn'],
+      actions: ['scan', 'read'],
+      directory: 'shzq'
+    })
+    expect(nested.attached).toBe(false)
+    expect(nested.directory).toBe(join(dir, 'shzq'))
+    expect(nested.root).toBe(join(dir, 'shzq', '.alkaid'))
+    expect(existsSync(join(dir, 'shzq', '.alkaid', 'project.json'))).toBe(true)
+
+    // Every later call in this session follows the pin, not the original cwd.
+    const board = await c('alkaid_board', {})
+    expect(board.root).toBe(join(dir, 'shzq', '.alkaid'))
+    expect(board.origin).toBe('shzq')
+  })
+
+  it('attaches to an engagement that already exists instead of failing', async () => {
+    await c('alkaid_init', {
+      origin: 'one',
+      goal: 'g',
+      targets: ['a.example'],
+      actions: ['read'],
+      directory: 'one'
+    })
+    const again = await c('alkaid_init', {
+      origin: 'one',
+      goal: 'g',
+      targets: ['a.example'],
+      actions: ['read'],
+      directory: 'one'
+    })
+    expect(again.attached).toBe(true)
+    expect((await c('alkaid_board', {})).origin).toBe('one')
+  })
+
+  it('refuses a directory outside the working directory', async () => {
+    await initEngagement()
+    await expect(
+      c('alkaid_init', {
+        origin: 'evil',
+        goal: 'g',
+        targets: ['a.example'],
+        actions: ['read'],
+        directory: '..\\outside'
+      })
+    ).rejects.toThrow(/inside the working directory/)
+  })
+})
+
 })
