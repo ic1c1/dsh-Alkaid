@@ -1,10 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AlkaidRuntime, rootFor, type NativeOps } from '../../src/host/runtime'
 import { Watchdog } from '../../src/runtime/watchdog'
-import { KnowledgeBase } from '../../src/kb/store'
 
 let dir: string
 let runtime: AlkaidRuntime
@@ -129,19 +128,49 @@ describe('P2-6 engagement deadline and per-attempt time box', () => {
   })
 })
 
-describe('P1-3 knowledge base wired through the runtime', () => {
-  it('searches and curates through the runtime handle', async () => {
-    const kbRoot = join(dir, 'kb')
-    runtime = new AlkaidRuntime({ root: rootFor(dir), cwd: dir, kbRoot })
-    await runtime.init('acme', 'goal', 'SOE-42')
-    expect(runtime.kbRootPath).toBe(kbRoot)
-    expect(runtime.kb()).toBeInstanceOf(KnowledgeBase)
+describe('recall over the graph and over past engagements', () => {
+  it('recalls this engagement, and records it as a precedent once it is underway', async () => {
+    const indexRoot = join(dir, 'engagements.json')
+    const doctrineRoot = join(dir, 'doctrine')
+    await mkdir(doctrineRoot, { recursive: true })
+    await writeFile(
+      join(doctrineRoot, 'kb012.md'),
+      '---\nid: kb012\ntitle: 请求节流与封禁处置\ntags: [节流]\n---\n\n单 host 请求间隔 ≥2s，遇 403/429 立即停手冷却。\n',
+      'utf8'
+    )
+    runtime = new AlkaidRuntime({ root: rootFor(dir), cwd: dir, indexRoot, doctrineRoot })
+    await runtime.init('acme', 'jboss engagement', 'SOE-42')
+    expect(runtime.precedentIndexPath).toBe(indexRoot)
+    expect(runtime.doctrineRootPath).toBe(doctrineRoot)
 
-    const added = await runtime.kbAdd({ title: 'jboss jmx console', description: 'deploy a WAR through the JMX console', confidence: 'proposed' })
-    expect((await runtime.kbSearch('jboss')).entries).toHaveLength(0)
-    await runtime.kbPromote(added.entry.id, 'verified')
-    const found = await runtime.kbSearch('jboss jmx')
-    expect(found.entries.map((e) => e.id)).toEqual([added.entry.id])
-    expect((await runtime.kbGet(added.entry.id)).description).toContain('JMX')
+    const m = await mandate()
+    const [intent] = await runtime.reason([{ description: 'deploy a WAR via the JBoss JMX console', from: ['goal'] }])
+    await runtime.dispatch({ intent_id: intent!.id, mandate_id: m.id, brief: 'probe jmx' }, ops)
+    await runtime.report({
+      assignment_id: (await runtime.engine.listAssignments())[0]!.id,
+      kind: 'ready',
+      text: 'jmx console exposed',
+      facts: [{ title: 'jboss jmx console exposed', summary: 'deploy endpoint reachable without auth' }]
+    })
+
+    // graph scope: this engagement
+    const graph = await runtime.recall({ query: 'jboss jmx console', scope: 'graph' })
+    expect(graph.hits.some((h) => h.scope === 'graph' && h.title.includes('jmx'))).toBe(true)
+
+    // doctrine scope: read-only corpus, opened in full
+    const doctrine = await runtime.recall({ query: '节流 封禁', scope: 'doctrine' })
+    const hit = doctrine.hits.find((h) => h.scope === 'doctrine')
+    expect(hit).toBeDefined()
+    expect((await runtime.doctrine(hit!.id)).body).toContain('403')
+
+    // precedent scope: a handover records this engagement in the derived index
+    await runtime.handover('still open; jmx is the way in')
+    const index = JSON.parse(await readFile(indexRoot, 'utf8')) as { engagements: { root: string; facts: { title: string }[] }[] }
+    expect(index.engagements).toHaveLength(1)
+    expect(index.engagements[0]?.facts.some((f) => f.title.includes('jmx'))).toBe(true)
+
+    const precedent = await runtime.recall({ query: 'jboss engagement', scope: 'precedent' })
+    expect(precedent.counts.precedent).toBeGreaterThan(0)
+    expect(precedent.hits.some((h) => h.scope === 'precedent')).toBe(true)
   })
 })

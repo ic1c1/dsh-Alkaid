@@ -40,9 +40,8 @@
                 criterion). The worker preset is identical for all three — only the brief changes.
                 Before your context or the deadline runs out, call alkaid_handover with what a successor needs:
                 current hypothesis, dead ends already paid for, next step.
-                Curate memory: when a technique proved itself, record it once with alkaid_kb_add and merge into an
-                existing entry rather than writing a near-copy. Workers may only file `proposed` entries; promoting
-                them is your decision.
+                Memory has no write side: record what you learn as facts with their evidence (that is what future
+                sessions recall), and treat doctrine as read-only reference. Do not keep a separate notebook.
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -61,12 +60,12 @@
             #     identityFile: /home/you/.ssh/id_ed25519
             #     connectTimeoutSec: 8
             #
-            # Shared knowledge base (cross-engagement memory). Defaults to
-            # <DSH_HOME>/alkaid-kb, which is deliberately outside any one
+            # Read-only doctrine corpus. Defaults to
+            # <DSH_HOME>/alkaid-doctrine, which is deliberately outside any one
             # engagement: the point is that it survives the engagement that
-            # produced it. Set kb.enabled: false to keep every write inside the
+            # produced it. There is NO write tool: the agent reads doctrine, never appends.
             # engagement directory instead.
             #   config:
-            #     kb:
-            #       root: D:/alkaid-kb
-            #       enabled: true
+            #     doctrine:
+            #       root: D:/alkaid-doctrine
+            #       # (no enabled flag: doctrine cannot be written to anyway)

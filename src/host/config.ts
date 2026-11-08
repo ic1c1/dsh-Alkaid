@@ -23,14 +23,14 @@ export interface AlkaidRowConfig {
     connectTimeoutSec?: number
   }
   /**
-   * Shared knowledge base location. Defaults to `<DSH_HOME>/alkaid-kb`, which is
-   * deliberately OUTSIDE any single engagement: the point of the KB is that it
-   * survives the engagement that produced it.
+   * Doctrine corpus location. Defaults to `<DSH_HOME>/alkaid-doctrine`.
+   *
+   * Read-only by design: the agent has no tool that writes here. Doctrine is
+   * markdown a human (or a skill pack) drops in, which is why it cannot rot the way
+   * an agent-written knowledge pool does.
    */
-  kb?: {
+  doctrine?: {
     root?: string
-    /** Turn the KB tools off entirely (no search, no add). */
-    enabled?: boolean
   }
   /** Optional engagement root override; relative paths resolve against the session cwd. */
   root?: string
@@ -107,24 +107,30 @@ export function dshHomeOf(): string {
   return join(homedir(), '.dsh')
 }
 
-/** Default KB root: shared across engagements, outside `.alkaid/`. */
-export function defaultKbRoot(): string {
-  const env = process.env.ALKAID_KB_ROOT
+/** Default doctrine corpus: shared across engagements, outside `.alkaid/`. */
+export function defaultDoctrineRoot(): string {
+  const env = process.env.ALKAID_DOCTRINE_ROOT
   if (typeof env === 'string' && env.trim() !== '') return resolve(env.trim())
-  return join(dshHomeOf(), 'alkaid-kb')
+  return join(dshHomeOf(), 'alkaid-doctrine')
 }
 
 /**
- * KB root from the row config, or the shared default.
+ * Derived index over past engagements, used by recall for precedents.
  *
- * `kb.enabled: false` disables the KB tools entirely; that is the switch for an
- * operator who does not want anything written outside the engagement directory.
+ * It is a CACHE, not a store: everything in it can be rebuilt from the engagement
+ * directories, and it is written by the runtime (never authored by the model).
  */
-export function kbRootOf(config: unknown): string | null {
-  if (isObject(config) && isObject(config.kb)) {
-    if (config.kb.enabled === false) return null
-    const root = asString(config.kb.root)
+export function precedentIndexPath(): string {
+  const env = process.env.ALKAID_INDEX_PATH
+  if (typeof env === 'string' && env.trim() !== '') return resolve(env.trim())
+  return join(dshHomeOf(), 'alkaid-engagements.json')
+}
+
+/** Doctrine root from the row config, or the shared default. */
+export function doctrineRootOf(config: unknown): string {
+  if (isObject(config) && isObject(config.doctrine)) {
+    const root = asString(config.doctrine.root)
     if (root !== undefined) return resolve(root)
   }
-  return defaultKbRoot()
+  return defaultDoctrineRoot()
 }

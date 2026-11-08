@@ -170,9 +170,8 @@ describe('schema v1 -> v2 on a real 0.1.0 engagement', () => {
     expect(board.assignments[0]?.template).toBe('custom')
   })
 
-  it('keeps working on the legacy graph: new intent, handover, KB', async () => {
-    const kbRoot = join(dir, 'kb')
-    const runtime = new AlkaidRuntime({ root, cwd: dir, kbRoot })
+  it('keeps working on the legacy graph: new intent, handover, recall', async () => {
+    const runtime = new AlkaidRuntime({ root, cwd: dir, indexRoot: join(dir, 'engagements.json') })
     const [intent] = await runtime.reason([{ description: 'exploit the legacy host', from: ['f001'], doc: 'PLAYBOOK: v2 doc on a v1 graph' }])
     expect((await runtime.doc(intent!.id)).doc).toContain('v2 doc on a v1 graph')
 
@@ -181,8 +180,9 @@ describe('schema v1 -> v2 on a real 0.1.0 engagement', () => {
     const board = await runtime.board()
     expect(board.handover?.notes).toContain('legacy engagement')
 
-    const added = await runtime.kbAdd({ title: 'legacy engagement lesson', description: 'carried across the upgrade' })
-    expect(added.created).toBe(true)
+    // Recall works on a graph that predates the recall feature: no migration needed.
+    const recalled = await runtime.recall({ query: 'acceptance gate legacy', scope: 'graph' })
+    expect(recalled.hits.map((h) => h.id)).toContain(intent!.id)
   })
 
   it('still audits clean after the upgrade', async () => {

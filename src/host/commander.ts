@@ -7,7 +7,7 @@
 import { commanderTools, RuntimeFactory, type AgentContext } from './tools.js'
 import { COMMANDER_PROTOCOL_SECTION } from '../protocol/sections.js'
 import { isExecutionTool } from '../orchestrator/catalog.js'
-import { kaliConfigOf, preAuthorizedOf, kbRootOf } from './config.js'
+import { doctrineRootOf, kaliConfigOf, preAuthorizedOf } from './config.js'
 
 export const name = 'alkaid-commander'
 export const inject = ['tools', 'systemPrompt']
@@ -17,7 +17,7 @@ export function apply(ctx: AgentContext, config?: unknown): void {
   const factory = new RuntimeFactory(ctx, {
     kaliConfig: kaliConfigOf(config),
     preAuthorized: preAuthorizedOf(config),
-    kbRoot: kbRootOf(config)
+    doctrineRoot: doctrineRootOf(config)
   })
   for (const definition of commanderTools(ctx, factory)) {
     ctx.tools.register(definition)

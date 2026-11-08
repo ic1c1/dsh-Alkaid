@@ -53,10 +53,10 @@ dsh-alkaid/
 
 | | `alkaid`（指挥官） | `alkaid-worker`（工兵） |
 |---|---|---|
-| 控制工具 | `alkaid_board` `alkaid_init` `alkaid_reason` `alkaid_hint` `alkaid_spawn` `alkaid_peek` `alkaid_msg` `alkaid_kill` `alkaid_verify` `alkaid_effect_resolve` `alkaid_capabilities` `alkaid_tighten` `alkaid_doc` `alkaid_handover` `alkaid_kb_add` `alkaid_kb_promote` | — |
+| 控制工具 | `alkaid_board` `alkaid_init` `alkaid_reason` `alkaid_hint` `alkaid_spawn` `alkaid_peek` `alkaid_msg` `alkaid_kill` `alkaid_verify` `alkaid_effect_resolve` `alkaid_capabilities` `alkaid_tighten` `alkaid_doc` `alkaid_handover` | — |
 | 回报工具 | — | `alkaid_worker_report` `alkaid_evidence_add` |
 | 执行工具 | —（不挂 shell / fs / web / MCP） | `alkaid_exec_start` `alkaid_exec_output` `alkaid_exec_stop` `alkaid_run` + 宿主 bash / pwsh / fs / fs-search |
-| 共享只读工具 | `alkaid_kb_search` `alkaid_kb_get` | 同左（读记忆不是授权，故两侧共有） |
+| 共享只读工具 | `alkaid_recall` `alkaid_doctrine` | 同左（召回不是授权，故两侧共有；**没有写端**） |
 | 交互 | 与用户对话 | 不直接向用户提问，以结构化 Report 交由指挥官处理 |
 
 强制手段有两层：**组合层**（不同预设挂载不同插件行）与**运行时 `tools.guard()`**（执行前再次拦截执行类工具）；工兵在无绑定 Assignment 时任何执行均被拒绝。
@@ -150,16 +150,14 @@ fact / intent 各多一层可选 `doc`（正文：原始输出、确切 payload�
 
 `handover.json`（`HandoverSchema`）由 `alkaid_handover` 写入：开放意图、在跑派工、出交者的 notes。schema 早在 0.1.0 就定义了却没有任何代码写过它——本版补上写者与 board 摘要。
 
-### 10.3 共享知识库（机制，不含内容）
+### 10.3 记忆：图 / 先例索引 / 只读教条
 
-`src/kb/store.ts`：跨 engagement 的记忆，落盘在 `<kb root>/entries/kbNNN.json`，默认 `<DSH_HOME>/alkaid-kb`。
+记忆层在 0.3.0 重做了一次，删掉了"可写知识库（含 confidence / 去重 / promote）"整整一层。
 
-- **检索**：token 重叠打分（标题权重加倍，中文按字切分），返回 brief；正文 `alkaid_kb_get` 取。
-- **写入四道过滤**：完全重复 → 合并并 `revision += 1`；近重复（Jaccard ≥ 0.8）→ 拒绝并回传 `similar` 要求 `merge_into`；硬上限（detail 8k / commands 20 / tags 12）；`confidence: proposed` 默认不进检索。
-- **权限分层**：读（`alkaid_kb_search` / `alkaid_kb_get`）两侧共有——读记忆不是授权；写与提升（`alkaid_kb_add` / `alkaid_kb_promote`）只在指挥官侧，因为"什么值得沉淀"是决策。
-
-包内不带任何条目：机制可复用，内容由使用者积累。
-
+- **`src/recall/engine.ts`**：唯一的排序代码，BM25-lite（IDF + tf 饱和 + 长度归一），中文单字 + bigram，字段权重 title ×3 / tags ×2 / 摘要 ×1，正文只贡献词频。它排的是**证据**，不是意见。
+- **`src/recall/sources.ts`**：三种来源。`graph`（本次交战的 fact/intent/report）、`precedent`（历史交战的**派生**索引，init 与 handover 时刷新，可完全重建）、`doctrine`（只读 markdown，人维护）。
+- **没有写端**：没有任何工具能追加长期记忆。事实只能由工兵回报产生，教条只能由人编辑。这正是它不会随使用而腐烂的原因。
+- **权限**：`alkaid_recall` / `alkaid_doctrine` 两侧共有——召回不是授权，也不能扩大授权面。
 ### 10.4 死线、时间盒与 brief 模板
 
 - `alkaid_init` 的 `deadline` 写入 `project.deadline_at`；board 投影 `time_left_ms` / `overdue`；watchdog 新增两个观测 `deadline-soon`（默认 15 分钟内）与 `deadline-reached`（`request-human`，**不暂停任何人**——时间用尽是人的决策）。
@@ -169,4 +167,4 @@ fact / intent 各多一层可选 `doc`（正文：原始输出、确切 payload�
 
 ### 10.5 权限边界没有放松
 
-新增的都是**只读或非执行**能力，`isExecutionTool` 的拒绝集合未变（`bash/pwsh/read/write/glob/grep/web_*/subagent/worktree/mcp__*`）。`alkaid_kb_*` / `alkaid_doc` / `alkaid_handover` 都不接触目标、不执行命令。结构不变量由 `tests/orchestrator/isolation.spec.ts` 继续守护：两个角色工具面仍然互斥，唯一的交集是显式声明的 `SHARED_READ_TOOLS`。
+新增的都是**只读或非执行**能力，`isExecutionTool` 的拒绝集合未变（`bash/pwsh/read/write/glob/grep/web_*/subagent/worktree/mcp__*`）。`alkaid_recall` / `alkaid_doctrine` / `alkaid_doc` / `alkaid_handover` 都不接触目标、不执行命令。结构不变量由 `tests/orchestrator/isolation.spec.ts` 继续守护：两个角色工具面仍然互斥，唯一的交集是显式声明的 `SHARED_READ_TOOLS`。

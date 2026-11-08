@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { commanderTools, workerTools, RuntimeFactory, type AgentContext, type ToolDefinition } from '../../src/host/tools'
@@ -43,6 +43,13 @@ const w = (name: string, args: Record<string, unknown> = {}): Promise<any> => ca
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'alkaid-tools-invoke-'))
   prompts = []
+  // A tiny read-only doctrine corpus, in the shape the loader expects.
+  await mkdir(join(dir, 'doctrine'), { recursive: true })
+  await writeFile(
+    join(dir, 'doctrine', 'kb012.md'),
+    '---\nid: kb012\ntitle: 请求节流与封禁处置\ntags: [节流, 封禁]\n---\n\n# 请求节流与封禁处置\n\n单 host 请求间隔 ≥2s，遇 403/429 立即停手冷却。\n',
+    'utf8'
+  )
   ctx = {
     get(name: string) {
       if (name === 'subagents') {
@@ -67,7 +74,7 @@ beforeEach(async () => {
       guard: () => () => undefined
     }
   }
-  factory = new RuntimeFactory(ctx, { kbRoot: join(dir, 'kb') })
+  factory = new RuntimeFactory(ctx, { doctrineRoot: join(dir, 'doctrine'), indexRoot: join(dir, 'engagements.json') })
   commander = commanderTools(ctx, factory)
   worker = workerTools(ctx, factory)
 })
@@ -153,42 +160,48 @@ describe('commander tools are wired end to end', () => {
     expect(board.handover.notes).toContain('default creds')
   })
 
-  it('alkaid_kb_add merges duplicates, refuses near-duplicates, and promote exposes an entry', async () => {
+  it('alkaid_recall ranks the graph and alkaid_doc opens the winner', async () => {
     await initEngagement()
-    const first = await c('alkaid_kb_add', {
-      title: 'tomcat ajp file read',
-      description: 'AJP connector file read',
-      confidence: 'proposed'
+    await c('alkaid_reason', {
+      intents: [
+        {
+          description: 'probe the tomcat AJP connector',
+          from: ['goal'],
+          doc: 'nmap -p 8009 --script ajp-methods <host>'
+        }
+      ]
     })
-    expect(first.created).toBe(true)
-    expect((await c('alkaid_kb_search', { query: 'tomcat' })).entries).toHaveLength(0)
-    await c('alkaid_kb_promote', { id: first.entry.id, confidence: 'verified' })
-    const found = await c('alkaid_kb_search', { query: 'tomcat ajp file' })
-    expect(found.entries.map((e: { id: string }) => e.id)).toEqual([first.entry.id])
+    const recalled = await c('alkaid_recall', { query: 'tomcat ajp connector', scope: 'graph' })
+    expect(recalled.hits.length).toBeGreaterThan(0)
+    expect(recalled.hits[0]?.title).toContain('tomcat')
+    expect(recalled.hits[0]?.scope).toBe('graph')
+    const doc = await c('alkaid_doc', { id: recalled.hits[0].id })
+    expect(doc.doc).toContain('ajp-methods')
+  })
 
-    const dup = await c('alkaid_kb_add', { title: 'Tomcat AJP file read' })
-    expect(dup.merged).toBe(true)
-    expect(dup.entry.id).toBe(first.entry.id)
-    // 4 shared title tokens out of 5 -> Jaccard 0.8, i.e. at the refusal threshold.
-    const near = await c('alkaid_kb_add', { title: 'tomcat ajp file read bypass' })
-    expect(near.created).toBe(false)
-    expect(near.merged).toBe(false)
-    expect(near.similar[0].id).toBe(first.entry.id)
-
-    const entry = await c('alkaid_kb_get', { id: first.entry.id })
-    expect(entry.description).toContain('AJP')
+  it('alkaid_doctrine reads the read-only doctrine corpus', async () => {
+    await initEngagement()
+    const recalled = await c('alkaid_recall', { query: '封禁 节流', scope: 'doctrine' })
+    expect(recalled.counts.doctrine).toBeGreaterThan(0)
+    const hit = recalled.hits.find((h: { scope: string }) => h.scope === 'doctrine')
+    expect(hit).toBeDefined()
+    const entry = await c('alkaid_doctrine', { id: hit!.id })
+    expect(entry.body.length).toBeGreaterThan(20)
+    await expect(c('alkaid_doctrine', { id: 'doctrine/nope' })).rejects.toThrow(/unknown doctrine/i)
   })
 })
 
 describe('worker tools are wired end to end', () => {
-  it('a worker reads the shared knowledge base it did not write', async () => {
+  it('a worker recalls the same graph the commander writes', async () => {
     await initEngagement()
     await dispatchOne()
-    await c('alkaid_kb_add', { title: 'redis unauth write', tags: ['redis'], confidence: 'verified' })
-    const found = await w('alkaid_kb_search', { query: 'redis' })
-    expect(found.entries.map((e: { title: string }) => e.title)).toContain('redis unauth write')
-    const entry = await w('alkaid_kb_get', { id: found.entries[0].id })
-    expect(entry.tags).toContain('redis')
+    await w('alkaid_worker_report', {
+      kind: 'progress',
+      text: 'redis on 6379 answers without auth',
+      facts: [{ title: 'redis unauth', summary: 'redis 7.2 on 6379 accepts commands without auth' }]
+    })
+    const recalled = await w('alkaid_recall', { query: 'redis 6379', scope: 'graph' })
+    expect(recalled.hits.map((h: { title: string }) => h.title)).toContain('redis unauth')
   })
 
   it('a worker report carrying a doc becomes readable through alkaid_doc', async () => {
@@ -226,7 +239,7 @@ describe('worker tools are wired end to end', () => {
 
   it('the worker surface carries no commander-only tool', () => {
     const names = worker.map((t) => t.name)
-    for (const forbidden of ['alkaid_kb_add', 'alkaid_kb_promote', 'alkaid_doc', 'alkaid_handover', 'alkaid_spawn']) {
+    for (const forbidden of ['alkaid_reason', 'alkaid_spawn', 'alkaid_tighten', 'alkaid_doc', 'alkaid_handover']) {
       expect(names, `${forbidden} must not be on the worker surface`).not.toContain(forbidden)
     }
   })

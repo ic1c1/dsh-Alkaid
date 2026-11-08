@@ -27,7 +27,7 @@ Alkaid 走相反的方向：**该由结构保证的交给结构，该由智能�
 - **角色结构性互斥**：指挥官（`alkaid`）没有任何执行工具，工兵（`alkaid-worker`）没有任何控制工具。隔离靠组合关系，另有结构断言与 `tools.guard` 兜底——提示词只是说明书。
 - **授权是凭证，不是语气**：执行前从命令行解析端点、逐一比对 Mandate，越界即拒；范围只可收紧。审计链因此天然完整。
 - **三层文档**：事实与意图分 `title / summary`（进板子）与 `doc`（不进板子，`alkaid_doc` 按需读）。注意力是最稀缺的资源，别用它装档案。
-- **记忆能沉淀也能淘汰**：跨交战知识库，完全重复自动合并、近重复拒绝、`proposed` 不进检索——能积累，但不会变成垃圾场。
+- **记忆没有写端**：三种只读来源——本次交战的图、历史交战的派生索引、人类维护的只读教条——统一由 `alkaid_recall` 召回，正文用 `alkaid_doc` / `alkaid_doctrine` 下钻。没有"让 AI 自己往库里写"的通道，所以用得再久也不会被自己的旧结论带偏。
 - **个体可死，工作不断**：指挥官交代的 brief 落盘，`alkaid_handover` 写接班快照，`resume_of` 接手时连前任的 brief 与最后报告一起交给继任者。
 - **时间进入决策**：engagement 死线 + 每单时间盒，板子直接给剩余时间；watchdog 提前告警，到点请人拍板而不擅自暂停。
 - **分工靠 brief 结构**：`recon` 侦察 / `grunt` 量产 / `assault` 攻坚 / `custom`——工兵预设不变，只换 brief。
@@ -39,10 +39,10 @@ Alkaid 走相反的方向：**该由结构保证的交给结构，该由智能�
 | 分组 | 工具 |
 |---|---|
 | 交战控制 | `alkaid_init` `alkaid_board` `alkaid_reason` `alkaid_spawn` `alkaid_peek` `alkaid_msg` `alkaid_kill` `alkaid_verify` `alkaid_tighten` `alkaid_hint` `alkaid_capabilities` |
-| 记忆与交接 | `alkaid_doc` `alkaid_handover` `alkaid_kb_search` `alkaid_kb_get` `alkaid_kb_add` `alkaid_kb_promote` |
+| 记忆与交接 | `alkaid_doc` `alkaid_handover` `alkaid_recall` `alkaid_doctrine` |
 | 副作用审计 | `alkaid_effect_resolve` |
 
-**工兵 8 个**：`alkaid_worker_report` `alkaid_evidence_add` `alkaid_exec_start` `alkaid_exec_output` `alkaid_exec_stop` `alkaid_run` `alkaid_kb_search` `alkaid_kb_get`，外加宿主注入的 shell / fs / fs-search。
+**工兵 8 个**：`alkaid_worker_report` `alkaid_evidence_add` `alkaid_exec_start` `alkaid_exec_output` `alkaid_exec_stop` `alkaid_run` `alkaid_recall` `alkaid_doctrine`，外加宿主注入的 shell / fs / fs-search。
 
 其它：只读五视图面板（图谱 / 前沿 / 工兵 / 证据 / 报告，路由 `/alkaid/view`，不接受客户端路径、输出脱敏、含死线倒计时）· Windows 本机异步执行 + 可选 Kali（OpenSSH，失败不伪造）· 崩溃恢复与 `unknown` 副作用禁止自动重放 · 受限 watchdog（只有暂停 / 中断 / 请人 / 写报告四种动作）。
 
@@ -65,7 +65,7 @@ dsh plugin --profile desktop add "D:\path\to\dsh-Alkaid"
 ## 参考项目
 
 - [dsh-prism](https://github.com/uf9n1x/dsh-prism) —— 本项目基于它改进，沿用其 MIT 许可与版权声明
-- [nvwabase · 女娲基座](https://github.com/N1nEmAn/nvwabase) —— 事实—意图图机制
+- [nvwabase · 女娲基座](https://github.com/N1nEmAn/nvwabase) —— 事实—意图图与分层记忆（本项目按其模型重做了记忆层）
 - [sapper-v2](https://github.com/N1nEmAn/sapper-v2) —— 多 Agent 编排思路（三层文档、知识库、死线、接班）
 - [dsh-pentest](https://github.com/howmp/dsh-pentest) —— DSH bundle 包结构
 - [Cairn](https://github.com/oritera/Cairn) —— 给 AI 记历史的思路
@@ -75,9 +75,9 @@ dsh plugin --profile desktop add "D:\path\to\dsh-Alkaid"
 | 文档 | 内容 |
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | 模块布局、工具面、事件运行时、记忆与纪律 |
-| [docs/data-model.md](docs/data-model.md) | `.alkaid/` 结构、三层文档、死线、接班、知识库 |
+| [docs/data-model.md](docs/data-model.md) | `.alkaid/` 结构、三层文档、死线、接班、三种记忆来源 |
 | [docs/security.md](docs/security.md) | Mandate 授权模型、执行前校验、凭据脱敏 |
-| [docs/usage.md](docs/usage.md) | 上手、恢复、Kali / 审批、知识库、死线、模板 |
+| [docs/usage.md](docs/usage.md) | 上手、恢复、Kali / 审批、教条与召回、死线、模板 |
 | [docs/known-limits.md](docs/known-limits.md) | 已知边界、常见问题、环境要求 |
 
 测试：`npm run verify`（类型 + 构建 + 合并 patch + 308 项测试）。schema 1 → 2 为纯附加，旧数据直接可读。

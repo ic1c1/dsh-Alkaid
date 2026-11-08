@@ -39,25 +39,35 @@ config:
 
 默认 `preAuthorized: true`。面向已确定授权的任务；在他人环境中使用请设为 `false` 恢复人工审批。
 
-### 3.3 共享知识库（可选）
+### 3.3 教条语料与召回（可选）
 
-默认开启，落在 `<DSH_HOME>/alkaid-kb`（`DSH_HOME` 缺省为 `~/.dsh`），**故意放在 engagement 之外**：它的意义就是活得比单次任务久。改位置或关掉：
+教条是**只读** markdown 语料，落在 `<DSH_HOME>/alkaid-doctrine`（`DSH_HOME` 缺省为 `~/.dsh`），
+一条一个文件，YAML front-matter 里放 `id` / `title` / `tags`，正文随便写：
 
-```yaml
-# presets/alkaid.patch.yml 的 alkaid-commander 行
-config:
-  kb:
-    root: D:/alkaid-kb        # 也可用环境变量 ALKAID_KB_ROOT
-    enabled: false           # 关掉后 alkaid_kb_* 直接报错，不会偷偷写到别处
+```markdown
+---
+id: kb012
+title: 请求节流与封禁处置
+tags: [节流, 封禁]
+---
+
+# 请求节流与封禁处置
+
+单 host 请求间隔 ≥2s，遇 403/429 立即停手冷却。
 ```
 
-条目**不随包分发**，由你自己填：
+模型**只能读**：`alkaid_recall` 召回、`alkaid_doctrine` 读全文。没有写入工具，所以语料只会
+因为你编辑而变化——这是它不会腐烂的原因。改位置：
 
-- 工兵/指挥官检索：`alkaid_kb_search "tomcat ajp"` → 拿 brief；`alkaid_kb_get kb003` → 拿正文与方法。
-- 沉淀：`alkaid_kb_add title=... detail=... commands=[...] tags=[...] source="engagement X f004"`。
-- **不冗余是设计约束**：完全相同会自动合并进原条目（`revision+1`）；近重复（标题 token Jaccard ≥ 0.8）会被**拒绝**并回传 `similar` 列表，要求你用 `merge_into` 合并或写清差异。想让某条进入检索，用 `alkaid_kb_promote` 提升 `confidence`（`proposed → tentative → verified`）。
+```yaml
+# cordis.patch.yml 行配置
+doctrine:
+  root: D:/my-doctrine
+```
 
-### 3.4 死线（可选）
+跨交战的先例索引是自动的：`alkaid_init` 与 `alkaid_handover` 会把当前交战的 origin / goal /
+事实标题写进 `<DSH_HOME>/alkaid-engagements.json`（可删可重建，删了下次交战时自动补回）。
+
 
 `alkaid_init` 传 `deadline`（ISO 瞬时，例如 `2026-11-08T12:00:00Z`）：
 

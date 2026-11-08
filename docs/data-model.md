@@ -54,26 +54,31 @@ Alkaid 的全部领域状态落在**会话工作目录**下的 `<cwd>/.alkaid/`�
 
 `handover.json` 是**接班快照**，由 `alkaid_handover` 写入（`AlkaidEngine.saveHandover`）：`frontier` 是当前开放意图 id，`workers` 是活着的派工 id，`notes` 是出交者认为"图上读不出来"的东西。board 会给摘要（`updated_at` / 开放意图数 / 在跑工兵数 / notes 截断 400 字符），完整快照读文件。
 
-## 5. 共享知识库（`.alkaid/` 之外）
+## 5. 记忆的三个来源（`.alkaid/` 之外）
+
+记忆**没有写端**：没有任何工具能往长期记忆里追加内容。三个来源，寿命与写入者各不相同：
+
+| 来源 | 是什么 | 谁写 | 寿命 |
+|---|---|---|---|
+| `graph` | 本次交战的 fact / intent / report | 引擎（工兵回报 → 事实） | 一次交战 |
+| `precedent` | 历史交战的派生索引（origin / goal / fact 标题与摘要） | 运行时在 `init` 与 `handover` 时刷新，**可完全重建** | 长期 |
+| `doctrine` | 只读 markdown 语料（人 / 技能包投放） | 人。**模型没有写工具** | 长期 |
 
 ```text
-<kb root>/                       # 默认 <DSH_HOME>/alkaid-kb，可用 ALKAID_KB_ROOT 或行配置 kb.root 覆盖
-├── .lock                        # 目录锁，写入串行化
-└── entries/kbNNN.json           # 一文件一条：{ id, title, description, detail, commands[], tags[], source, confidence, revision, created_at, updated_at }
+<DSH_HOME>/alkaid-doctrine/          # 只读语料，ALKAID_DOCTRINE_ROOT 或行配置 doctrine.root 覆盖
+└── kb001-xxx.md                    # 一文件一条：YAML front-matter(id/title/tags) + markdown 正文
+
+<DSH_HOME>/alkaid-engagements.json   # 派生先例索引，ALKAID_INDEX_PATH 覆盖
+└── { version, engagements: [{ root, origin, goal, status, created_at, updated_at, facts[], intents[] }] }
 ```
 
-**包内不带任何条目**：这是机制，不是内容。写入受四道过滤，目的是"能沉淀但不堆垃圾"：
+召唤用 `alkaid_recall`（三种来源统一打分，返回 id + 标题 + 摘要），下钻用 `alkaid_doc`（graph）
+或 `alkaid_doctrine`（doctrine）。历史交战只回摘要，正文留在它自己的目录里——**证据不搬家**。
 
-| 过滤 | 行为 |
-|---|---|
-| 完全相同（标题 token 集合 Jaccard ≥ 0.999） | **合并**进已有条目，`revision += 1`，不新建 |
-| 近重复（≥ 0.8） | **拒绝写入**，返回 `similar[{id,title,score}]` 与提示，要求 `merge_into` |
-| 硬上限 | `detail` 8 000 字符、`commands` 20 条、`tags` 12 个、`description` 400 字符 |
-| `confidence` | `proposed` 默认**不进检索结果**，由指挥官 `alkaid_kb_promote` 提升后才会被搜到 |
+早期版本是"可写知识库 + confidence + 去重 + promote"，整层已删除：一个能被模型不断追加的
+意见池，用得越久检索越糊。现在的做法是基座（nvwabase）的模型：记忆等于图，图不可变，
+长期复用靠索引与只读教条。
 
-检索是 **BM25-lite**：IDF（常见词降权）+ tf 饱和 + 长度归一，字段权重 标题 ×3 / tags ×2 / 描述 ×1，正文（前 500 字）只贡献词频、不参与长度归一——否则写得越详细越吃亏。中文 token 同时生成**单字与 bigram**（bigram 权重更高），这样「变体分析」不会命中任何同时含「变/体/分/析」的文本。同等相关性下 `verified` 条目优先于 `tentative`（×1.15）：一条「关于某个话题的会议纪要」不应压过真正回答该话题的条目。返回**摘要级 brief**，正文由 `alkaid_kb_get` 按需读取。`tests/kb/retrieval.spec.ts` 用真实库快照 + 542 条同词噪声锁住这条性质：库变大，命中率不许降。KB 与 single-writer 无关：它是跨 engagement 的共享目录，多会话同时写由目录锁串行化。
-
-## 6. 写保证
 
 - **原子写**：临时文件 → fsync → rename，进程崩溃不会留下半写节点。
 - **跨平台目录锁**：同一 `.alkaid/` 的并发写由目录锁串行化（同进程内以"每 root 只恢复一次"兜底；跨进程多写者不受支持，见已知边界）。KB 目录同理。

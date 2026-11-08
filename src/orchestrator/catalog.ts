@@ -20,22 +20,21 @@ export const COMMANDER_TOOL_NAMES = [
   // touches nothing but `.alkaid/`, and grants no execution capability.
   'alkaid_doc',
   // Succession snapshot (HandoverSchema): what a successor needs to take over.
-  'alkaid_handover',
-  // Knowledge curation. Consumption is shared with workers; CURATION is a
-  // commander decision, so add/promote live here and nowhere else.
-  'alkaid_kb_add',
-  'alkaid_kb_promote'
+  'alkaid_handover'
 ] as const
 
 /**
  * Read-only tools both roles may use.
  *
- * Reading memory is not authority: a worker that can look up a payload is not a
- * worker that can widen a scope. Keeping these in their own list is what lets
- * the isolation invariants stay literal — the two role sets remain disjoint, and
- * neither contains anything executable or controlling.
+ * Recalling what is already known is not authority: a worker that can search the
+ * graph is not a worker that can widen a scope. Keeping these in their own list is
+ * what lets the isolation invariants stay literal — the two role sets remain
+ * disjoint and neither contains anything executable or controlling.
+ *
+ * There is no write side: memory is written by the engine (facts, intents, reports,
+ * hints), never by a tool. Doctrine is markdown a human drops in.
  */
-export const SHARED_READ_TOOLS = ['alkaid_kb_search', 'alkaid_kb_get'] as const
+export const SHARED_READ_TOOLS = ['alkaid_recall', 'alkaid_doctrine'] as const
 
 export const WORKER_EXEC_TOOLS = [
   'alkaid_exec_start',

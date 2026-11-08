@@ -2,7 +2,7 @@
 // and the five Remote views all read these shapes; nothing here writes state.
 import { existsPath } from '../graph/lock.js'
 import { classify } from '../graph/frontier.js'
-import { EvidenceSchema } from '../graph/types.js'
+import { EvidenceSchema, HintSchema } from '../graph/types.js'
 import type { AlkaidEngine } from '../engine/engine.js'
 import { oneLine } from './untrusted.js'
 
@@ -69,6 +69,8 @@ export interface BoardView {
   assignments: AssignmentView[]
   facts: FactView[]
   recent_reports: ReportView[]
+  /** Human hints, newest last. nvwabase injects these into the planning prompt; so do we. */
+  hints: { id: string; text: string; created_at: string }[]
   pending_effects: number
   unknown_effects: number
   /** Engagement deadline, if one was declared at alkaid_init. */
@@ -109,6 +111,7 @@ export async function buildBoard(engine: AlkaidEngine, recovered: string[] = [])
       assignments: [],
       facts: [],
       recent_reports: [],
+      hints: [],
       pending_effects: 0,
       unknown_effects: 0,
       deadline_at: null,
@@ -139,12 +142,13 @@ export async function buildBoard(engine: AlkaidEngine, recovered: string[] = [])
         backend: i.backend,
         has_doc: (i.doc ?? '').length > 0
       }))
-  const [assignments, reports, effects, executions, evidence] = await Promise.all([
+  const [assignments, reports, effects, executions, evidence, hints] = await Promise.all([
     engine.listAssignments(),
     engine.listReports(),
     engine.listEffects(),
     engine.listExecutions(),
-    engine.store.listEntities('evidence', EvidenceSchema)
+    engine.store.listEntities('evidence', EvidenceSchema),
+    engine.store.listEntities('hints', HintSchema)
   ])
   const handover = await engine.getHandover().catch(() => null)
   const deadline_at = project.deadline_at ?? null
@@ -191,6 +195,11 @@ export async function buildBoard(engine: AlkaidEngine, recovered: string[] = [])
       kind: r.kind,
       text: oneLine(r.text, 600),
       facts: r.facts
+    })),
+    hints: hints.slice(-10).map((h) => ({
+      id: h.id,
+      text: oneLine(h.text, 400),
+      created_at: h.created_at
     })),
     pending_effects: effects.filter((e) => e.status === 'pending').length,
     unknown_effects: effects.filter((e) => e.status === 'unknown').length,

@@ -19,7 +19,9 @@ import { createKaliBackend } from '../exec/ssh.js'
 import type { KaliConfig } from '../exec/kali.js'
 import type { CredentialResolver } from '../exec/credential.js'
 import { Watchdog } from '../runtime/watchdog.js'
-import { KnowledgeBase, type KbConfidence } from '../kb/store.js'
+import { rankDocs, type RecallHit } from '../recall/engine.js'
+import { graphDocs, precedentDocs, doctrineDocs, findDoctrine, refreshPrecedent } from '../recall/sources.js'
+import { defaultDoctrineRoot, precedentIndexPath } from './config.js'
 import { renderBriefTemplate } from '../protocol/sections.js'
 import type { Intent } from '../graph/types.js'
 import type { Assignment, AssignmentTemplate, Effect, ExecutionRecord, ReportKind } from '../domain/index.js'
@@ -96,11 +98,12 @@ export interface AlkaidRuntimeOptions {
    * tested so the choice is reversible rather than one-way.
    */
   preAuthorized?: boolean
-  /**
-   * Shared knowledge base root. `null` disables the KB entirely (the tools then
-   * fail closed with an explanation rather than writing anyway).
-   */
-  kbRoot?: string | null
+  /** Read-only doctrine corpus root (markdown a human or a skill pack drops in). */
+  doctrineRoot?: string
+  /** Derived index over past engagements, used for precedent recall. */
+  indexRoot?: string
+  /** Skip the precedent refresh (read-only hosts, tests). */
+  indexOnWrite?: boolean
 }
 
 export interface DispatchResult {
@@ -146,8 +149,9 @@ export class AlkaidRuntime {
   private readonly local: ExecutionBackend
   private readonly kali: ExecutionBackend
   private readonly cwd: string
-  private readonly kbRoot: string | null
-  private kbBase: KnowledgeBase | undefined
+  private readonly doctrineRoot: string
+  private readonly indexRoot: string
+  private readonly indexOnWrite: boolean
   private commanderSession: string | undefined
   private ready: Promise<RecoveryReport> | undefined
 
@@ -166,7 +170,9 @@ export class AlkaidRuntime {
       options.kali ??
       createKaliBackend(options.kaliConfig ?? {}, { credentials: options.credentials })
     this.commanderSession = options.commanderSession
-    this.kbRoot = options.kbRoot ?? null
+    this.doctrineRoot = options.doctrineRoot ?? defaultDoctrineRoot()
+    this.indexRoot = options.indexRoot ?? precedentIndexPath()
+    this.indexOnWrite = options.indexOnWrite !== false
     this.outbox.register('wake-commander', async (effect) => {
       const text = typeof effect.payload.nudge === 'string' ? effect.payload.nudge : 'alkaid: state changed'
       if (this.wake === undefined || this.commanderSession === undefined) return { ok: true }
@@ -188,6 +194,8 @@ export class AlkaidRuntime {
       deadlineAt = new Date(parsed).toISOString()
     }
     await this.engine.init(origin, goal, authorization, deadlineAt)
+    // A new engagement is worth remembering from the moment it exists.
+    await this.refreshPrecedent()
     // A brand-new engagement has nothing to recover, so mark it reconciled.
     this.ready = Promise.resolve({
       schema_version: await this.engine.schemaVersion(),
@@ -434,7 +442,10 @@ export class AlkaidRuntime {
 
   /** Write the succession snapshot (HandoverSchema) for whoever takes over. */
   async handover(notes: string) {
-    return this.engine.saveHandover(block(redactSecrets(notes), 4000))
+    const snapshot = await this.engine.saveHandover(block(redactSecrets(notes), 4000))
+    // Handing over is the second moment this engagement's state is worth keeping.
+    await this.refreshPrecedent()
+    return snapshot
   }
 
   /** Last handover snapshot, or null. */
@@ -442,33 +453,69 @@ export class AlkaidRuntime {
     return this.engine.getHandover()
   }
 
-  /** Where the shared KB lives, or null when disabled. Read-only reporting. */
-  get kbRootPath(): string | null {
-    return this.kbRoot
+  /** Doctrine corpus path, for `alkaid_capabilities` (read-only surface). */
+  get doctrineRootPath(): string {
+    return this.doctrineRoot
   }
 
-  /** Knowledge base handle. Throws when the row disabled it. */
-  kb(): KnowledgeBase {    if (this.kbRoot === null) {
-      throw new Error('the knowledge base is disabled for this Alkaid row (kb.enabled: false)')
+  /** Derived precedent index path, for `alkaid_capabilities`. */
+  get precedentIndexPath(): string {
+    return this.indexRoot
+  }
+
+  /**
+   * Recall evidence, precedents and doctrine for a gist.
+   *
+   * The base project's canonical reuse path: rank what is already known, then read
+   * the winner in full (`alkaid_doc` for graph nodes, `alkaid_doctrine` for doctrine).
+   * There is deliberately no write side — nothing here can add to memory.
+   */
+  async recall(input: {
+    query: string
+    scope?: 'all' | 'graph' | 'precedent' | 'doctrine'
+    limit?: number
+  }): Promise<{
+    query: string
+    scope: string
+    hits: RecallHit[]
+    counts: { graph: number; precedent: number; doctrine: number }
+    doctrine_root: string
+  }> {
+    const scope = input.scope ?? 'all'
+    const want = (kind: 'graph' | 'precedent' | 'doctrine'): boolean => scope === 'all' || scope === kind
+    const [graph, precedent, doctrine] = await Promise.all([
+      want('graph') ? graphDocs(this.engine).catch(() => []) : Promise.resolve([]),
+      want('precedent') ? precedentDocs(this.indexRoot).catch(() => []) : Promise.resolve([]),
+      want('doctrine') ? doctrineDocs(this.doctrineRoot).catch(() => []) : Promise.resolve([])
+    ])
+    return {
+      query: input.query,
+      scope,
+      hits: rankDocs([...graph, ...precedent, ...doctrine], input.query, input.limit ?? 5),
+      counts: { graph: graph.length, precedent: precedent.length, doctrine: doctrine.length },
+      doctrine_root: this.doctrineRoot
     }
-    if (this.kbBase === undefined) this.kbBase = new KnowledgeBase(this.kbRoot)
-    return this.kbBase
   }
 
-  async kbSearch(query: string, options: { tag?: string; limit?: number; includeProposed?: boolean } = {}) {
-    return this.kb().search(query, options)
+  /** Read one doctrine entry in full (read-only corpus; no write path exists). */
+  async doctrine(id: string): Promise<{ id: string; title: string; tags: string[]; body: string; path: string }> {
+    const entry = await findDoctrine(this.doctrineRoot, id)
+    if (entry === null) {
+      throw new Error(`unknown doctrine entry "${id}"; call alkaid_recall first to see what the corpus holds`)
+    }
+    return {
+      id: entry.id,
+      title: entry.title,
+      tags: entry.tags,
+      body: entry.body.slice(0, DOC_READ_MAX_CHARS),
+      path: entry.path
+    }
   }
 
-  async kbGet(id: string) {
-    return this.kb().get(id)
-  }
-
-  async kbAdd(input: Parameters<KnowledgeBase['add']>[0]) {
-    return this.kb().add(input)
-  }
-
-  async kbPromote(id: string, confidence: KbConfidence) {
-    return this.kb().setConfidence(id, confidence)
+  /** Refresh the derived precedent index for this engagement (never throws). */
+  async refreshPrecedent(): Promise<void> {
+    if (!this.indexOnWrite) return
+    await refreshPrecedent(this.root, this.indexRoot).catch(() => null)
   }
 
   async peek(

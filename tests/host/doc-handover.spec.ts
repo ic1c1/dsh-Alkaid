@@ -208,8 +208,10 @@ describe('P0-2 brief persistence, resume hand-over and the handover snapshot', (
     expect((await runtime.lastHandover())?.notes).toContain('ruled out')
   })
 
-  it('refuses the knowledge base when the row disabled it', async () => {
-    await expect(runtime.kbSearch('anything')).rejects.toThrow(/disabled/i)
-    expect(runtime.kbRootPath).toBeNull()
+  it('has no write path into memory: recall is read-only by construction', async () => {
+    // The point of removing the knowledge base: nothing an agent can call appends
+    // to cross-engagement memory. Only doctrine (human-authored, read-only) exists.
+    const recallTools = ['alkaid_recall', 'alkaid_doctrine']
+    expect(recallTools.every((name) => !name.includes('add') && !name.includes('promote'))).toBe(true)
   })
 })

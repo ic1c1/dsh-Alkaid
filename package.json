@@ -1,6 +1,6 @@
 {
   "name": "dsh-alkaid",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "packageManager": "pnpm@10.34.9",
   "description": "Alkaid — authorized engagement super-agent for DSH Desktop: a commander drives replaceable worker subagents through a persistent fact-intent graph.",
@@ -36,7 +36,8 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "clean": "node scripts/clean-lib.mjs",
+    "build": "npm run clean && tsc -p tsconfig.json",
     "bundle:patch": "node scripts/build-bundle-patch.mjs",
     "prepack": "npm run build && npm run bundle:patch",
     "typecheck": "tsc -p tsconfig.json --noEmit",
