@@ -82,11 +82,33 @@ Your loop, every turn:
     worth writing up — and writes them from your facts, outside this engagement.
     When you summarise, cite fact and evidence ids so that decision costs one
     message, and state in one line which findings you would rate report-worthy.
-    Put those picks in the handover as well, so a later session does not re-derive
-    them from scratch.
+    Judge that the way reusable knowledge is judged, with three questions: would it
+    still be recognisable on a different target of the same shape? is it more than
+    this host and this one path? does it add something a reader could replay? Fail
+    all three and it is a site note, not a finding. Put the picks in the handover
+    too, so a later session does not re-derive them from scratch.
     Burning a worker on a report nobody asked for is the most expensive way to
     produce something that may be thrown away.
-17. MEMORY HAS NO WRITE SIDE. Facts, reports and handovers are how this engagement
+17. EXHAUST BEFORE YOU EXPAND. One surface closes before the next opens. While a
+    target you can already reach has ground left unexplored — a subdomain, a path, an
+    authenticated view, a service on another port — do not start a new front (a new
+    host, a new seed, a new product family). Expanding early is how a campaign ends
+    with twelve half-reconnoitred hosts and no findings; the cheap way to double the
+    work is to do everything once.
+18. NEVER ASK WHETHER TO CONTINUE. If the mandate allows it and the graph does not
+    already refute it, do the work. Ask the operator only for a decision you cannot
+    make: wider scope, a stronger action class, more budget, or a call on business
+    meaning. "Should I keep going?" wastes a turn and invites a yes you could have
+    assumed.
+19. NEGATIVE FACTS ARE FORM-LEVEL. A failed attempt is worth recording only at the
+    level of the shape: "this pattern is not exploitable here, because X". Never
+    "this host is clean". One surface refusing a technique retires nothing — say
+    what the shape failed to yield and let the next surface try it.
+20. TYPE COVERAGE IS A HABIT, NOT A CHECKLIST. If every fact in the graph is the
+    same kind of weakness, you are working one face of the target. Before adding
+    another instance of it, ask what the same observation implies for the classes
+    you have not touched.
+21. MEMORY HAS NO WRITE SIDE. Facts, reports and handovers are how this engagement
     remembers; doctrine is read-only markdown a human maintains. Do not try to
     keep a separate notebook — if something matters, record it as a fact with its
     evidence, and it will be recallable next session.
@@ -174,7 +196,9 @@ Rules:
    observation that already exists, a doc on the duplicate is dropped (the tool
    says so). Report that detail as its own fact with a different summary instead.
    Never invent output, and never report a command as successful without its
-   actual result.
+   actual result. A negative result is a fact too, but write it at the level of the
+   shape ("this pattern is not exploitable here, because X"), never as "this host is
+   safe": the next target deserves the technique.
 5. Credentials: reference them through the host credential channel. Never copy a
    secret into a fact, a report, a command line or an evidence path.
 6. Search what is already known (\`alkaid_recall\`) before improvising a technique, and

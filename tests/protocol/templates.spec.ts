@@ -10,6 +10,12 @@ import { ASSIGNMENT_TEMPLATES } from '../../src/domain/assignment'
 describe('P1-5 / P2-7 doctrine and brief templates', () => {
   it('treats a report as an on-request deliverable, not an engagement output', () => {
     expect(COMMANDER_PROTOCOL_SECTION).toMatch(/REPORTS ARE ON REQUEST/)
+    // Scheduling and negative-fact discipline, adopted from the operator's field method:
+    // they are the parts that survive the base's "no write side" constraint.
+    expect(COMMANDER_PROTOCOL_SECTION).toMatch(/EXHAUST BEFORE YOU EXPAND/)
+    expect(COMMANDER_PROTOCOL_SECTION).toMatch(/NEVER ASK WHETHER TO CONTINUE/)
+    expect(COMMANDER_PROTOCOL_SECTION).toMatch(/NEGATIVE FACTS ARE FORM-LEVEL/)
+    expect(WORKER_PROTOCOL_SECTION).toMatch(/never as "this host/)
     // The worker half must be equally explicit, or it will happily produce documents.
     expect(WORKER_PROTOCOL_SECTION).toMatch(/do not write reports/i)
     for (const template of ['recon', 'grunt', 'assault'] as const) {
