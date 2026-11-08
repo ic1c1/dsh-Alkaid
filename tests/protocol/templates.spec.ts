@@ -8,6 +8,16 @@ import {
 import { ASSIGNMENT_TEMPLATES } from '../../src/domain/assignment'
 
 describe('P1-5 / P2-7 doctrine and brief templates', () => {
+  it('treats a report as an on-request deliverable, not an engagement output', () => {
+    expect(COMMANDER_PROTOCOL_SECTION).toMatch(/REPORTS ARE ON REQUEST/)
+    // The worker half must be equally explicit, or it will happily produce documents.
+    expect(WORKER_PROTOCOL_SECTION).toMatch(/do not write reports/i)
+    for (const template of ['recon', 'grunt', 'assault'] as const) {
+      const brief = renderBriefTemplate(template, '20m')
+      expect(brief, template).toMatch(/No write-up/)
+    }
+  })
+
   it('the commander doctrine carries tactical rules, not just the loop', () => {
     // Each of these is a rule whose absence costs an engagement real time.
     for (const needle of ['CHEAP WINS FIRST', 'RECON BEFORE ASSAULT', 'CREDENTIAL REUSE', 'FAILURE CRITERION', 'HARVEST WHEN STUCK', 'HANDOVER']) {

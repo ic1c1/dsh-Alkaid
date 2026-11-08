@@ -68,20 +68,31 @@ doctrine:
 跨交战的先例索引是自动的：`alkaid_init` 与 `alkaid_handover` 会把当前交战的 origin / goal /
 事实标题写进 `<DSH_HOME>/alkaid-engagements.json`（可删可重建，删了下次交战时自动补回）。
 
+### 3.4 交付物：图 + 汇总，报告按需
+
+一次交战**不产出一份报告**。产物是事实与证据（可追溯、可复用），加上指挥官在对话里给你的
+一页汇总：发现了什么、证明了什么、还差什么、哪几条它认为值得成文。
+
+写不写报告、写哪几条，是你的决定：需要时在普通会话里用你自己的报告技能从事实写，材料在
+`.alkaid/` 里（事实带 id，证据带路径）。理由很直白——把工兵花在没人要的报告上，是这个
+系统里最贵的浪费方式之一。指挥官也被明确要求：不写报告、不派工兵写报告，只在汇总里标注
+哪些发现值得成文，并把这几条写进 handover 供后续会话直接取用。
+
+### 3.5 死线（可选）
 
 `alkaid_init` 传 `deadline`（ISO 瞬时，例如 `2026-11-08T12:00:00Z`）：
 
 - board 每次给 `time_left_ms` / `overdue`，指挥官据此收敛战线；
 - watchdog 在最后 15 分钟报 `deadline-soon`（写观察报告），到点报 `deadline-reached`（**请求人工决策，不暂停任何工兵**——时间用尽是人的事）。
 
-### 3.5 每单时间盒与 brief 模板
+### 3.6 每单时间盒与 brief 模板
 
 `alkaid_spawn` 支持：
 
 - `timebox_ms`：本单的时间预算。写进 `assignment.deadline_at`，brief 里也会写明"到点即停"；超时由 watchdog `pause + interrupt`。
 - `template`：`recon`（廉价侦察，只回答活着 / 暴露面 / 难度 / 先打哪里，禁利用）、`grunt`（单一已知技术一进一出）、`assault`（多步链，必须先写假设与否证条件）、`custom`（自己写结构）。**工兵预设不变**，只是 brief 结构不同。
 
-### 3.6 交接与接手
+### 3.7 交接与接手
 
 - `alkaid_handover`：在上下文或时间耗尽前写下"开放意图 / 在跑工兵 / 你认为的真相 / 已排除的死路 / 下一步"。board 会给摘要，完整快照在 `.alkaid/handover.json`。
 - 接手被打断的派工：`alkaid_spawn ... resume_of a003`。继任者会收到前任的 brief 与最后一份报告，不需要重新猜。

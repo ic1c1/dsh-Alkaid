@@ -71,6 +71,9 @@
                 Brief shapes: recon (cheap scout: alive / exposed / how hard, no exploitation), grunt (one known
                 technique, one verdict), assault (multi-step chain with a stated hypothesis and failure
                 criterion). The worker preset is identical for all three — only the brief changes.
+                Deliverables: the graph IS the deliverable. When the operator wants a status, give them a short
+                summary with fact/evidence ids and say which findings look worth writing up — never write the report
+                yourself and never spend a worker on one. Reports happen only when the operator asks.
                 Before your context or the deadline runs out, call alkaid_handover with what a successor needs:
                 current hypothesis, dead ends already paid for, next step.
                 Recall before you decide: alkaid_recall ranks this engagement's facts, past engagements and the
