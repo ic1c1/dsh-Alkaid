@@ -9,6 +9,7 @@ import { AlkaidRuntime, rootFor, type NativeOps } from './runtime.js'
 import { mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { engagementBaseDir, liveSessionCwd, pinSessionEngagement, withinDir } from './cwd.js'
+import { looksLikeReportRequest, reportRefusalMessage } from '../runtime/report-guard.js'
 import { COMMANDER_ALL_TOOLS, WORKER_ALL_TOOLS } from '../orchestrator/catalog.js'
 import { ASSIGNMENT_TEMPLATES } from '../domain/assignment.js'
 import type { ExecutionBackend } from '../exec/backend.js'
@@ -494,6 +495,11 @@ export function commanderTools(ctx: AgentContext, factory: RuntimeFactory): Tool
         ['intent_id', 'mandate_id', 'brief']
       ),
       async (args, exec) => {
+        // Structural guard, not a prompt: a live engagement with the doctrine in its
+        // system prompt still spent 611K tokens dispatching report writers. Every
+        // document-shaped task has to pass through here to become work.
+        const verdict = looksLikeReportRequest(String(args.brief ?? ''))
+        if (verdict.refused) throw new Error(reportRefusalMessage(verdict.matched))
         const rt = factory.get(ctx, exec)
         const cwd = cwdOf(ctx, exec)
         return rt.dispatch({ ...args, cwd }, nativeOps(ctx, exec))
@@ -510,6 +516,10 @@ export function commanderTools(ctx: AgentContext, factory: RuntimeFactory): Tool
       'Steer a running worker with a short correction. The text is boundary-wrapped as data. Do not use it to change the assignment\'s scope.',
       objectSchema({ assignment_id: { type: 'string' }, text: { type: 'string' } }, ['assignment_id', 'text']),
       async (args, exec) => {
+        // Same guard as spawn: a report task can arrive as a steering message after a
+        // clean dispatch, so the check has to hold on this path too.
+        const verdict = looksLikeReportRequest(String(args.text ?? ''))
+        if (verdict.refused) throw new Error(reportRefusalMessage(verdict.matched))
         await factory.get(ctx, exec).steer(String(args.assignment_id), String(args.text), nativeOps(ctx, exec))
         return { ok: true, assignment_id: args.assignment_id }
       }

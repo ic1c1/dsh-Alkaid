@@ -342,4 +342,42 @@ describe('engagement directories', () => {
   })
 })
 
+
+describe('report-writing guard at the chokepoints', () => {
+  it('refuses a spawn whose brief asks for a report, and leaves no assignment behind', async () => {
+    await initEngagement()
+    const mandate = (await c('alkaid_board', {})).present ? null : null
+    const intents = await c('alkaid_reason', {
+      intents: [{ description: 'summarise the authz findings for the client', from: ['goal'] }]
+    })
+    const board = await c('alkaid_board', {})
+    void mandate
+    void board
+    await expect(
+      c('alkaid_spawn', {
+        intent_id: intents[0].id,
+        mandate_id: 'md001',
+        brief: '写一份主报告：鉴权不一致 + 对象参数，落到 report/SHZQ_AUTHZ.md'
+      })
+    ).rejects.toThrow(/on request/i)
+    // Nothing was dispatched, so the intent stays ready and can be re-briefed properly.
+    expect((await c('alkaid_board', {})).frontier.ready.map((i: { id: string }) => i.id)).toContain(intents[0].id)
+  })
+
+  it('refuses a steering message that asks for a report', async () => {
+    await initEngagement()
+    const intents = await c('alkaid_reason', {
+      intents: [{ description: 'enumerate studentid values', from: ['goal'] }]
+    })
+    const dispatched = await c('alkaid_spawn', {
+      intent_id: intents[0].id,
+      mandate_id: 'md001',
+      brief: 'enumerate studentid= values and record status + length as facts'
+    })
+    await expect(
+      c('alkaid_msg', { assignment_id: dispatched.assignment.id, text: '现在把结论写成报告，输出到 .md' })
+    ).rejects.toThrow(/on request/i)
+  })
+})
+
 })
