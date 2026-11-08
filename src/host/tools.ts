@@ -537,6 +537,32 @@ export function commanderTools(ctx: AgentContext, factory: RuntimeFactory): Tool
       ),
       async (args, exec) => factory.get(ctx, exec).handover(String(args.notes))
     ),
+    tool(
+      'alkaid_fact',
+      'Record an observation the OPERATOR supplied — they ran the command and pasted the result — as a fact in the graph, optionally closing an intent with it. Use this when no worker can run: it keeps the engagement moving without pretending anything was executed by the agent. It cannot widen the mandate, touch a target, or spawn work.',
+      objectSchema(
+        {
+          title: { type: 'string', description: 'One-line observation, the kind of thing a fact title should say.' },
+          summary: { type: 'string', description: 'What was observed and what it implies, in the operator\'s words.' },
+          doc: { type: 'string', description: 'Optional long-form body: full output, config dump, notes.' },
+          evidence_ids: {
+            type: 'array',
+            items: { type: 'string' },
+            description: 'Ids of evidence already filed (unknown ids are dropped).'
+          },
+          intent_id: { type: 'string', description: 'Intent this fact answers; it is closed by this fact.' }
+        },
+        ['title', 'summary']
+      ),
+      async (args, exec) =>
+        factory.get(ctx, exec).fact({
+          title: String(args.title),
+          summary: String(args.summary),
+          ...(typeof args.doc === 'string' ? { doc: args.doc } : {}),
+          ...(Array.isArray(args.evidence_ids) ? { evidence_ids: args.evidence_ids.map(String) } : {}),
+          ...(typeof args.intent_id === 'string' ? { intent_id: args.intent_id } : {})
+        })
+    ),
     ...recallTools(ctx, factory),
     tool(
       'alkaid_capabilities',
@@ -552,6 +578,7 @@ export function commanderTools(ctx: AgentContext, factory: RuntimeFactory): Tool
           worker_tools: WORKER_ALL_TOOLS,
           presets: ['alkaid', 'alkaid-worker'],
           backends,
+          version: rt.version,
           root: rt.root,
           recovery,
           integrity,

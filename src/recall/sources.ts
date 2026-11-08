@@ -13,7 +13,6 @@
 //                agent. That is the whole difference from the removed knowledge base.
 import { mkdir, readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { parse as parseYaml } from 'yaml'
 import { AlkaidEngine } from '../engine/engine.js'
 import { atomicWriteJson, existsPath, readJson, withLock } from '../graph/lock.js'
 import type { RecallDoc } from './engine.js'
@@ -186,18 +185,20 @@ export interface DoctrineEntry {
   path: string
 }
 
-/** Parse one doctrine markdown file: YAML front-matter (id/title/tags) + body. */
+/**
+ * Parse one doctrine markdown file: front-matter (id/title/tags) + body.
+ *
+ * The front-matter is read by hand rather than with a YAML parser. It is four flat
+ * fields, and a bare `yaml` import turned out to be the only runtime dependency this
+ * project added to its critical import path — a cost with no payoff, and one more way
+ * for the host to fail loading the worker module.
+ */
 export function parseDoctrineFile(path: string, text: string): DoctrineEntry {
   const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text)
   let meta: Record<string, unknown> = {}
   let body = text
   if (match !== null) {
-    try {
-      const parsed = parseYaml(match[1]!)
-      if (parsed !== null && typeof parsed === 'object') meta = parsed as Record<string, unknown>
-    } catch {
-      meta = {}
-    }
+    meta = parseFlatFrontMatter(match[1]!)
     body = text.slice(match[0].length)
   }
   const fallbackId = path.replace(/\\/g, '/').split('/').pop()?.replace(/\.md$/i, '') ?? path
@@ -213,6 +214,32 @@ export function parseDoctrineFile(path: string, text: string): DoctrineEntry {
     body: body.trim(),
     path
   }
+}
+
+/**
+ * Read `key: value` pairs, with `[a, b]` recognised as a list.
+ *
+ * Deliberately not a YAML parser: unknown keys are ignored, quoting is stripped, and
+ * a malformed line is skipped instead of aborting the whole corpus.
+ */
+function parseFlatFrontMatter(raw: string): Record<string, unknown> {
+  const meta: Record<string, unknown> = {}
+  for (const line of raw.split(/\r?\n/)) {
+    const match = /^\s*([A-Za-z][\w-]*)\s*:\s*(.*)$/.exec(line)
+    if (match === null) continue
+    const key = match[1]!
+    const value = match[2]!.trim().replace(/^["']|["']$/g, '')
+    if (value.startsWith('[') && value.endsWith(']')) {
+      meta[key] = value
+        .slice(1, -1)
+        .split(',')
+        .map((item) => item.trim().replace(/^["']|["']$/g, ''))
+        .filter((item) => item !== '')
+      continue
+    }
+    meta[key] = value
+  }
+  return meta
 }
 
 /** Every doctrine entry on disk. Missing directory is an empty corpus, not an error. */

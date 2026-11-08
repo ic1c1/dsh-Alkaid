@@ -20,7 +20,11 @@ export const COMMANDER_TOOL_NAMES = [
   // touches nothing but `.alkaid/`, and grants no execution capability.
   'alkaid_doc',
   // Succession snapshot (HandoverSchema): what a successor needs to take over.
-  'alkaid_handover'
+  'alkaid_handover',
+  // Recording an OPERATOR-supplied observation. Facts otherwise only arrive through
+  // worker reports, so without this a worker that will not start leaves the graph
+  // unable to receive anything at all.
+  'alkaid_fact'
 ] as const
 
 /**

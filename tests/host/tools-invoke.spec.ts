@@ -243,4 +243,38 @@ describe('worker tools are wired end to end', () => {
       expect(names, `${forbidden} must not be on the worker surface`).not.toContain(forbidden)
     }
   })
+
+})
+
+describe('operator-supplied facts', () => {
+  it('records what the operator observed and closes the intent with it', async () => {
+    await initEngagement()
+    const intents = await c('alkaid_reason', {
+      intents: [{ description: 'operator runs the dns lookup', from: ['goal'] }]
+    })
+    const intentId = intents[0].id
+
+    const recorded = await c('alkaid_fact', {
+      title: 'card.nankai.edu.cn resolves to a cdn cname',
+      summary: 'dig output pasted by the operator; cname points at a third-party cdn',
+      doc: ';; ANSWER SECTION:\ncard.nankai.edu.cn. 300 IN CNAME x.cdn.example.',
+      intent_id: intentId,
+      evidence_ids: ['e999']
+    })
+    expect(recorded.fact.id).toMatch(/^f\d{3,}$/)
+    expect(recorded.fact.has_doc).toBe(true)
+    expect(recorded.closed_intent).toBe(intentId)
+
+    // The fact is in the graph and recallable, and unknown evidence ids were dropped.
+    const recalled = await c('alkaid_recall', { query: 'cdn cname', scope: 'graph' })
+    expect(recalled.hits.map((h: { id: string }) => h.id)).toContain(recorded.fact.id)
+
+    const board = await c('alkaid_board', {})
+    expect(board.facts.some((f: { id: string }) => f.id === recorded.fact.id)).toBe(true)
+    expect(board.counts.evidence).toBe(0)
+  })
+
+  it('stays off the worker surface: workers report, they do not author facts', async () => {
+    expect(worker.map((t) => t.name)).not.toContain('alkaid_fact')
+  })
 })

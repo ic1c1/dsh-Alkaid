@@ -53,7 +53,7 @@ dsh-alkaid/
 
 | | `alkaid`（指挥官） | `alkaid-worker`（工兵） |
 |---|---|---|
-| 控制工具 | `alkaid_board` `alkaid_init` `alkaid_reason` `alkaid_hint` `alkaid_spawn` `alkaid_peek` `alkaid_msg` `alkaid_kill` `alkaid_verify` `alkaid_effect_resolve` `alkaid_capabilities` `alkaid_tighten` `alkaid_doc` `alkaid_handover` | — |
+| 控制工具 | `alkaid_board` `alkaid_init` `alkaid_reason` `alkaid_hint` `alkaid_spawn` `alkaid_peek` `alkaid_msg` `alkaid_kill` `alkaid_verify` `alkaid_effect_resolve` `alkaid_capabilities` `alkaid_tighten` `alkaid_doc` `alkaid_handover` `alkaid_fact` | — |
 | 回报工具 | — | `alkaid_worker_report` `alkaid_evidence_add` |
 | 执行工具 | —（不挂 shell / fs / web / MCP） | `alkaid_exec_start` `alkaid_exec_output` `alkaid_exec_stop` `alkaid_run` + 宿主 bash / pwsh / fs / fs-search |
 | 共享只读工具 | `alkaid_recall` `alkaid_doctrine` | 同左（召回不是授权，故两侧共有；**没有写端**） |

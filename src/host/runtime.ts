@@ -24,6 +24,8 @@ import { graphDocs, precedentDocs, doctrineDocs, findDoctrine, refreshPrecedent 
 import { defaultDoctrineRoot } from './config.js'
 import { renderBriefTemplate } from '../protocol/sections.js'
 import type { Intent } from '../graph/types.js'
+import { EvidenceSchema } from '../graph/types.js'
+import { readFileSync } from 'node:fs'
 import type { Assignment, AssignmentTemplate, Effect, ExecutionRecord, ReportKind } from '../domain/index.js'
 import { targetsInCommand } from '../domain/scope.js'
 
@@ -397,6 +399,14 @@ export class AlkaidRuntime {
       prompt,
       label: `alkaid ${assignment.id} · ${oneLine(intent.description, 60)}`,
       cwd: input.cwd ?? this.cwd
+    }).catch((error: unknown) => {
+      const detail = error instanceof Error ? error.message : String(error)
+      // "never started" means the worker PRESET failed to mount in the host, which is
+      // fixed by restarting DSH — the agent needs to hear that, not a bare stack line.
+      const hint = /never started/i.test(detail)
+        ? ' The alkaid-worker preset did not mount in the host. Restart DSH so the installed bundle is loaded, then retry; meanwhile alkaid_fact records observations you supply yourself.'
+        : ''
+      throw new Error(`worker could not be started: ${detail}${hint}`)
     })
     const bound = await this.engine.bindWorkerSession(assignment.id, sessionId)
     return { assignment: bound, child_session: sessionId }
@@ -456,6 +466,23 @@ export class AlkaidRuntime {
     return this.engine.getHandover()
   }
 
+  /**
+   * Package version, for `alkaid_capabilities`.
+   *
+   * Reported because the live host keeps whatever it loaded at boot: after an install
+   * the number here is the only way for an operator to tell whether the running app is
+   * the build they just installed. It is exactly the confusion that cost a live run.
+   */
+  get version(): string {
+    try {
+      const raw = readFileSync(new URL('../../package.json', import.meta.url), 'utf8')
+      const pkg = JSON.parse(raw) as { version?: string }
+      return typeof pkg.version === 'string' ? pkg.version : 'unknown'
+    } catch {
+      return 'unknown'
+    }
+  }
+
   /** Doctrine corpus path, for `alkaid_capabilities` (read-only surface). */
   get doctrineRootPath(): string {
     return this.doctrineRoot
@@ -510,6 +537,64 @@ export class AlkaidRuntime {
       counts: { graph: graph.length, precedent: precedent.length, doctrine: doctrine.length },
       doctrine_root: this.doctrineRoot
     }
+  }
+
+  /**
+   * Record an observation the OPERATOR supplied (they ran the command, pasted the
+   * output). Facts otherwise only come from worker reports, which means a broken
+   * worker leaves the graph unable to receive anything at all — the deadlock the
+   * first live run hit: the commander may not execute, and no worker could start.
+   *
+   * Authority is unchanged: this only writes a fact inside the existing mandate. It
+   * cannot widen scope, spawn anything, or touch a target.
+   */
+  async fact(input: {
+    title: string
+    summary: string
+    doc?: string
+    /** Ids of evidence the OPERATOR already filed (an artifact with a real path). */
+    evidence_ids?: string[]
+    intent_id?: string
+  }): Promise<{
+    fact: { id: string; title: string; summary: string; has_doc: boolean }
+    closed_intent: string | null
+  }> {
+    const title = oneLine(redactSecrets(input.title), 200)
+    if (title === '') throw new Error('a fact needs a title')
+    const summary = oneLine(redactSecrets(input.summary), 4000)
+    const doc =
+      typeof input.doc === 'string' && input.doc.trim() !== ''
+        ? block(redactSecrets(input.doc), DOC_READ_MAX_CHARS)
+        : null
+    const created = await this.engine.store.addFact({
+      title,
+      summary,
+      creator: 'operator',
+      source_intent: input.intent_id ?? null,
+      evidence: await this.validEvidenceIds(input.evidence_ids ?? []),
+      ...(doc === null ? {} : { doc })
+    })
+    // Naming the intent makes it the fact that closes it, same as a worker report.
+    let closed: string | null = null
+    if (input.intent_id !== undefined) {
+      const intent = await this.engine.store.getIntent(input.intent_id).catch(() => null)
+      if (intent !== null && intent.to === null) {
+        await this.engine.store.updateIntent(intent.id, { to: created.id })
+        closed = intent.id
+      }
+    }
+    return {
+      fact: { id: created.id, title: created.title, summary: created.summary, has_doc: doc !== null },
+      closed_intent: closed
+    }
+  }
+
+
+  /** Keep only evidence ids that actually exist: a fact must not cite a ghost. */
+  private async validEvidenceIds(ids: readonly string[]): Promise<string[]> {
+    if (ids.length === 0) return []
+    const known = new Set((await this.engine.store.listEntities('evidence', EvidenceSchema)).map((item) => item.id))
+    return ids.filter((id) => known.has(id)).slice(0, 20)
   }
 
   /** Read one doctrine entry in full (read-only corpus; no write path exists). */

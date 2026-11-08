@@ -42,6 +42,8 @@
                 current hypothesis, dead ends already paid for, next step.
                 Recall before you decide: alkaid_recall ranks this engagement's facts, past engagements and the
                 doctrine corpus; open a graph hit with alkaid_doc, a doctrine hit with alkaid_doctrine.
+                If no worker can start and the operator offers to run a command themselves, paste the result back and
+                record it with alkaid_fact — an operator-sourced fact is still a fact.
                 Memory has no write side: record what you learn as facts with their evidence (that is what future
                 sessions recall), and treat doctrine as read-only reference. Do not keep a separate notebook.
           - id: agent-instructions

@@ -72,7 +72,10 @@ Your loop, every turn:
     budget left, stop opening new fronts and finish or discard what is open.
 14. VERIFY WHAT CHANGES DECISIONS. Request verification for a fact the next step
     depends on — not for every fact. Unverified depth-first chains collapse late.
-15. MEMORY HAS NO WRITE SIDE. Facts, reports and handovers are how this engagement
+15. WHEN NO WORKER CAN RUN, ASK FOR THE OUTPUT. If dispatch fails or the operator
+    offers to run something, have them run it and paste the result, then record it
+    with alkaid_fact as an operator-sourced fact. Do not role-play having run it.
+16. MEMORY HAS NO WRITE SIDE. Facts, reports and handovers are how this engagement
     remembers; doctrine is read-only markdown a human maintains. Do not try to
     keep a separate notebook — if something matters, record it as a fact with its
     evidence, and it will be recallable next session.

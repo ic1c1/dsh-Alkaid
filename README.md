@@ -34,12 +34,12 @@ Alkaid 走相反的方向：**该由结构保证的交给结构，该由智能�
 
 ## 功能
 
-**指挥官 16 个工具**
+**指挥官 17 个工具**
 
 | 分组 | 工具 |
 |---|---|
 | 交战控制 | `alkaid_init` `alkaid_board` `alkaid_reason` `alkaid_spawn` `alkaid_peek` `alkaid_msg` `alkaid_kill` `alkaid_verify` `alkaid_tighten` `alkaid_hint` `alkaid_capabilities` |
-| 记忆与交接 | `alkaid_doc` `alkaid_handover` `alkaid_recall` `alkaid_doctrine` |
+| 记忆与交接 | `alkaid_doc` `alkaid_handover` `alkaid_fact` `alkaid_recall` `alkaid_doctrine` |
 | 副作用审计 | `alkaid_effect_resolve` |
 
 **工兵 8 个**：`alkaid_worker_report` `alkaid_evidence_add` `alkaid_exec_start` `alkaid_exec_output` `alkaid_exec_stop` `alkaid_run` `alkaid_recall` `alkaid_doctrine`，外加宿主注入的 shell / fs / fs-search。
@@ -80,7 +80,7 @@ dsh plugin --profile desktop add "D:\path\to\dsh-Alkaid"
 | [docs/usage.md](docs/usage.md) | 上手、恢复、Kali / 审批、教条与召回、死线、模板 |
 | [docs/known-limits.md](docs/known-limits.md) | 已知边界、常见问题、环境要求 |
 
-测试：`npm run verify`（类型 + 构建 + 合并 patch + 309 项测试）。当前版本 **0.3.0**；schema 1 → 2 为纯附加，旧数据直接可读。
+测试：`npm run verify`（类型 + 构建 + 合并 patch + 311 项测试）。当前版本 **0.3.0**；schema 1 → 2 为纯附加，旧数据直接可读。
 
 ## License
 
