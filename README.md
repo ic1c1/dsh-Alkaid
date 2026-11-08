@@ -1,4 +1,4 @@
-# dsh-Alkaid · 北斗摇光
+# dsh-Alkaid · 摇光
 
 > **让智能体把智力花在判断上，而不是花在自我约束和记账上。**
 > DSH Desktop 的授权渗透 / 红队编排模式。
@@ -64,12 +64,11 @@ dsh plugin --profile desktop add "D:\path\to\dsh-Alkaid"
 
 ## 参考项目
 
+- [dsh-prism](https://github.com/uf9n1x/dsh-prism) —— 本项目基于它改进，沿用其 MIT 许可与版权声明
 - [nvwabase · 女娲基座](https://github.com/N1nEmAn/nvwabase) —— 事实—意图图机制
 - [sapper-v2](https://github.com/N1nEmAn/sapper-v2) —— 多 Agent 编排思路（三层文档、知识库、死线、接班）
 - [dsh-pentest](https://github.com/howmp/dsh-pentest) —— DSH bundle 包结构
 - [Cairn](https://github.com/oritera/Cairn) —— 给 AI 记历史的思路
-
-本项目是 [`uf9n1x/dsh-prism`](https://github.com/uf9n1x/dsh-prism) 的二开，沿用其 MIT 许可与版权声明。
 
 ## 文档
 
