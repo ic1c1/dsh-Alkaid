@@ -5,6 +5,7 @@
 // says the commander actually needs to think, wake it. All domain state lives in
 // `.alkaid/`; this row never caches an engagement.
 import { AlkaidRuntime, rootFor } from './host/runtime.js'
+import { liveSessionCwd } from './host/cwd.js'
 import { wakeNudge } from './runtime/fastpath.js'
 import { guardrailTrackerFor, snapshotProgress, type GuardrailTrip } from './runtime/guardrails.js'
 
@@ -16,6 +17,11 @@ const lastAssignmentCount = new Map<string, number>()
 
 /** Read the working directory of an agent without assuming the service exists. */
 function cwdOfAgent(ctx: any, agent: any): string {
+  // Resolve through the shared helper so an engagement pin is honoured: this handler
+  // reads `.alkaid/` and feeds the guardrail tracker, and both must see the engagement
+  // the commander is actually working in, not whatever directory the session started in.
+  const live = liveSessionCwd(ctx, agent?.session)
+  if (live !== null) return live
   try {
     const wd = ctx.get?.('workingDirectory')
     if (wd !== undefined && agent?.session !== undefined) {

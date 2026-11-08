@@ -87,7 +87,12 @@ alkaid_init({
 
 目录由宿主创建（指挥官自己没有文件工具），且**只能落在当前工作目录之内**——越界会被拒绝，
 需要扩大工作区时由你决定。之后这个会话的所有工具（板子、派单、面板）都指向新目录；再调
-`alkaid_init` 传同一个 `directory` 会**接回**已有交战，而不是报错。
+`alkaid_init` 传同一个 `directory` 会**接回**已有交战，而不是报错。绑定记在
+`<DSH_HOME>/alkaid-session-pins.json`，重启后恢复同一会话时不会串到别的交战。
+
+**换目录不影响记忆**：事实/证据/交接跟着各自的 `.alkaid/` 走（互不混淆）；教条在
+`<DSH_HOME>/alkaid-doctrine`、跨交战先例索引在 `<DSH_HOME>/alkaid-engagements.json`，都是全局的，
+所以 `alkaid_recall` 在新交战里照样能召回旧交战的先例。
 
 ### 3.4 交付物：图 + 汇总，报告按需
 
