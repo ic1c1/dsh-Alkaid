@@ -59,3 +59,13 @@ export function reportRefusalMessage(matched: string | undefined): string {
     'Record what was observed as facts (with a doc for long-form output) and give the operator a short summary with the ids — then stop.'
   )
 }
+
+/**
+ * Report work is not forbidden — it is the OPERATOR'S to authorise.
+ *
+ * The first version of this guard refused every report brief outright, which over-
+ * corrected: "on request" has to mean requestable. The gate is therefore a host
+ * approval, the same channel that mints a mandate — a human answers it, so the model
+ * cannot manufacture consent by writing "the operator asked for this" into a brief.
+ */
+export const REPORT_APPROVAL_ACTION = 'report'

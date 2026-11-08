@@ -9,7 +9,7 @@ import { AlkaidRuntime, rootFor, type NativeOps } from './runtime.js'
 import { mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { engagementBaseDir, liveSessionCwd, pinSessionEngagement, withinDir } from './cwd.js'
-import { looksLikeReportRequest, reportRefusalMessage } from '../runtime/report-guard.js'
+import { REPORT_APPROVAL_ACTION, looksLikeReportRequest, reportRefusalMessage } from '../runtime/report-guard.js'
 import { COMMANDER_ALL_TOOLS, WORKER_ALL_TOOLS } from '../orchestrator/catalog.js'
 import { ASSIGNMENT_TEMPLATES } from '../domain/assignment.js'
 import type { ExecutionBackend } from '../exec/backend.js'
@@ -296,6 +296,37 @@ export function nativeOps(ctx: AgentContext, exec: any): NativeOps {
  * `alkaid_doctrine` opens a hit in full. Nothing here writes memory, which is the
  * point: memory that cannot be appended to cannot rot.
  */
+/**
+ * Decide whether a report-shaped brief may proceed.
+ *
+ * Returns normally when the text is not report-shaped, or when the OPERATOR approved it
+ * through the host approval channel. Throws with guidance when it is report-shaped and
+ * no approval is available or the operator declined.
+ */
+async function allowReportWork(
+  ctx: AgentContext,
+  agent: unknown,
+  toolName: string,
+  text: string,
+  what: 'brief' | 'message'
+): Promise<void> {
+  const verdict = looksLikeReportRequest(text)
+  if (!verdict.refused) return
+  const gate = await requestHostApproval(
+    ctx,
+    agent,
+    toolName,
+    REPORT_APPROVAL_ACTION,
+    `produce a written report via a worker (${verdict.matched ?? 'report task'})`
+  )
+  if (gate.approved) return
+  const why = gate.detail === undefined ? '' : ` (${gate.detail})`
+  throw new Error(
+    `${reportRefusalMessage(verdict.matched)} ` +
+      `This ${what} needs the operator's approval to proceed${why}: ask them to approve the prompt, or to authorise report work explicitly.`
+  )
+}
+
 export function recallTools(ctx: AgentContext, factory: RuntimeFactory): ToolDefinition[] {
   return [
     tool(
@@ -498,8 +529,7 @@ export function commanderTools(ctx: AgentContext, factory: RuntimeFactory): Tool
         // Structural guard, not a prompt: a live engagement with the doctrine in its
         // system prompt still spent 611K tokens dispatching report writers. Every
         // document-shaped task has to pass through here to become work.
-        const verdict = looksLikeReportRequest(String(args.brief ?? ''))
-        if (verdict.refused) throw new Error(reportRefusalMessage(verdict.matched))
+        await allowReportWork(ctx, exec?.agent, 'alkaid_spawn', String(args.brief ?? ''), 'brief')
         const rt = factory.get(ctx, exec)
         const cwd = cwdOf(ctx, exec)
         return rt.dispatch({ ...args, cwd }, nativeOps(ctx, exec))
@@ -518,8 +548,7 @@ export function commanderTools(ctx: AgentContext, factory: RuntimeFactory): Tool
       async (args, exec) => {
         // Same guard as spawn: a report task can arrive as a steering message after a
         // clean dispatch, so the check has to hold on this path too.
-        const verdict = looksLikeReportRequest(String(args.text ?? ''))
-        if (verdict.refused) throw new Error(reportRefusalMessage(verdict.matched))
+        await allowReportWork(ctx, exec?.agent, 'alkaid_msg', String(args.text ?? ''), 'message')
         await factory.get(ctx, exec).steer(String(args.assignment_id), String(args.text), nativeOps(ctx, exec))
         return { ok: true, assignment_id: args.assignment_id }
       }

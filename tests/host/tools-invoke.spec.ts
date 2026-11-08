@@ -380,4 +380,64 @@ describe('report-writing guard at the chokepoints', () => {
   })
 })
 
+
+describe('report work is requestable, with the operator in the loop', () => {
+  const reportBrief = '写一份主报告：鉴权不一致，落到 report/SHZQ_AUTHZ.md'
+
+  const withApproval = (outcome: string | Error): void => {
+    const originalGet = ctx.get.bind(ctx)
+    ;(ctx as unknown as { get: (name: string) => unknown }).get = (name: string) => {
+      if (name === 'approval') {
+        return {
+          request: async () => {
+            if (outcome instanceof Error) throw outcome
+            return outcome
+          }
+        }
+      }
+      return originalGet(name)
+    }
+  }
+
+  it('dispatches the report worker once the host approves', async () => {
+    await initEngagement()
+    const intents = await c('alkaid_reason', {
+      intents: [{ description: 'write up the authz findings', from: ['goal'] }]
+    })
+    withApproval('allowed-once')
+    const dispatched = await c('alkaid_spawn', {
+      intent_id: intents[0].id,
+      mandate_id: 'md001',
+      brief: reportBrief
+    })
+    expect(dispatched.assignment.id).toMatch(/^a\d{3,}$/)
+    expect(prompts.at(-1)?.preset).toBe('alkaid-worker')
+  })
+
+  it('refuses when the operator declines, and says the approval was the gate', async () => {
+    await initEngagement()
+    const intents = await c('alkaid_reason', {
+      intents: [{ description: 'write up the authz findings', from: ['goal'] }]
+    })
+    withApproval('denied')
+    await expect(
+      c('alkaid_spawn', { intent_id: intents[0].id, mandate_id: 'md001', brief: reportBrief })
+    ).rejects.toThrow(/needs the operator's approval/i)
+    expect((await c('alkaid_board', {})).frontier.ready.map((i: { id: string }) => i.id)).toContain(
+      intents[0].id
+    )
+  })
+
+  it('refuses when the approval channel itself fails', async () => {
+    await initEngagement()
+    const intents = await c('alkaid_reason', {
+      intents: [{ description: 'write up the authz findings', from: ['goal'] }]
+    })
+    withApproval(new Error('dialog crashed'))
+    await expect(
+      c('alkaid_spawn', { intent_id: intents[0].id, mandate_id: 'md001', brief: reportBrief })
+    ).rejects.toThrow(/on request/i)
+  })
+})
+
 })

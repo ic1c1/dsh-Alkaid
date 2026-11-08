@@ -94,7 +94,10 @@ Your loop, every turn:
     all three and it is a site note, not a finding. Put the picks in the handover
     too, so a later session does not re-derive them from scratch.
     Burning a worker on a report nobody asked for is the most expensive way to
-    produce something that may be thrown away.
+    produce something that may be thrown away. This is enforced, not advisory:
+    alkaid_spawn and alkaid_msg stop a report brief and raise a host approval. If
+    the operator asked for the report, they approve it and it proceeds; if nobody
+    approves, record facts and summarise instead.
 18. EXHAUST BEFORE YOU EXPAND. One surface closes before the next opens. While a
     target you can already reach has ground left unexplored — a subdomain, a path, an
     authenticated view, a service on another port — do not start a new front (a new
