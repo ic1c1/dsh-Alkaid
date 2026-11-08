@@ -153,6 +153,85 @@ export function similarity(a: readonly string[], b: readonly string[]): number {
   return union === 0 ? 0 : shared / union
 }
 
+/**
+ * Retrieval scoring.
+ *
+ * The first implementation was `max(titleHitRate, Jaccard(queryTokens, haystack))`
+ * over per-character CJK tokens. Measured against a growing library it degrades:
+ * with 227 entries, plausible-looking neighbours that merely share vocabulary
+ * ("白盒审计的排期问题", "变体分析的沟通成本") push the correct entry out of the
+ * top 3, because every common character counts as much as a rare one and a short
+ * title has no advantage over a long body.
+ *
+ * So: BM25-lite — IDF (rare terms win), term-frequency saturation, length
+ * normalisation — over tokens that carry CJK *bigrams* as well as single
+ * characters. Bigrams are what stop 「变体分析」 from matching any text that merely
+ * contains 变/体/分/析 somewhere; the unigrams stay so partial matches still rank,
+ * just lower. Field weights keep the title authoritative.
+ *
+ * tests/kb/retrieval.spec.ts pins the property this is for: the fixture library
+ * must keep answering its own queries in the top 3 after 500 neighbour entries are
+ * mixed in.
+ */
+const VERIFIED_BOOST = 1.15
+const BM25_K1 = 1.2
+const BM25_B = 0.75
+const DETAIL_INDEX_CHARS = 500
+const FIELD_REPEAT = { title: 3, tags: 2, description: 1, detail: 1 } as const
+
+/**
+ * Weighted index tokens. Returns a token multiset: repetition IS the weight.
+ *
+ * CJK runs emit each bigram twice and each single character once, so a bigram
+ * match outweighs two loose character matches — which is the actual signal.
+ */
+export function indexTokens(text: string): string[] {
+  const out: string[] = []
+  const source = String(text ?? '').toLowerCase()
+  for (const run of source.match(/[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+/g) ?? []) {
+    const chars = [...run]
+    for (let i = 0; i < chars.length; i++) {
+      out.push(chars[i]!)
+      if (i + 1 < chars.length) {
+        const bigram = chars[i]! + chars[i + 1]!
+        out.push(bigram, bigram)
+      }
+    }
+  }
+  for (const word of source.match(/[a-z0-9_]+/g) ?? []) out.push(word)
+  return out
+}
+
+function docTokens(entry: KbEntry): string[] {
+  const push = (list: string[], token: string, times: number): void => {
+    for (let i = 0; i < times; i++) list.push(token)
+  }
+  const tokens: string[] = []
+  for (const t of indexTokens(entry.title)) push(tokens, t, FIELD_REPEAT.title)
+  for (const tag of entry.tags) for (const t of indexTokens(tag)) push(tokens, t, FIELD_REPEAT.tags)
+  for (const t of indexTokens(entry.description)) push(tokens, t, FIELD_REPEAT.description)
+  for (const t of indexTokens(entry.detail.slice(0, DETAIL_INDEX_CHARS))) push(tokens, t, FIELD_REPEAT.detail)
+  return tokens
+}
+
+/**
+ * Length used for BM25 normalisation: the SEARCH SURFACE (title + description +
+ * tags), not the body.
+ *
+ * Plain BM25 divides by whole-document length, which here means a thorough entry
+ * with a long `detail` is penalised for being thorough — measured: a one-line memo
+ * titled 「锁面与自由跳的判定争议」 outranked the entry that actually answers
+ * 「锁面 自由跳」. The body still contributes term frequencies; it just does not
+ * make the entry "too long to match".
+ */
+function surfaceLength(entry: KbEntry): number {
+  let length = 0
+  length += indexTokens(entry.title).length * FIELD_REPEAT.title
+  for (const tag of entry.tags) length += indexTokens(tag).length * FIELD_REPEAT.tags
+  length += indexTokens(entry.description).length * FIELD_REPEAT.description
+  return length
+}
+
 export class KnowledgeBase {
   readonly root: string
 
@@ -211,37 +290,73 @@ export class KnowledgeBase {
     options: { tag?: string; limit?: number; includeProposed?: boolean } = {}
   ): Promise<{ entries: KbBrief[]; total: number; scanned: number }> {
     const entries = await this.list()
-    const q = new Set(tokenize(query))
+    const qTokens = indexTokens(query)
+    const qUnique = new Set(qTokens)
     const tag = options.tag?.trim().toLowerCase()
     const includeProposed = options.includeProposed === true
     const limit = Math.max(1, Math.min(options.limit ?? 5, 20))
+
+    // Everything that will actually be considered, so IDF is computed over the
+    // candidate set rather than the whole library (a tag filter must not be
+    // scored against entries it excluded).
+    const candidates = entries.filter((entry) => {
+      if (!includeProposed && entry.confidence === 'proposed') return false
+      if (tag !== undefined && !entry.tags.some((t) => t.toLowerCase() === tag)) return false
+      return true
+    })
+    const docs = candidates.map((entry) => {
+      const tokens = docTokens(entry)
+      const tf = new Map<string, number>()
+      for (const token of tokens) tf.set(token, (tf.get(token) ?? 0) + 1)
+      // tf from every field; length from the search surface only (see surfaceLength).
+      return { entry, tf, length: surfaceLength(entry) }
+    })
+    const totalLength = docs.reduce((sum, doc) => sum + doc.length, 0)
+    const avgLength = docs.length === 0 ? 0 : totalLength / docs.length
+
+    const df = new Map<string, number>()
+    for (const token of qUnique) {
+      let count = 0
+      for (const doc of docs) if (doc.tf.has(token)) count += 1
+      df.set(token, count)
+    }
+    const idf = (token: string): number => {
+      const n = docs.length
+      const d = df.get(token) ?? 0
+      // Smoothed IDF: a term in every document contributes almost nothing.
+      return Math.log(1 + (n - d + 0.5) / (d + 0.5))
+    }
+    const maxScore = [...qUnique].reduce((sum, token) => sum + idf(token) * (BM25_K1 + 1), 0)
+
     const scored: KbBrief[] = []
-    for (const entry of entries) {
-      if (!includeProposed && entry.confidence === 'proposed') continue
-      if (tag !== undefined && !entry.tags.some((t) => t.toLowerCase() === tag)) continue
-      const hay = [
-        ...tokenize(entry.title),
-        ...tokenize(entry.title),
-        ...tokenize(entry.description),
-        ...entry.tags.flatMap((t) => tokenize(t)),
-        ...tokenize(entry.detail.slice(0, 500))
-      ]
-      const score = q.size === 0 ? 0 : tokenize(entry.title).filter((t) => q.has(t)).length / q.size
-      const overlap = similarity([...q], hay)
-      const combined = Math.max(score, overlap)
+    for (const doc of docs) {
+      let raw = 0
+      for (const token of qUnique) {
+        const tf = doc.tf.get(token) ?? 0
+        if (tf === 0) continue
+        const norm = 1 - BM25_B + BM25_B * (avgLength === 0 ? 1 : doc.length / avgLength)
+        raw += idf(token) * ((tf * (BM25_K1 + 1)) / (tf + BM25_K1 * norm))
+      }
       // An empty query with a tag is a legitimate browse ("show me everything
       // tagged ad"), so it lists matches at score 0 instead of returning nothing.
-      if (combined === 0 && !(q.size === 0 && tag !== undefined)) continue
+      if (raw === 0 && !(qUnique.size === 0 && tag !== undefined)) continue
+      const base = maxScore === 0 ? 0 : Math.min(1, raw / maxScore)
+      // At comparable relevance, curated knowledge outranks an unvetted note.
+      // Measured need: a memo titled 「锁面与自由跳的判定争议」 mentions the query
+      // words twice (title + description) and so slightly outscores the canonical
+      // entry, which explains the distinction without repeating the keywords. No
+      // lexical scorer can separate "about the topic" from "is the topic"; this can.
+      const score = Math.min(1, base * (doc.entry.confidence === 'verified' ? VERIFIED_BOOST : 1))
       scored.push({
-        id: entry.id,
-        title: entry.title,
-        description: entry.description,
-        tags: entry.tags,
-        confidence: entry.confidence,
-        revision: entry.revision,
-        has_detail: entry.detail.length > 0,
-        n_commands: entry.commands.length,
-        score: Math.round(combined * 1000) / 1000
+        id: doc.entry.id,
+        title: doc.entry.title,
+        description: doc.entry.description,
+        tags: doc.entry.tags,
+        confidence: doc.entry.confidence,
+        revision: doc.entry.revision,
+        has_detail: doc.entry.detail.length > 0,
+        n_commands: doc.entry.commands.length,
+        score: Math.round(score * 1000) / 1000
       })
     }
     scored.sort((a, b) => (b.score - a.score) || a.id.localeCompare(b.id))

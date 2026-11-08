@@ -71,7 +71,7 @@ Alkaid 的全部领域状态落在**会话工作目录**下的 `<cwd>/.alkaid/`�
 | 硬上限 | `detail` 8 000 字符、`commands` 20 条、`tags` 12 个、`description` 400 字符 |
 | `confidence` | `proposed` 默认**不进检索结果**，由指挥官 `alkaid_kb_promote` 提升后才会被搜到 |
 
-检索是 token 重叠打分（标题权重加倍；中文按字切分），返回**摘要级 brief**，正文由 `alkaid_kb_get` 按需读取。KB 与 single-writer 无关：它是跨 engagement 的共享目录，多会话同时写由目录锁串行化。
+检索是 **BM25-lite**：IDF（常见词降权）+ tf 饱和 + 长度归一，字段权重 标题 ×3 / tags ×2 / 描述 ×1，正文（前 500 字）只贡献词频、不参与长度归一——否则写得越详细越吃亏。中文 token 同时生成**单字与 bigram**（bigram 权重更高），这样「变体分析」不会命中任何同时含「变/体/分/析」的文本。同等相关性下 `verified` 条目优先于 `tentative`（×1.15）：一条「关于某个话题的会议纪要」不应压过真正回答该话题的条目。返回**摘要级 brief**，正文由 `alkaid_kb_get` 按需读取。`tests/kb/retrieval.spec.ts` 用真实库快照 + 542 条同词噪声锁住这条性质：库变大，命中率不许降。KB 与 single-writer 无关：它是跨 engagement 的共享目录，多会话同时写由目录锁串行化。
 
 ## 6. 写保证
 
