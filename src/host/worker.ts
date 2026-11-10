@@ -12,6 +12,13 @@ import { SHARED_READ_TOOLS, WORKER_TOOL_NAMES } from '../orchestrator/catalog.js
 export const name = 'alkaid-worker'
 export const inject = ['tools', 'systemPrompt']
 
+/**
+ * Host tools that execute arbitrary text outside the mandate. Removing the preset rows
+ * keeps them out of the tool list; this set is the backstop when a host mounts them
+ * anyway (profiles, future presets, a hand-edited composition).
+ */
+const RAW_SHELL_TOOLS = new Set(['bash', 'pwsh', 'powershell', 'cmd', 'shell', 'terminal', 'run_code'])
+
 /** `config` is the row's YAML block; see src/host/config.ts for the shape. */
 export function apply(ctx: AgentContext, config?: unknown): void {
   // A worker opens the same .alkaid/ as its commander. Reconciling from here would
@@ -41,8 +48,17 @@ export function apply(ctx: AgentContext, config?: unknown): void {
   const allowed = new Set<string>([...WORKER_TOOL_NAMES, ...SHARED_READ_TOOLS])
   ctx.tools.guard?.((exec: any) => {
     const toolName: unknown = exec?.toolName ?? exec?.tool?.name ?? exec?.name
-    if (typeof toolName === 'string' && toolName.startsWith('alkaid_') && !allowed.has(toolName)) {
+    if (typeof toolName !== 'string') return undefined
+    if (toolName.startsWith('alkaid_') && !allowed.has(toolName)) {
       return `alkaid worker may not use control tool "${toolName}"`
+    }
+    // A raw shell bypasses the mandate entirely: the host shell tool runs whatever the
+    // model writes, while authorize() only guards alkaid_run / alkaid_exec_*. A live
+    // engagement proved the cost — its mandate refused `fetch`, the worker switched to
+    // the mounted shell, and the run produced zero executions, zero evidence and no
+    // audit trail, with every scope limit living in prose inside the brief.
+    if (RAW_SHELL_TOOLS.has(toolName)) {
+      return `alkaid worker must run commands through alkaid_run or alkaid_exec_start/alkaid_exec_output/alkaid_exec_stop; the raw "${toolName}" tool bypasses mandate enforcement and leaves no execution record`
     }
     return undefined
   })

@@ -30,7 +30,9 @@ Alkaid 走相反的方向：**该由结构保证的交给结构，该由智能�
 - **三层文档**：事实与意图分 `title / summary`（进板子）与 `doc`（不进板子，`alkaid_doc` 按需读）。注意力是最稀缺的资源，别用它装档案。
 - **记忆没有写端**：三种只读来源——本次交战的图、历史交战的派生索引、人类维护的只读教条——统一由 `alkaid_recall` 召回，正文用 `alkaid_doc` / `alkaid_doctrine` 下钻。没有"让 AI 自己往库里写"的通道，所以用得再久也不会被自己的旧结论带偏。
 - **一个目标一个交战目录**：换单位就换交战（授权只收不放），`alkaid_init({directory})` 由宿主创建目录并切换会话，指挥官不需要文件权限，你也不用手动建文件夹。
-- **报告按需，且结构上拦得住**：`alkaid_spawn` / `alkaid_msg` 直接拒收「写报告」类派单，不靠模型自觉——实测提示词写清楚了仍会被绕过，所以闸门放在派单这唯一的入口上。
+- **报告按需，且需要你点一次批准**：`alkaid_spawn` / `alkaid_msg` 遇到「写报告」类内容会停下并弹宿主审批——你批准就写，没人批准就只记事实。审批模型伪造不了。
+- **只读就是只读，但不等于只准 GET**：读语义的 POST（download/export/query/list/preview）照打；`read` / `fetch` / `scan` 属同一授权概念，不因分类器吐哪个词而互相拒绝。
+- **工兵没有裸 shell**：命令只能走 `alkaid_run` / `alkaid_exec_*`，一律分类、比对 mandate、落执行记录——绕过一次就意味着整场交战失去审计（见 [复盘](docs/postmortem-2026-11-09-ailab.md)）。
 - **个体可死，工作不断**：指挥官交代的 brief 落盘，`alkaid_handover` 写接班快照，`resume_of` 接手时连前任的 brief 与最后报告一起交给继任者。
 - **时间进入决策**：engagement 死线 + 每单时间盒，板子直接给剩余时间；watchdog 提前告警，到点请人拍板而不擅自暂停。
 - **分工靠 brief 结构**：`recon` 侦察 / `grunt` 量产 / `assault` 攻坚 / `custom`——工兵预设不变，只换 brief。

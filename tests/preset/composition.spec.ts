@@ -47,11 +47,15 @@ describe('P2 preset composition isolation', () => {
     for (const pkg of EXEC_PKGS) expect(cNames, `commander must not mount ${pkg}`).not.toContain(pkg)
   })
 
-  it('worker preset mounts execution rows and the alkaid worker row', () => {
+  it('worker preset mounts the alkaid worker row and filesystem access, but no raw shell', () => {
     expect(wIds.has('tool-fs')).toBe(true)
     expect(wIds.has('alkaid-worker')).toBe(true)
-    const hasShell = wIds.has('tool-bash') || wIds.has('tool-pwsh')
-    expect(hasShell, 'worker needs a shell tool').toBe(true)
+    // A raw shell runs whatever the model writes, outside authorize() — a live
+    // engagement whose mandate refused `fetch` switched to it and produced zero
+    // executions, zero evidence and no audit trail (docs/postmortem-2026-11-09-ailab.md).
+    // Commands must go through alkaid_run / alkaid_exec_*, which classify and record.
+    const rawShell = ['tool-bash', 'tool-pwsh'].filter((id) => wIds.has(id))
+    expect(rawShell, 'worker must not mount a raw shell').toEqual([])
   })
 
   it('worker preset does not mount ask-user, goal, todo or delegation', () => {

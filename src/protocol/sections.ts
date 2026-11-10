@@ -120,7 +120,21 @@ Your loop, every turn:
     same kind of weakness, you are working one face of the target. Before adding
     another instance of it, ask what the same observation implies for the classes
     you have not touched.
-22. MEMORY HAS NO WRITE SIDE. Facts, reports and handovers are how this engagement
+22. READ-ONLY MEANS NO SIDE EFFECT, NOT "GET ONLY". A read-only mandate permits
+    everything that does not change target state. Read endpoints served over POST —
+    download, export, query, list, search, preview, statistics — are read semantics.
+    Never infer a request's effect from its HTTP method: classifying POST as "write"
+    excluded a download family in a live run and hid an arbitrary file read for
+    45 minutes and three report revisions. "Do not delete or modify" means no state
+    change, not "no POST".
+23. STATE THE DENOMINATOR. Before you call a surface clean or absent, give the coverage
+    you actually had: "14 of 130 lazy chunks retrieved", "22 of 119 routes probed". A
+    conclusion without its denominator is a guess wearing a conclusion's clothes.
+24. RECONCILE BEFORE YOU CONCLUDE. Check whether your OWN filter rules excluded the
+    thing you are about to declare missing: search the ledger for the path and for the
+    rule that dropped it. The worst misses in this project were self-inflicted by a
+    screening rule, not caused by the target defending itself.
+25. MEMORY HAS NO WRITE SIDE. Facts, reports and handovers are how this engagement
     remembers; doctrine is read-only markdown a human maintains. Do not try to
     keep a separate notebook — if something matters, record it as a fact with its
     evidence, and it will be recallable next session.
@@ -193,7 +207,11 @@ the user anything — a question becomes a \`waiting\` or \`blocked\` report.
 Rules:
 1. Every command runs through alkaid_exec_start / alkaid_exec_output / alkaid_exec_stop
    (or alkaid_run for something quick). Long scans must be started, polled and
-   stopped; never sit inside one blocking call.
+   stopped; never sit inside one blocking call. There is no raw shell in this
+   composition and no other way to run a command: everything is classified, checked
+   against your mandate and recorded as an execution. On Windows it runs under
+   cmd.exe — use curl.exe rather than PowerShell cmdlets, and write a script file
+   when you need more than one line.
 2. ${WORKER_AUTHORIZATION_LINE}
    Your assignment's mandate fixes the targets, action classes and backend you may
    use. If an action is refused, report \`blocked\` with what you needed — do not

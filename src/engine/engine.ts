@@ -10,7 +10,7 @@ import { GraphStore } from '../graph/store.js'
 import { atomicWriteJson, existsPath, readJson } from '../graph/lock.js'
 import { ENTITY_DIRS, EvidenceSchema, type Evidence, type Handover, type Intent } from '../graph/types.js'
 import { classify } from '../graph/frontier.js'
-import { firstOutOfScope } from '../domain/scope.js'
+import { actionCovers, firstOutOfScope } from '../domain/scope.js'
 import {
   ASSIGNMENT_STATUSES,
   AssignmentSchema,
@@ -56,7 +56,6 @@ const CONFIRM_STRENGTHS: readonly MandateStrength[] = ['write', 'exploit']
  * with it, as long as confirmation was settled (and under standing
  * authorization it always was).
  */
-const RUN_COVERED_ACTIONS: readonly string[] = ['read', 'scan', 'fetch']
 
 /** Allowed assignment transitions; anything else is a programming error, not a domain event. */
 const TRANSITIONS: Record<AssignmentStatus, readonly AssignmentStatus[]> = {
@@ -646,8 +645,7 @@ export class AlkaidEngine {
 
   /** Whether a mandate's action list covers this action class. */
   private actionAllowed(actions: readonly string[], action: string): boolean {
-    if (actions.includes(action)) return true
-    return RUN_COVERED_ACTIONS.includes(action) && actions.includes('run')
+    return actionCovers(actions, action)
   }
 
   // -- handover (succession snapshot) --------------------------------------

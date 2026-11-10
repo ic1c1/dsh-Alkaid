@@ -110,6 +110,18 @@ alkaid_init({
 `<DSH_HOME>/alkaid-doctrine`、跨交战先例索引在 `<DSH_HOME>/alkaid-engagements.json`，都是全局的，
 所以 `alkaid_recall` 在新交战里照样能召回旧交战的先例。
 
+### 3.3.2 授权动作词汇：只读是一类，不是一个词
+
+`alkaid_init` 的 `actions` 里写 `read` 就够覆盖 HTTP 取数（命令分类器会把它吐成 `fetch`）；
+`read` / `fetch` / `scan` 三者互相覆盖，`write` / `submit` / `credential` / `exploit` 必须显式写出。
+
+「只读」指**不改变目标状态**，不是「只准 GET」：download / export / query / list / search / preview
+这类读语义的 POST 端点照打。这条是被一次真实漏测换来的——把 POST 一律当"写"，把任意文件读取
+筛掉了 45 分钟（见 [复盘](postmortem-2026-11-09-ailab.md)）。
+
+工兵**没有裸 shell**：所有命令经 `alkaid_run` / `alkaid_exec_*`，Windows 下是 `cmd.exe` 语义
+（用 `curl.exe`，多行就写脚本文件），所以每条命令都有分类、mandate 比对和执行记录。
+
 ### 3.4 交付物：图 + 汇总，报告按需
 
 一次交战**不产出一份报告**。产物是事实与证据（可追溯、可复用），加上指挥官在对话里给你的

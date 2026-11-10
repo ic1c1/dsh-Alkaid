@@ -94,4 +94,23 @@ describe('commander guard', () => {
     }
     expect(out.sections).toEqual(['alkaid:commander'])
   })
+
+describe('worker guard: no raw shell', () => {
+  it('denies the host shell tools, whatever else is mounted', () => {
+    const { ctx, out } = harness()
+    applyWorker(ctx, {})
+    for (const name of ['bash', 'pwsh', 'powershell', 'cmd', 'shell', 'terminal', 'run_code']) {
+      expect(verdict(out.guards, name), `${name} must be denied`).toMatch(/alkaid_run|bypasses mandate/)
+    }
+  })
+
+  it('still allows the ordinary file tools the worker needs', () => {
+    const { ctx, out } = harness()
+    applyWorker(ctx, {})
+    for (const name of ['read', 'write', 'glob', 'grep']) {
+      expect(verdict(out.guards, name), name).toBeUndefined()
+    }
+  })
+})
+
 })

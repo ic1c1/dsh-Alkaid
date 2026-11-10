@@ -1,42 +1,55 @@
 import { describe, it, expect } from 'vitest'
 import { looksLikeReportRequest, reportRefusalMessage } from '../../src/runtime/report-guard'
 
-// The guard exists because prose did not hold: a live engagement whose system prompt
-// said "REPORTS ARE ON REQUEST ... do not spend a worker on write-ups" dispatched two
-// workers to write markdown reports anyway (611K tokens). These cases pin both sides —
-// what must be refused, and what ordinary work must still be allowed through.
+// Regression corpus: the refusals are the REAL briefs that slipped through a live
+// engagement on 2026-11-09 (they cost 162KB of reports across three revisions), plus
+// the innocuous brief the first matcher wrongly refused. Both directions are pinned.
 
 describe('report-writing guard', () => {
-  const refused = [
-    '整理成报告，按 kb016 版式，写到 report/SHZQ_FULL_ASSESSMENT.md',
-    '写一份主报告：/Student/ 逐页鉴权不一致',
-    '请你出报告，低危项清单 + 负证据附录',
-    '把这次评估成文，输出到 .md',
+  const mustRefuse = [
+    // verb 15 characters away from the noun, and a Windows backslash path
+    '纯本地写作，零请求… 任务：写一份可直接提交教育 SRC 的中文报告 `report\\AILAB_59_76_186_231.md`',
+    '任务：产出新文件 `report\\AILAB_59_76_186_231_v2.md`（不要改动 v1）',
+    '任务：产出 `report\\AILAB_59_76_186_231_v3.md`（不得修改 v1、v2）',
+    '把 9 个已关闭面逐条写成四要素负证据，并把五态判据写成方法论',
+    '写一份主报告：/Student/ 逐页鉴权不一致 + 对象参数被求值',
+    '出一份评估报告给甲方',
+    '整理成报告，按 kb016 版式',
+    'output the assessment to report/SHZQ_AUTHZ.md',
     'write a report summarising the authz findings',
-    'draft the assessment document for the client',
-    'save this as report/SHZQ_AUTHZ.md'
+    'draft the assessment document for the client'
   ]
 
-  const allowed = [
+  const mustAllow = [
+    // the false positive from the live run: 报告 as a verb
+    '若命中会写入的端点，立刻停并报告',
+    '遇到 429 就停手，并报告给我',
     'probe /Student/ for per-page authz differences; report each observation as its own fact',
     '把扫描结果报告给我，一条一行事实',
     '报告扫描结果，不要写文件',
     'cheap recon: alive / exposed / how hard — no exploitation',
-    'extract the JS bundle and list candidate API paths',
-    'enumerate studentid= values on studentmienmodal.aspx and record status + length'
+    'enumerate studentid= values and record status + length as facts',
+    'audit whether /learning/condition/download/user/code/path was in our own ledger',
+    'write the raw response body to evidence/ and cite the id'
   ]
 
-  for (const brief of refused) {
-    it(`refuses: ${brief.slice(0, 46)}`, () => {
-      expect(looksLikeReportRequest(brief).refused).toBe(true)
+  for (const brief of mustRefuse) {
+    it(`refuses: ${brief.slice(0, 52)}`, () => {
+      expect(looksLikeReportRequest(brief).refused, brief).toBe(true)
     })
   }
 
-  for (const brief of allowed) {
-    it(`allows: ${brief.slice(0, 46)}`, () => {
-      expect(looksLikeReportRequest(brief).refused).toBe(false)
+  for (const brief of mustAllow) {
+    it(`allows: ${brief.slice(0, 52)}`, () => {
+      expect(looksLikeReportRequest(brief).refused, brief).toBe(false)
     })
   }
+
+  it('names the artefact it matched', () => {
+    const verdict = looksLikeReportRequest('任务：产出报告 `report\\AILAB_v2.md`')
+    expect(verdict.refused).toBe(true)
+    expect(verdict.matched).toMatch(/report/i)
+  })
 
   it('says what to do instead of only saying no', () => {
     const message = reportRefusalMessage('写一份主报告')

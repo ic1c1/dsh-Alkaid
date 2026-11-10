@@ -130,3 +130,35 @@ export function firstOutOfScope(targets: readonly string[], scope: readonly stri
   }
   return null
 }
+
+/**
+ * Read-only action classes. A grant on any of them covers the others.
+ *
+ * Why this exists: a live engagement minted `actions: ['scan','read']` and every
+ * `curl` was classified `fetch`, so the mandate refused EVERY execution with
+ * "action fetch is outside mandate scope". The worker did not stop — it fell back to
+ * the shell tool mounted in its own preset, which the mandate does not govern, and the
+ * engagement ran with zero executions and zero evidence records. Two lessons: the
+ * action vocabulary must not punish an operator for naming the read-only classes they
+ * meant, and read-only coverage is a property of the EFFECT, not of the verb.
+ */
+export const READ_ONLY_ACTIONS: readonly string[] = ['read', 'fetch', 'scan']
+
+/** Actions a `run` grant covers (they are all read-only). */
+export const RUN_COVERED_ACTIONS: readonly string[] = ['read', 'scan', 'fetch']
+
+/**
+ * Whether a mandate's action list permits this action class.
+ *
+ * `run` covers the read-only classes, and the read-only classes cover each other:
+ * "read-only" is one authorisation concept spelled several ways, and a scope that says
+ * read-only must not be narrower than the words the classifier happens to emit.
+ * State-changing classes (`write`, `submit`, `credential`, `exploit`) still require
+ * themselves explicitly.
+ */
+export function actionCovers(actions: readonly string[], action: string): boolean {
+  if (actions.includes(action)) return true
+  if (actions.includes('run') && RUN_COVERED_ACTIONS.includes(action)) return true
+  if (READ_ONLY_ACTIONS.includes(action) && actions.some((a) => READ_ONLY_ACTIONS.includes(a))) return true
+  return false
+}
