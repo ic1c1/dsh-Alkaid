@@ -3,6 +3,7 @@
 // long scan must never block the commander or lose its ability to be steered
 // and stopped.
 import type { Backend, ExecStatus, SideEffect } from '../domain/index.js'
+import { targetsInCommand } from '../domain/scope.js'
 
 export interface ExecRequest {
   command: string
@@ -43,7 +44,16 @@ export interface ExecutionBackend {
   stop(ref: string): Promise<void>
 }
 
-/** Action classes the policy layer understands. Unknown commands fall back to `unknown`. */
+/**
+ * Action classes the policy layer understands.
+ *
+ * `local` is the one that stops a read-only engagement from being useless: parsing a
+ * saved body, running a Python helper, grepping a chunk, or deleting a scratch file
+ * cannot touch the target, so it must not require a target-action grant. Measured cost
+ * of the old behaviour: under `actions: ['read']` every `python`, `jq`, `grep >` and
+ * `rm` came back "outside mandate scope", i.e. the worker could fetch but could not
+ * process what it fetched.
+ */
 export const ACTION_CLASSES = [
   'scan',
   'read',
@@ -52,15 +62,46 @@ export const ACTION_CLASSES = [
   'credential',
   'exploit',
   'submit',
+  'local',
   'unknown'
 ] as const
 export type ActionClass = (typeof ACTION_CLASSES)[number]
 
-const RULES: { action: ActionClass; effect: SideEffect; pattern: RegExp }[] = [
+type Rule = { action: ActionClass; effect: SideEffect; pattern: RegExp }
+
+/** Tools that act on a target regardless of how the command line is written. */
+const TARGET_TOOL_RULES: Rule[] = [
   { action: 'scan', effect: 'read', pattern: /\b(nmap|masscan|nikto|whatweb|rustscan|gobuster|ffuf|dirb|feroxbuster)\b/i },
   { action: 'credential', effect: 'write', pattern: /\b(hydra|medusa|john|hashcat|crackmapexec|secretsdump|kerberoast)\b/i },
   { action: 'exploit', effect: 'write', pattern: /\b(msfconsole|metasploit|sqlmap|nuclei|searchsploit|msfvenom|psexec)\b/i },
-  { action: 'fetch', effect: 'read', pattern: /\b(curl|wget|iwr|invoke-webrequest|http)\b/i },
+  { action: 'submit', effect: 'write', pattern: /\b(git push|gh pr|npm publish)\b/i }
+]
+
+/**
+ * Utils that only touch this host. An allow-list, not "anything without a URL": an
+ * unidentified binary must not inherit local-effect status by omission.
+ */
+const LOCAL_TOOL =
+  /\b(python3?|py|node|deno|bun|jq|awk|sed|grep|egrep|fgrep|sort|uniq|cut|tr|head|tail|wc|base64|xxd|hexdump|iconv|openssl|tar|zip|unzip|7z|gzip|gunzip|mkdir|cp|mv|rm|del|rmdir|type|cat|echo|printf|findstr|select-string|get-childitem|dir|ls|tee|set-content|out-file|more|less|diff|sha256sum|sha1sum|md5sum|strings|file)\b/i
+
+/** Endpoint paths whose semantics are reads, whatever the HTTP method. */
+const READ_PATH =
+  /(download|export|query|list|search|preview|stat|read|get|fetch|condition|report|print|view|show|detail)/i
+
+/** Authentication flow paths: they establish a session, which is a credential action. */
+const AUTH_PATH = /(login|signin|signup|register|logon|auth|token|session|otp|captcha|verify|reset|forgot|password)/i
+
+/** Request shapes that can change target state. */
+const MUTATING_REQUEST = /(-X\s*(POST|PUT|PATCH|DELETE)\b|--upload-file|\s-F\s|--data\b|\s-d\s)/i
+
+/** Anything that could open a network connection, even without a parseable endpoint. */
+const NETWORK_TOOL = /\b(curl|wget|iwr|invoke-webrequest|http|nc|ncat|socat|telnet|ssh|scp|rsync|ftp|smbclient|certutil)\b/i
+
+const RULES: Rule[] = [
+  { action: 'scan', effect: 'read', pattern: /\b(nmap|masscan|nikto|whatweb|rustscan|gobuster|ffuf|dirb|feroxbuster)\b/i },
+  { action: 'credential', effect: 'write', pattern: /\b(hydra|medusa|john|hashcat|crackmapexec|secretsdump|kerberoast)\b/i },
+  { action: 'exploit', effect: 'write', pattern: /\b(msfconsole|metasploit|sqlmap|nuclei|searchsploit|msfvenom|psexec)\b/i },
+  { action: 'fetch', effect: 'read', pattern: /\b(curl|wget|iwr|invoke-webrequest|httpie|nc|ncat|socat|telnet)\b/i },
   { action: 'write', effect: 'write', pattern: /(^|\s)(>|>>|tee\b|set-content\b|out-file\b|rm\b|del\b|remove-item)/i },
   { action: 'read', effect: 'read', pattern: /\b(type|cat|dir|ls|get-childitem|findstr|select-string|whoami|ipconfig|systeminfo|ping|echo|printf|nslookup|dig)\b/i },
   { action: 'submit', effect: 'write', pattern: /\b(git push|gh pr|npm publish|scp|rsync)\b/i }
@@ -83,21 +124,59 @@ export function classifyCommand(command: string): Classification {
   if (text === '') {
     return { action: 'unknown', side_effect: 'unknown', requires_confirm: true, reason: 'empty command' }
   }
-  for (const rule of RULES) {
+
+  // 1. A target-touching tool decides by itself. A scanner or an exploit tool is never
+  //    "local" just because its arguments omit a parseable endpoint.
+  for (const rule of TARGET_TOOL_RULES) {
     if (rule.pattern.test(text)) {
-      const destructive = rule.effect === 'write'
       return {
         action: rule.action,
         side_effect: rule.effect,
-        requires_confirm: destructive || rule.action === 'unknown',
+        requires_confirm: rule.effect === 'write' || rule.action === 'unknown',
         reason: `matched ${rule.action}`
       }
     }
   }
-  return {
-    action: 'unknown',
-    side_effect: 'unknown',
-    requires_confirm: true,
-    reason: 'no policy class matched; defaulting to confirm'
+
+  const endpoints = targetsInCommand(text)
+
+  // 2. Nothing here can reach a target: local tooling, and it needs no grant. This is
+  //    the class that keeps a read-only engagement usable — parse a saved body, run a
+  //    helper, grep a chunk, delete a scratch file.
+  if (endpoints.length === 0 && !NETWORK_TOOL.test(text)) {
+    if (LOCAL_TOOL.test(text)) {
+      return { action: 'local', side_effect: 'none', requires_confirm: false, reason: 'local tooling, no target endpoint' }
+    }
+    return {
+      action: 'unknown',
+      side_effect: 'unknown',
+      requires_confirm: true,
+      reason: 'no policy class matched; defaulting to confirm'
+    }
   }
+
+  // 3. A target IS named. Judge the intent, not the verb: a read-shaped path stays a
+  //    read even when it is served over POST (download/export/query), which is exactly
+  //    the distinction that costs an engagement a hidden file read when you get it wrong.
+  if (READ_PATH.test(text)) {
+    return { action: 'fetch', side_effect: 'read', requires_confirm: false, reason: 'read-shaped endpoint path' }
+  }
+  if (AUTH_PATH.test(text)) {
+    return { action: 'credential', side_effect: 'write', requires_confirm: true, reason: 'authentication flow endpoint' }
+  }
+  if (MUTATING_REQUEST.test(text)) {
+    return { action: 'write', side_effect: 'write', requires_confirm: true, reason: 'request mutates target state' }
+  }
+  for (const rule of RULES) {
+    if (rule.pattern.test(text)) {
+      return {
+        action: rule.action,
+        side_effect: rule.effect,
+        requires_confirm: rule.effect === 'write' || rule.action === 'unknown',
+        reason: `matched ${rule.action}`
+      }
+    }
+  }
+  // A target is named but nothing tells us what the command does with it.
+  return { action: 'unknown', side_effect: 'unknown', requires_confirm: true, reason: 'target named, command unclassified' }
 }

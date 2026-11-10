@@ -666,7 +666,7 @@ export function commanderTools(ctx: AgentContext, factory: RuntimeFactory): Tool
     ),
     tool(
       'alkaid_tighten',
-      'Narrow the mandate after a scope reduction or revocation: creates a NARROWER mandate and pauses every assignment bound to the old one. Widening is rejected.',
+      'Change the mandate scope: narrowing is free, widening needs the operator to approve a host prompt (the model cannot grant itself scope). Creates a superseding mandate and pauses every assignment bound to the old one, which stays in history with its revocation reason.',
       objectSchema(
         {
           mandate_id: { type: 'string' },
@@ -683,9 +683,29 @@ export function commanderTools(ctx: AgentContext, factory: RuntimeFactory): Tool
         const actions: string[] = args.actions ?? current.scope.actions
         const widened =
           targets.some((t) => !current.scope.targets.includes(t)) || actions.some((a) => !current.scope.actions.includes(a))
-        if (widened) throw new Error('alkaid_tighten can only narrow a mandate; widening requires a new engagement decision')
+        if (widened) {
+          // Widening used to be refused outright, which pushed real engagements into one
+          // of two bad options: keep the too-narrow scope and let the worker route around
+          // it, or start over. Neither is acceptable, so widening is now an operator
+          // decision made in the host approval channel — explicit, recorded, and still
+          // impossible for the model to grant itself. The mandate is superseded, never
+          // mutated: the old version stays in history with its revocation reason.
+          const gate = await requestHostApproval(
+            ctx,
+            exec?.agent,
+            'alkaid_tighten',
+            'widen',
+            `widen mandate ${current.id} to ${actions.join(',')} on ${targets.join(', ')}`
+          )
+          if (!gate.approved) {
+            throw new Error(
+              `widening a mandate needs the operator's approval${gate.detail === undefined ? '' : ` (${gate.detail})`}. ` +
+                'Narrowing is free; widening is their call — ask them to approve the prompt, or start an engagement for a different scope.'
+            )
+          }
+        }
         const standing = factory.preAuthorized()
-        if (!standing) {
+        if (!standing && !widened) {
           const gate = await requestHostApproval(
             ctx,
             exec?.agent,
@@ -702,9 +722,9 @@ export function commanderTools(ctx: AgentContext, factory: RuntimeFactory): Tool
             scope: { ...current.scope, targets, actions },
             strength: current.strength,
             source: 'user',
-            basis: String(args.reason ?? 'scope narrowed')
+            basis: String(args.reason ?? (widened ? 'scope widened by host approval' : 'scope narrowed'))
           },
-          String(args.reason ?? 'tightened')
+          String(args.reason ?? (widened ? 'widened' : 'tightened'))
         )
         return { ok: true, mandate: next.id, revoked: current.id }
       }

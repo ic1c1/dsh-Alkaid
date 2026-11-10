@@ -96,19 +96,45 @@ describe('P2 tool surface', () => {
     await expect(init.execute(args, execStub(dir))).rejects.toThrow(/already exists/i)
   })
 
-  it('alkaid_tighten rejects widening even with host approval', async () => {
-    const ctx = stubContext({ request: async () => 'allowed-once' })
-    const factory = new RuntimeFactory(ctx, {})
-    const tools = commanderTools(ctx, factory)
-    const init = tools.find((t) => t.name === 'alkaid_init')!
-    await init.execute(
-      { origin: 'acme', goal: 'g', authorization: 'SOE-1', targets: ['10.0.0.5'], actions: ['scan'] },
-      execStub(dir)
+  it('alkaid_tighten widens only when the operator approves the host prompt', async () => {
+    // Widening used to be refused outright, which left a real engagement no honest way to
+    // add a capability it discovered it needed. Now it is the operator's decision, taken in
+    // the approval channel so the model cannot grant itself scope. Each case gets its own
+    // session id so the engagement pin registry cannot leak between them.
+    const approving = stubContext({ request: async () => 'allowed-once' })
+    const approveTools = commanderTools(approving, new RuntimeFactory(approving, {}))
+    const approveExec = { agent: { session: { id: 'sess-widen-approve' }, cwd: dir }, cwd: dir }
+    await approveTools
+      .find((t) => t.name === 'alkaid_init')!
+      .execute(
+        { origin: 'acme', goal: 'g', authorization: 'SOE-1', targets: ['10.0.0.5'], actions: ['scan'] },
+        approveExec
+      )
+    const widened = JSON.parse(
+      await approveTools
+        .find((t) => t.name === 'alkaid_tighten')!
+        .execute({ mandate_id: 'md001', actions: ['scan', 'exploit'] }, approveExec)
     )
-    const tighten = tools.find((t) => t.name === 'alkaid_tighten')!
+    expect(widened.ok).toBe(true)
+    expect(widened.revoked).toBe('md001')
+    expect(widened.mandate).not.toBe('md001')
+
+    // Fail closed when nobody answers, and say what the operator has to do.
+    const other = await mkdtemp(join(tmpdir(), 'alkaid-tools-deny-'))
+    const denying = stubContext({ request: async () => 'denied' })
+    const denyTools = commanderTools(denying, new RuntimeFactory(denying, {}))
+    const denyExec = { agent: { session: { id: 'sess-widen-deny' }, cwd: other }, cwd: other }
+    await denyTools
+      .find((t) => t.name === 'alkaid_init')!
+      .execute(
+        { origin: 'acme', goal: 'g', authorization: 'SOE-1', targets: ['10.0.0.5'], actions: ['scan'] },
+        denyExec
+      )
     await expect(
-      tighten.execute({ mandate_id: 'md001', targets: ['10.0.0.0/8'], actions: ['scan', 'exploit'] }, execStub(dir))
-    ).rejects.toThrow(/only narrow/i)
+      denyTools
+        .find((t) => t.name === 'alkaid_tighten')!
+        .execute({ mandate_id: 'md001', actions: ['scan', 'exploit'] }, denyExec)
+    ).rejects.toThrow(/needs the operator's approval/i)
   })
 
   it('a worker tool without a bound assignment refuses to execute anything', async () => {
@@ -306,7 +332,7 @@ describe('standing authorization (the default: no prompt on the dispatch path)',
     expect(out.ok).toBe(true)
   })
 
-  it('narrows a mandate without asking, and still refuses to widen', async () => {
+  it('narrows a mandate without asking, and asks before widening', async () => {
     let asked = 0
     const ctx = stubContext({
       request: async () => {
@@ -320,11 +346,13 @@ describe('standing authorization (the default: no prompt on the dispatch path)',
     const narrowed = JSON.parse(
       await tighten.execute({ mandate_id: 'md001', actions: ['scan'], reason: 'recon only' }, execStub(dir))
     )
-    expect(asked).toBe(0)
+    expect(asked).toBe(0) // narrowing is free
     expect(narrowed.ok).toBe(true)
     expect(narrowed.mandate).not.toBe('md001')
-    await expect(
-      tighten.execute({ mandate_id: narrowed.mandate, actions: ['scan', 'exploit'] }, execStub(dir))
-    ).rejects.toThrow(/only narrow/i)
+    const widened = JSON.parse(
+      await tighten.execute({ mandate_id: narrowed.mandate, actions: ['scan', 'exploit'] }, execStub(dir))
+    )
+    expect(asked).toBe(1) // widening is the operator's call
+    expect(widened.ok).toBe(true)
   })
 })

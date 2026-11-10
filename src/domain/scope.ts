@@ -158,6 +158,9 @@ export const RUN_COVERED_ACTIONS: readonly string[] = ['read', 'scan', 'fetch']
  */
 export function actionCovers(actions: readonly string[], action: string): boolean {
   if (actions.includes(action)) return true
+  // Local processing touches nothing outside this host, so it needs no grant: parsing a
+  // saved body or running a helper script is not an action against the target.
+  if (action === 'local') return true
   if (actions.includes('run') && RUN_COVERED_ACTIONS.includes(action)) return true
   if (READ_ONLY_ACTIONS.includes(action) && actions.some((a) => READ_ONLY_ACTIONS.includes(a))) return true
   return false

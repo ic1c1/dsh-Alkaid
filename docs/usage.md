@@ -110,17 +110,25 @@ alkaid_init({
 `<DSH_HOME>/alkaid-doctrine`、跨交战先例索引在 `<DSH_HOME>/alkaid-engagements.json`，都是全局的，
 所以 `alkaid_recall` 在新交战里照样能召回旧交战的先例。
 
-### 3.3.2 授权动作词汇：只读是一类，不是一个词
+### 3.3.2 授权怎么放宽：三个层级 + 本地不算动作
 
-`alkaid_init` 的 `actions` 里写 `read` 就够覆盖 HTTP 取数（命令分类器会把它吐成 `fetch`）；
-`read` / `fetch` / `scan` 三者互相覆盖，`write` / `submit` / `credential` / `exploit` 必须显式写出。
+**命令分两类，本地类完全不需要授权。** 解析落盘的响应、跑自己的脚本、grep chunk、删临时文件
+——碰不到目标，就与授权无关，只看执行记录。分类器识别 `python/node/jq/awk/grep/sort/cp/rm/...`
+这类工具，判为 `local`（无副作用、不需确认）。被识别成目标动作的只有两种：
 
-「只读」指**不改变目标状态**，不是「只准 GET」：download / export / query / list / search / preview
-这类读语义的 POST 端点照打。这条是被一次真实漏测换来的——把 POST 一律当"写"，把任意文件读取
-筛掉了 45 分钟（见 [复盘](postmortem-2026-11-09-ailab.md)）。
+| 判据 | 归类 |
+|---|---|
+| 命令里出现目标端点 + 读语义路径（download/export/query/list/search/preview…） | `fetch`（读，无需确认） |
+| 目标端点 + 认证流程（login/register/otp/verify…） | `credential`（需显式授权） |
+| 目标端点 + `-X POST/PUT/PATCH/DELETE`、`--data`、`--upload-file` | `write`（需显式授权） |
+| 扫描器 / 凭证工具 / 利用工具（nmap、hydra、sqlmap、nuclei…） | `scan` / `credential` / `exploit` |
+| 命中目标端点但无法归类 | `unknown`（需确认，绝不默认放行） |
 
-工兵**没有裸 shell**：所有命令经 `alkaid_run` / `alkaid_exec_*`，Windows 下是 `cmd.exe` 语义
-（用 `curl.exe`，多行就写脚本文件），所以每条命令都有分类、mandate 比对和执行记录。
+**只读是一类，不是一个词。** `read` / `fetch` / `scan` 互相覆盖；`write` / `credential` / `exploit`
+必须显式授予。**只读 ≠ 只准 GET**：读语义的 POST 照打（这条是被一次真实漏测换来的）。
+
+**扩面不再等于重开。** `alkaid_tighten` 现在能双向改范围：收紧免费，放宽（加动作类别或加目标）
+会弹一次宿主审批，由你点；模型不能自己给自己扩权。换客户、换单位仍然另开交战。
 
 ### 3.4 交付物：图 + 汇总，报告按需
 
