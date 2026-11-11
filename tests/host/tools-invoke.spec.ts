@@ -520,4 +520,111 @@ describe('a worker is never left without a command line', () => {
   })
 })
 
+
+describe('binding is anchored to the engagement, not to the caller session', () => {
+  // Both reference implementations keep this invariant (dsh-prism: `.prism/` in the cwd;
+  // nvwabase: `nvwa spawn` opens its tmux window in the project dir): the engagement IS
+  // the session's working directory. Alkaid broke it by letting a launch directory differ
+  // from the engagement directory, so the worker opened the outer graph.
+  it('starts the worker IN the engagement directory', async () => {
+    const spawns: { preset: string; cwd?: string }[] = []
+    const originalGet = ctx.get.bind(ctx)
+    ;(ctx as unknown as { get: (n: string) => unknown }).get = (name: string) => {
+      if (name !== 'subagents') return originalGet(name)
+      return {
+        startActivation: async (request: any) => {
+          spawns.push({ preset: String(request.request?.agentPreset), cwd: request.request?.cwd })
+          prompts.push({ preset: String(request.request?.agentPreset), prompt: '' })
+          return { childId: 'sess-w-1' }
+        },
+        sendMessage: async () => undefined,
+        interrupt: async () => undefined
+      }
+    }
+    await c('alkaid_init', {
+      origin: 'supermall',
+      goal: 'g',
+      targets: ['10.0.0.5'],
+      actions: ['scan', 'read'],
+      directory: 'supermall'
+    })
+    const intents = await c('alkaid_reason', { intents: [{ description: 'probe', from: ['goal'] }] })
+    await c('alkaid_spawn', { intent_id: intents[0].id, mandate_id: 'md001', brief: 'curl -s http://10.0.0.5/' })
+    expect(spawns.at(-1)?.cwd).toBe(join(dir, 'supermall'))
+  })
+
+  it('says which of the three binding failures happened', async () => {
+    await c('alkaid_init', { origin: 'a', goal: 'g', targets: ['10.0.0.5'], actions: ['scan', 'read'] })
+    const stranger = { agent: { session: { id: 'sess-never-dispatched' } }, cwd: dir }
+    await expect(call(worker, 'alkaid_exec_start', { command: 'curl -s http://10.0.0.5/' }, stranger)).rejects.toThrow(
+      /no assignment in .*A worker must be dispatched by alkaid_spawn/i
+    )
+  })
+
+  it('refuses a second commander unless the operator authorises a takeover', async () => {
+    await c('alkaid_init', {
+      origin: 'a',
+      goal: 'g',
+      targets: ['10.0.0.5'],
+      actions: ['scan', 'read'],
+      directory: 'shared'
+    })
+    const other = (): unknown => ({ agent: { session: { id: 'sess-other-commander' } }, cwd: dir })
+    await expect(
+      call(
+        commander,
+        'alkaid_init',
+        { origin: 'a', goal: 'g', targets: ['10.0.0.5'], actions: ['scan'], directory: 'shared' },
+        other()
+      )
+    ).rejects.toThrow(/is commanded by session/i)
+    const took = await call(
+      commander,
+      'alkaid_init',
+      { origin: 'a', goal: 'g', targets: ['10.0.0.5'], actions: ['scan'], directory: 'shared', takeover: true },
+      other()
+    )
+    expect(took.attached).toBe(true)
+    expect(took.commander_previous).toBe('sess-cmd')
+  })
+})
+
+
+describe('reporting survives a withdrawn attempt', () => {
+  // The live engagement lost twelve workers' findings because the report tool resolved the
+  // assignment the same way execution does: one broken binding and the work had nowhere to
+  // go. Reporting is the last chance to save it, so it must be the most permissive path.
+  it('accepts a report after the attempt was killed', async () => {
+    await c('alkaid_init', { origin: 'a', goal: 'g', targets: ['10.0.0.5'], actions: ['scan', 'read'] })
+    const intents = await c('alkaid_reason', { intents: [{ description: 'probe', from: ['goal'] }] })
+    const dispatched = await c('alkaid_spawn', {
+      intent_id: intents[0].id,
+      mandate_id: 'md001',
+      brief: 'curl -s http://10.0.0.5/ and record the status line'
+    })
+    await c('alkaid_kill', { assignment_id: dispatched.assignment.id, reason: 'operator stopped it' })
+    const reported = await w('alkaid_worker_report', {
+      kind: 'blocked',
+      text: 'still recorded what I saw',
+      facts: [{ title: 'status line 200', summary: 'GET / returned 200 with 64 bytes' }]
+    })
+    expect(reported.fact_ids).toHaveLength(1)
+    expect(reported.report_id).toBeTruthy()
+  })
+
+  it('still refuses to EXECUTE from a withdrawn attempt', async () => {
+    await c('alkaid_init', { origin: 'a', goal: 'g', targets: ['10.0.0.5'], actions: ['scan', 'read'] })
+    const intents = await c('alkaid_reason', { intents: [{ description: 'probe', from: ['goal'] }] })
+    const dispatched = await c('alkaid_spawn', {
+      intent_id: intents[0].id,
+      mandate_id: 'md001',
+      brief: 'curl -s http://10.0.0.5/'
+    })
+    await c('alkaid_kill', { assignment_id: dispatched.assignment.id, reason: 'operator stopped it' })
+    await expect(w('alkaid_exec_start', { command: 'curl -s http://10.0.0.5/' })).rejects.toThrow(
+      /no longer holds authorisation/i
+    )
+  })
+})
+
 })

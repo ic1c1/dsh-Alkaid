@@ -56,6 +56,8 @@ export const ProjectSchema = z.object({
   // Carried on project.json so a `.alkaid/` directory is self-describing. Kept
   // optional here: legacy graphs are stamped by `domain/migrate.ts` on open.
   schema_version: z.number().int().nonnegative().optional(),
+  /** Session currently acting as commander, so a second one cannot silently take over. */
+  commander_session: z.string().nullable().default(null),
   created_at: z.string().min(1),
   updated_at: z.string().optional()
 })

@@ -8,7 +8,7 @@
 // frozen `.alkaid/` — the graph looked frozen while real work continued elsewhere
 // (BUG-001). Both now resolve through this single helper.
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 
 const overrides = new Map<string, string>()
@@ -51,10 +51,20 @@ function loadPins(): void {
     const raw = JSON.parse(readFileSync(pinsPath(), 'utf8')) as {
       pins?: Record<string, { dir?: string; base?: string }>
     }
+    let dropped = 0
     for (const [id, value] of Object.entries(raw.pins ?? {})) {
-      if (typeof value?.dir === 'string' && value.dir !== '') overrides.set(id, value.dir)
+      // A pin pointing at a directory that no longer exists is worse than no pin: it
+      // answers "this engagement" with a path that holds no graph, and the session then
+      // looks like a worker without an assignment. Drop it and fall back to the cwd.
+      if (typeof value?.dir !== 'string' || value.dir === '') continue
+      if (!existsSync(value.dir)) {
+        dropped += 1
+        continue
+      }
+      overrides.set(id, value.dir)
       if (typeof value?.base === 'string' && value.base !== '') bases.set(id, value.base)
     }
+    if (dropped > 0) savePins()
   } catch {
     // No file yet, or unreadable: pins simply start empty.
   }
@@ -148,6 +158,7 @@ export function withinDir(base: string, target: string): boolean {
 export function pinSessionEngagement(session: any, dir: string, base?: string): void {
   const id = idOf(session)
   if (id === null) return
+  if (!existsSync(dir)) return
   if (base !== undefined && !bases.has(id)) bases.set(id, resolve(base))
   overrides.set(id, dir)
   savePins()

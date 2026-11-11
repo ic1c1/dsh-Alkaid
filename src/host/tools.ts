@@ -7,7 +7,10 @@
 // ExecutionBackend and are authorized against the assignment's mandate first.
 import { AlkaidRuntime, rootFor, type NativeOps } from './runtime.js'
 import { mkdir } from 'node:fs/promises'
-import { dirname, resolve } from 'node:path'
+import { existsSync } from 'node:fs'
+import { readdir } from 'node:fs/promises'
+import { dirname, join, resolve } from 'node:path'
+import { ACTIVE_ASSIGNMENT_STATUSES } from '../domain/assignment.js'
 import { classifyCommand } from '../exec/backend.js'
 import { engagementBaseDir, liveSessionCwd, pinSessionEngagement, withinDir } from './cwd.js'
 import { REPORT_APPROVAL_ACTION, looksLikeReportRequest, reportRefusalMessage } from '../runtime/report-guard.js'
@@ -264,6 +267,13 @@ export function nativeOps(ctx: AgentContext, exec: any): NativeOps {
           parent,
           prompt: [{ type: 'text', text: request.prompt }],
           agentPreset: request.preset,
+          // The worker must START in the engagement directory: the host supports a cwd on
+          // activation, and both reference implementations rely on the resulting invariant
+          // (dsh-prism: `.prism/` in the cwd; nvwabase: `nvwa spawn` opens its window in the
+          // project dir) — the engagement IS the session's working directory. Without it a
+          // worker inherits the commander's cwd, so in a nested engagement it opened the
+          // OUTER .alkaid, found no assignment for its session and refused every tool.
+          cwd: request.cwd,
           maxDepth: 1
         },
         signal,
@@ -398,6 +408,11 @@ export function commanderTools(ctx: AgentContext, factory: RuntimeFactory): Tool
             type: 'string',
             description:
               'Engagement directory, relative to the working directory (e.g. "shzq" for <cwd>/shzq). Created if missing; must stay inside the working directory. Use one per client/target org, and to switch this session back to an engagement that already exists.'
+          },
+          takeover: {
+            type: 'boolean',
+            description:
+              'Take command of an engagement another session is currently commanding. Only pass it when the operator says so: two commanders on one graph cross intents and duplicate assignment claims.'
           }
         },
         ['origin', 'goal', 'targets', 'actions']
@@ -424,8 +439,20 @@ export function commanderTools(ctx: AgentContext, factory: RuntimeFactory): Tool
             throw new Error('an engagement already exists in this directory; use alkaid_tighten to narrow it, or pass directory to open another one')
           }
           // Attaching is how a session switches back to an engagement it already has.
-          rt.setCommanderSession(String(exec?.agent?.session?.id ?? 'unknown-session'))
-          return { ok: true, attached: true, root: rt.root, directory: cwdOf(ctx, exec) }
+          const claim = await claimCommander(rt, exec, args.takeover === true)
+          if (!claim.ok) {
+            throw new Error(
+              `engagement at ${cwdOf(ctx, exec)} is commanded by session ${claim.current}. ` +
+                'Two commanders on one graph cross intents and duplicate assignment claims — pass takeover: true only if the operator says this session should take over.'
+            )
+          }
+          return {
+            ok: true,
+            attached: true,
+            root: rt.root,
+            directory: cwdOf(ctx, exec),
+            commander_previous: claim.previous
+          }
         }
         const standing = factory.preAuthorized()
         if (!standing) {
@@ -441,7 +468,7 @@ export function commanderTools(ctx: AgentContext, factory: RuntimeFactory): Tool
         const reference = typeof args.authorization === 'string' && args.authorization.trim() !== '' ? args.authorization.trim() : ''
         const deadline = typeof args.deadline === 'string' && args.deadline.trim() !== '' ? args.deadline.trim() : null
         await rt.init(String(args.origin), String(args.goal), reference, deadline)
-        rt.setCommanderSession(String(exec?.agent?.session?.id ?? 'unknown-session'))
+        await claimCommander(rt, exec, false)
         const requestedBackends = (Array.isArray(args.backends) ? (args.backends as unknown[]) : []).filter(
           (b): b is 'local' | 'kali' => b === 'local' || b === 'kali'
         )
@@ -532,7 +559,9 @@ export function commanderTools(ctx: AgentContext, factory: RuntimeFactory): Tool
         // document-shaped task has to pass through here to become work.
         await allowReportWork(ctx, exec?.agent, 'alkaid_spawn', String(args.brief ?? ''), 'brief')
         const rt = factory.get(ctx, exec)
-        const cwd = cwdOf(ctx, exec)
+        // Anchor the worker to the engagement, never to the session's cwd: a nested
+        // engagement puts the graph one level below the cwd.
+        const cwd = rt.engagementDir
         const dispatched = await rt.dispatch({ ...args, cwd }, nativeOps(ctx, exec))
         // The worker is a NEW session, and a new session resolves its engagement from its
         // own working directory — which is the commander's, not the engagement's. With one
@@ -774,8 +803,9 @@ export function workerTools(ctx: AgentContext, factory: RuntimeFactory): ToolDef
       ),
       async (args, exec) => {
         const rt = factory.get(ctx, exec)
-        const assignmentId = await assignmentFor(rt, exec)
-        return rt.report({ assignment_id: assignmentId, ...args })
+        // Reporting is the last chance to save the work: it survives a withdrawn attempt.
+        const binding = await workerBinding(ctx, factory, exec, { allowWithdrawn: true })
+        return binding.rt.report({ assignment_id: binding.assignmentId, ...args })
       }
     ),
     tool(
@@ -792,7 +822,7 @@ export function workerTools(ctx: AgentContext, factory: RuntimeFactory): ToolDef
       ),
       async (args, exec) => {
         const rt = factory.get(ctx, exec)
-        await assignmentFor(rt, exec)
+        await workerBinding(ctx, factory, exec)
         return rt.engine.addEvidence({
           title: String(args.title),
           summary: String(args.summary),
@@ -806,9 +836,8 @@ export function workerTools(ctx: AgentContext, factory: RuntimeFactory): ToolDef
       'Start a command asynchronously on the assignment backend. Returns an execution id immediately; poll alkaid_exec_output and stop with alkaid_exec_stop. The command is checked against the assignment\'s mandate before it starts.',
       objectSchema({ command: { type: 'string' }, timeout_ms: { type: 'number' } }, ['command']),
       async (args, exec) => {
-        const rt = factory.get(ctx, exec)
-        const assignmentId = await assignmentFor(rt, exec)
-        return rt.execStart({ assignment_id: assignmentId, agent: exec?.agent, ...args })
+        const binding = await workerBinding(ctx, factory, exec)
+        return binding.rt.execStart({ assignment_id: binding.assignmentId, agent: exec?.agent, ...args })
       }
     ),
     tool(
@@ -830,9 +859,9 @@ export function workerTools(ctx: AgentContext, factory: RuntimeFactory): ToolDef
       async (args, exec) => {
         const rt = factory.get(ctx, exec)
         const command = String(args.command ?? '')
-        let assignmentId: string
+        let binding: { rt: AlkaidRuntime; assignmentId: string }
         try {
-          assignmentId = await assignmentFor(rt, exec)
+          binding = await workerBinding(ctx, factory, exec)
         } catch (error) {
           // A worker must never be left without a command line. Local work needs no
           // authorisation, so it needs no assignment either: run it unrecorded rather than
@@ -853,26 +882,112 @@ export function workerTools(ctx: AgentContext, factory: RuntimeFactory): ToolDef
               'Target-touching commands still need the binding — report blocked if you need one.'
           }
         }
-        const started = await rt.execStart({ assignment_id: assignmentId, agent: exec?.agent, ...args })
+        const started = await binding.rt.execStart({ assignment_id: binding.assignmentId, agent: exec?.agent, ...args })
         return { ...started, hint: 'continue with alkaid_exec_output using this execution_id' }
       }
     )
   ]
 }
 
-/** Resolve the calling worker's assignment from its own session binding. */
-async function assignmentFor(rt: AlkaidRuntime, exec: any): Promise<string> {
+/**
+ * Resolve the calling worker's assignment — and say precisely why it cannot be resolved.
+ *
+ * Workers are started inside the engagement directory now, so the ordinary case is: the
+ * runtime this session resolved to IS the engagement its assignment lives in. The three
+ * remaining failures are different problems and used to share one message
+ * ("no live Alkaid assignment; a worker must be dispatched by alkaid_spawn"), which sent a
+ * live investigation to the wrong layer:
+ *
+ *   - nothing bound anywhere        → this session is not a dispatched worker
+ *   - bound in a sibling engagement → the session is looking one level too high (self-heal)
+ *   - bound but withdrawn           → the attempt was paused / interrupted / cancelled
+ */
+/**
+ * Record which session commands this engagement, refusing to displace a live one.
+ *
+ * Two sessions pointing at the same `.alkaid/` (the same directory, or an attach) used to
+ * both believe they were the commander: intents were rewritten under each other and the
+ * same assignment could be claimed twice. Taking over is now explicit.
+ */
+async function claimCommander(
+  rt: AlkaidRuntime,
+  exec: any,
+  takeover: boolean
+): Promise<{ ok: true; previous: string | null } | { ok: false; current: string }> {
+  const sessionId = String(exec?.agent?.session?.id ?? '')
+  if (sessionId === '') return { ok: true, previous: null }
+  const claim = await rt.engine.claimCommanderSession(sessionId, { takeover })
+  if (claim.ok) rt.setCommanderSession(sessionId)
+  return claim
+}
+
+async function workerBinding(
+  ctx: AgentContext,
+  factory: RuntimeFactory,
+  exec: any,
+  options: { allowWithdrawn?: boolean } = {}
+): Promise<{ rt: AlkaidRuntime; assignmentId: string }> {
   const sessionId = exec?.agent?.session?.id
-  const assignments = await rt.engine.listAssignments()
-  const bound = assignments.find(
-    (a) => a.worker_session === sessionId && ['spawned', 'running', 'waiting', 'ready'].includes(a.status)
-  )
-  if (bound === undefined) {
-    const session = typeof sessionId === 'string' ? sessionId : 'unknown'
+  if (typeof sessionId !== 'string' || sessionId === '') {
+    throw new Error('this tool call carries no session id, so no assignment can be bound to it')
+  }
+  const rt = factory.get(ctx, exec)
+  const here = await rt.engine.assignmentsForSession(sessionId)
+  const live = here.find((a) => (ACTIVE_ASSIGNMENT_STATUSES as readonly string[]).includes(a.status))
+  if (live !== undefined) return { rt, assignmentId: live.id }
+  if (here.length > 0 && options.allowWithdrawn === true) {
+    return { rt, assignmentId: (here.at(-1) as { id: string }).id }
+  }
+  if (here.length > 0) {
+    const withdrawn = here.at(-1) as { id: string; status: string }
     throw new Error(
-      `this session has no live Alkaid assignment in ${rt.root} (session ${session}); ` +
-        'a worker must be dispatched by alkaid_spawn from the engagement it works in'
+      `assignment ${withdrawn.id} is ${withdrawn.status}: this attempt no longer holds authorisation (a paused or ` +
+        'interrupted attempt cannot act). Report what you have, or let the commander re-dispatch with resume_of.'
     )
   }
-  return bound.id
+
+  // Self-heal: the engagement is one level up or in a sibling directory. This is what a
+  // worker started in the wrong cwd looks like, and it is recoverable without a re-dispatch.
+  const base = engagementBaseDir(ctx, exec?.agent)
+  if (base !== null) {
+    const elsewhere = await findAssignmentBeside(base, sessionId)
+    if (elsewhere !== null) {
+      pinSessionEngagement({ id: sessionId }, elsewhere.dir)
+      const healed = factory.get(ctx, exec)
+      return { rt: healed, assignmentId: elsewhere.assignmentId }
+    }
+  }
+  throw new Error(
+    `this session has no assignment in ${rt.root}` +
+      (base === null ? '' : ` or in any engagement under ${base}`) +
+      ` (session ${sessionId}). A worker must be dispatched by alkaid_spawn; if you were dispatched and still see ` +
+      'this, report it as blocked rather than finding another way to execute.'
+  )
+}
+
+/** Look for this session's assignment in engagements one level below `base`. */
+async function findAssignmentBeside(
+  base: string,
+  sessionId: string
+): Promise<{ dir: string; assignmentId: string } | null> {
+  let children: string[] = []
+  try {
+    children = await readdir(base, { withFileTypes: true }).then((entries) =>
+      entries.filter((e) => e.isDirectory()).map((e) => join(base, e.name))
+    )
+  } catch {
+    return null
+  }
+  for (const child of children) {
+    if (!existsSync(join(child, '.alkaid'))) continue
+    try {
+      const probe = new AlkaidRuntime({ root: join(child, '.alkaid'), cwd: child } as never)
+      const found = await probe.engine.assignmentsForSession(sessionId)
+      const live = found.find((a) => (ACTIVE_ASSIGNMENT_STATUSES as readonly string[]).includes(a.status))
+      if (live !== undefined) return { dir: child, assignmentId: live.id }
+    } catch {
+      continue
+    }
+  }
+  return null
 }

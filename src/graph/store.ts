@@ -156,6 +156,21 @@ export class GraphStore {
     await atomicWriteJson(this.projectFile, ProjectSchema.parse({ ...p, updated_at: nowIso() }))
   }
 
+  /**
+   * Patch project.json atomically under the graph lock.
+   *
+   * Identity (engagement id) and the commander claim live here, and both are written by
+   * more than one code path, so they must not race with counter allocation.
+   */
+  async updateProject(patch: Partial<Project>): Promise<Project> {
+    return withLock(this.lockPath, async () => {
+      const current = await this.loadProject()
+      const next = ProjectSchema.parse({ ...current, ...patch, updated_at: nowIso() })
+      await atomicWriteJson(this.projectFile, next)
+      return next
+    })
+  }
+
   /** Must be called inside the lock. */
   private async allocate(kind: string, prefix: string, dir?: string): Promise<string> {
     const project = await this.loadProject()

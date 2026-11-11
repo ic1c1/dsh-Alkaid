@@ -186,6 +186,16 @@ export class AlkaidRuntime {
     })
   }
 
+  /**
+   * Directory holding this engagement (`<root>/.alkaid` lives inside it).
+   *
+   * Workers must be STARTED here, so their own working directory resolves to the same
+   * engagement their assignment belongs to.
+   */
+  get engagementDir(): string {
+    return this.cwd
+  }
+
   setCommanderSession(sessionId: string): void {
     this.commanderSession = sessionId
   }

@@ -4,7 +4,8 @@
 // goes through this class; GraphStore owns persistence and the UI only reads a
 // projection. Keeping a single writer is what makes reference integrity,
 // deduplication and the outbox ordering enforceable instead of advisory.
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { randomUUID } from 'node:crypto'
 import { mkdir, readdir } from 'node:fs/promises'
 import { GraphStore } from '../graph/store.js'
 import { atomicWriteJson, existsPath, readJson } from '../graph/lock.js'
@@ -159,6 +160,48 @@ export class AlkaidEngine {
     const created = await this.store.init(origin, goal, authorization, deadlineAt)
     await migrate(this.root)
     return void created
+  }
+
+  /** Engagement directory holding this graph (`<root>/.alkaid` is `this.root`). */
+  get engagementDir(): string {
+    return dirname(this.root)
+  }
+
+  /**
+   * Record the session that commands this engagement, refusing to displace a live one.
+   *
+   * Two commanders on one engagement produced crossed intents and duplicate assignment
+   * claims in a real engagement; taking over has to be deliberate.
+   */
+  async claimCommanderSession(
+    sessionId: string,
+    options: { takeover?: boolean } = {}
+  ): Promise<{ ok: true; previous: string | null } | { ok: false; current: string }> {
+    const project = await this.store.loadProject()
+    const current = project.commander_session
+    if (typeof current === 'string' && current !== '' && current !== sessionId && options.takeover !== true) {
+      return { ok: false, current }
+    }
+    if (current !== sessionId) await this.store.updateProject({ commander_session: sessionId })
+    return { ok: true, previous: typeof current === 'string' ? current : null }
+  }
+
+  /** Clear the commander claim when that session detaches. */
+  async releaseCommanderSession(sessionId: string): Promise<void> {
+    const project = await this.store.loadProject()
+    if (project.commander_session === sessionId) await this.store.updateProject({ commander_session: null })
+  }
+
+  /**
+   * Assignments bound to one worker session, read from THIS engagement only.
+   *
+   * The old lookup read every assignment in whatever graph the session happened to open
+   * — which is how a worker in a nested engagement found nothing and concluded it had no
+   * capability. Callers that want a cross-engagement search ask for it explicitly.
+   */
+  async assignmentsForSession(sessionId: string): Promise<Assignment[]> {
+    const all = await this.store.listEntities(ENTITY_DIRS.assignments, AssignmentSchema)
+    return all.filter((a) => a.worker_session === sessionId)
   }
 
   async exists(): Promise<boolean> {

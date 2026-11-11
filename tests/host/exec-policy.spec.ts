@@ -126,12 +126,17 @@ describe('P6 local execution policy', () => {
     // Local tooling touches no target, so it is its own class and needs no action grant.
     expect(started.classification.action).toBe('local')
 
+    // Poll with a deadline rather than a fixed iteration count: under a loaded CI run the
+    // child can take longer than 2s to exit, and a flaky test here hides real regressions.
+    const deadline = Date.now() + 15_000
     let out = await runtime.execOutput(started.execution_id)
-    for (let i = 0; i < 40 && out.status === 'running'; i += 1) {
+    let text = out.chunk
+    while (out.status === 'running' && Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 50))
       out = await runtime.execOutput(started.execution_id)
+      text += out.chunk
     }
-    expect(out.chunk).toContain('alkaid-exec-ok')
+    expect(text).toContain('alkaid-exec-ok')
     expect(['done', 'failed']).toContain(out.status)
     expect(out.cursor).toBeGreaterThan(0)
   })

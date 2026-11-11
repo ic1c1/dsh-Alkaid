@@ -168,3 +168,23 @@ fact / intent 各多一层可选 `doc`（正文：原始输出、确切 payload�
 ### 10.5 权限边界没有放松
 
 新增的都是**只读或非执行**能力，`isExecutionTool` 的拒绝集合未变（`bash/pwsh/read/write/glob/grep/web_*/subagent/worktree/mcp__*`）。`alkaid_recall` / `alkaid_doctrine` / `alkaid_doc` / `alkaid_handover` 都不接触目标、不执行命令。结构不变量由 `tests/orchestrator/isolation.spec.ts` 继续守护：两个角色工具面仍然互斥，唯一的交集是显式声明的 `SHARED_READ_TOOLS`。
+
+## 会话与交战的绑定（为什么工兵开在交战目录里）
+
+两个参考实现都靠同一条不变量：**交战目录就是会话的工作目录**——dsh-prism 用 cwd 下的
+`.prism/`，nvwabase 的 `nvwa spawn` 把 tmux 窗口开在项目目录里。因此它们的工兵不需要"我在哪个
+交战"的映射：它自己就在那里。
+
+Alkaid 多了一个能力：`alkaid_init({directory})` 可以让交战目录不等于会话 cwd（一个工作区多个
+交战）。这打破了上面那条不变量，而工兵一开始没有跟着改，于是嵌套交战里工兵解析到**外层**
+`.alkaid`，按自己的 session id 找不到 assignment，所有执行与回报工具统一报
+"this session has no live Alkaid assignment"。
+
+现在的规则：
+
+1. `alkaid_spawn` 启动工兵时**把交战目录作为 cwd 传给宿主**（`startActivation.request.cwd`），
+   恢复参考实现的不变量。
+2. `assignmentFor`（现 `workerBinding`）把三种失败分开报：没有绑定、绑定在别的交战（并自动纠正
+   pin 后继续）、绑定已撤回。执行要求 assignment 仍然有效；**报告不允许失败**——撤回后仍可写回。
+3. pin 只钉真实存在的目录；载入时丢弃失效条目。
+4. 一个交战只有一个指挥官：第二个会话 attach 会被拒绝，除非显式 `takeover`。
