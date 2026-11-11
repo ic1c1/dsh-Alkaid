@@ -19,6 +19,23 @@ export const inject = ['tools', 'systemPrompt']
  */
 const RAW_SHELL_TOOLS = new Set(['bash', 'pwsh', 'powershell', 'cmd', 'shell', 'terminal', 'run_code'])
 
+/**
+ * MCP tools that are an execution surface in disguise.
+ *
+ * `browser_run_code_unsafe` is documented as RCE-equivalent: it evaluates JavaScript in
+ * the Playwright server process, where `globalThis.constructor.constructor('return
+ * process')()` reaches Node and `child_process` with it. A live engagement whose binding
+ * was broken used exactly that to run commands — twelve workers "delivered last words"
+ * through it because the audited path was refusing them. Denying it here closes the hole
+ * at the same layer as the shell denial: anything that can execute arbitrary code must go
+ * through alkaid_run.
+ */
+const CODE_EXEC_MCP = [
+  /^mcp__playwright__browser_run_code_unsafe$/i,
+  /_unsafe$/i,
+  /^mcp__[^_].*__(run_code|execute_code|eval|shell|terminal|exec)$/i
+]
+
 /** `config` is the row's YAML block; see src/host/config.ts for the shape. */
 export function apply(ctx: AgentContext, config?: unknown): void {
   // A worker opens the same .alkaid/ as its commander. Reconciling from here would
@@ -59,6 +76,9 @@ export function apply(ctx: AgentContext, config?: unknown): void {
     // audit trail, with every scope limit living in prose inside the brief.
     if (RAW_SHELL_TOOLS.has(toolName)) {
       return `alkaid worker must run commands through alkaid_run or alkaid_exec_start/alkaid_exec_output/alkaid_exec_stop; the raw "${toolName}" tool bypasses mandate enforcement and leaves no execution record`
+    }
+    if (CODE_EXEC_MCP.some((pattern) => pattern.test(toolName))) {
+      return `"${toolName}" can execute arbitrary code in the host process, which bypasses mandate enforcement and leaves no execution record; run the command through alkaid_run instead`
     }
     return undefined
   })

@@ -33,7 +33,7 @@ Alkaid 走相反的方向：**该由结构保证的交给结构，该由智能�
 - **报告按需，且需要你点一次批准**：`alkaid_spawn` / `alkaid_msg` 遇到「写报告」类内容会停下并弹宿主审批——你批准就写，没人批准就只记事实。审批模型伪造不了。
 - **只读就是只读，但不等于只准 GET**：读语义的 POST（download/export/query/list/preview）照打；`read` / `fetch` / `scan` 属同一授权概念。**本地处理（解析、脚本、grep、删临时文件）根本不算动作**，不吃授权额度。
 - **扩面不用重开**：`alkaid_tighten` 收紧免费、放宽弹一次你的审批——模型不能自己扩权。
-- **工兵没有裸 shell**：命令只能走 `alkaid_run` / `alkaid_exec_*`，一律分类、比对 mandate、落执行记录——绕过一次就意味着整场交战失去审计（见 [复盘](docs/postmortem-2026-11-09-ailab.md)）。
+- **工兵没有裸 shell，也没有能跑代码的 MCP**：命令只能走 `alkaid_run` / `alkaid_exec_*`；`browser_run_code_unsafe` 这类能拿到宿主 `child_process` 的工具同样拒收——绕过一次就等于整场交战失去审计。
 - **工兵钉在派发它的交战上**：子会话默认按自己的 cwd 找 `.alkaid`，嵌套交战会开错目录；`alkaid_spawn` 现在直接把子会话钉到本条派单的交战。
 - **个体可死，工作不断**：指挥官交代的 brief 落盘，`alkaid_handover` 写接班快照，`resume_of` 接手时连前任的 brief 与最后报告一起交给继任者。
 - **时间进入决策**：engagement 死线 + 每单时间盒，板子直接给剩余时间；watchdog 提前告警，到点请人拍板而不擅自暂停。
