@@ -142,6 +142,7 @@ export const ENTITY_DIRS = {
   reports: 'reports',
   events: 'events',
   effects: 'effects',
-  executions: 'executions'
+  executions: 'executions',
+  constraints: 'constraints'
 } as const
 export type EntityDir = (typeof ENTITY_DIRS)[keyof typeof ENTITY_DIRS]

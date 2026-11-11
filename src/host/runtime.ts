@@ -12,6 +12,7 @@ import { OutboxRunner } from '../runtime/outbox.js'
 import { EventRuntime } from '../runtime/fastpath.js'
 import { reconcile, type RecoveryReport } from '../runtime/recover.js'
 import { buildBoard, buildReport, buildEvidence, buildWorkers, type BoardView } from '../projection/readmodel.js'
+import { renderConstraints } from '../domain/constraint.js'
 import { wrapUntrusted, oneLine, redactSecrets, block } from '../projection/untrusted.js'
 import { classifyCommand, type ExecutionBackend, type HealthStatus } from '../exec/backend.js'
 import { LocalBackend } from '../exec/local.js'
@@ -390,7 +391,9 @@ export class AlkaidRuntime {
     // handed the new worker an intent id and nothing else — so it repeated the
     // failed approach it had no way of knowing about.
     const previousReports = previous === null ? [] : (await this.engine.listReports()).filter((r) => r.assignment_id === previous.id)
+    const constraints = await this.engine.listConstraints()
     const prompt = renderWorkerBrief({
+      constraints: renderConstraints(constraints),
       assignmentId: assignment.id,
       intentId: intent.id,
       description: intent.description,
@@ -649,17 +652,29 @@ export class AlkaidRuntime {
     })
   }
 
-  async kill(assignmentId: string, ops: NativeOps, reason = 'commander stop'): Promise<Assignment> {
+  async kill(
+    assignmentId: string,
+    ops: NativeOps,
+    reason = 'commander stop',
+    options: { wrapUp?: boolean } = {}
+  ): Promise<Assignment> {
     const assignment = await this.engine.getAssignment(assignmentId)
     // A terminal attempt has nothing to interrupt; say that instead of letting
     // the state machine answer with "illegal transition failed -> cancelled".
     if (assignment.status === 'done' || assignment.status === 'failed' || assignment.status === 'cancelled') {
       throw new Error(`assignment ${assignmentId} is already ${assignment.status}; there is nothing to stop`)
     }
+    if (options.wrapUp === true && assignment.worker_session !== null) {
+      // Settle first: pause (execution closes), ask for the write-back, and leave the
+      // session alive so the report can land. Closing the session here would discard
+      // exactly what the wrap-up is meant to save.
+      await this.wrapUp(ops, assignmentId, reason)
+      return this.engine.getAssignment(assignmentId)
+    }
     if (assignment.worker_session !== null) {
       await ops.interrupt(assignment.worker_session).catch(() => undefined)
     }
-    const next = await this.engine.setAssignmentStatus(assignmentId, 'cancelled', {})
+    const next = await this.engine.setAssignmentStatus(assignmentId, 'cancelled', { terminal_reason: 'killed' })
     // The reason used to be dropped: `alkaid_kill` accepted it and nothing wrote
     // it anywhere, so the graph showed a cancelled attempt with no record of why.
     await this.engine.addReport({
@@ -785,9 +800,11 @@ export class AlkaidRuntime {
     // written while the assignment stayed `spawned`, so the board never advanced.
     // Keep the report (its facts are already durable) but say what happened.
     let status_note: string | undefined
-    await this.engine.setAssignmentStatus(input.assignment_id, status).catch((err: Error) => {
-      status_note = `assignment status not advanced to ${status}: ${err.message}`
-    })
+    await this.engine
+      .setAssignmentStatus(input.assignment_id, status, terminal ? { terminal_reason: input.kind } : {})
+      .catch((err: Error) => {
+        status_note = `assignment status not advanced to ${status}: ${err.message}`
+      })
     if (status !== 'running') {
       await this.engine.enqueueEffect({
         kind: 'wake-commander',
@@ -931,6 +948,44 @@ export class AlkaidRuntime {
    * for an MCP escape hatch instead of reporting. Local work needs no authorisation, so it
    * needs no assignment either: it runs here and the caller is told it was not recorded.
    */
+  /**
+   * Ask a running attempt to settle before it is closed.
+   *
+   * Borrowed from ARTEX's settlement prompt (`settleWrapUpPrompt`): when a run is about to
+   * be terminated by budget, inject one instruction — stop probing, write back everything
+   * already identified, then one line of summary. Alkaid's version exploits a property we
+   * already have: the report tool accepts a withdrawn assignment, so we pause the attempt
+   * (execution becomes impossible) and the worker can still file facts. That is the whole
+   * difference between "the session ended" and "twelve sessions delivered last words".
+   */
+  async wrapUp(
+    ops: NativeOps,
+    assignmentId: string,
+    note?: string
+  ): Promise<{ ok: true; assignment: Assignment; message: string }> {
+    const assignment = await this.engine.getAssignment(assignmentId)
+    const sessionId = assignment.worker_session
+    if (typeof sessionId !== 'string' || sessionId === '') {
+      throw new Error(`assignment ${assignmentId} has no worker session to settle`)
+    }
+    // Pause FIRST: the worker must not run one more command while it writes up.
+    if (['spawned', 'running', 'waiting', 'ready'].includes(assignment.status)) {
+      await this.engine.setAssignmentStatus(assignmentId, 'paused', {
+        terminal_reason: 'wrapped-up'
+      })
+    }
+    const message = [
+      `[alkaid] 收尾时间到了${note === undefined || note === '' ? '' : `：${oneLine(note, 200)}`}`,
+      '不要再运行任何命令或探测——你的执行权限已经关闭（要跑的东西现在会被拒绝，这是设计，不是故障）。',
+      '请依次做两件事：',
+      '1) 把已经观察到但还没写回的内容，用 alkaid_worker_report 的 facts 逐条写回（这一步仍然可用）；',
+      '2) 最后用一句话说明你做了什么、得到哪些结论、还差什么。',
+      '只写你真实看到的，不要把推断写成观测。'
+    ].join('\n')
+    await ops.send(sessionId, message)
+    return { ok: true, assignment: await this.engine.getAssignment(assignmentId), message }
+  }
+
   async runLocal(input: { command: string; timeout_ms?: number }): Promise<{
     local: true
     recorded: false
@@ -1034,6 +1089,8 @@ export function renderWorkerBrief(input: {
   resumeReport?: string | null
   timeboxMs?: number | null
   deadlineAt?: string | null
+  /** Rendered operator constraints: injected ABOVE the brief so they win the tug-of-war. */
+  constraints?: string
 }): string {
   const template = renderBriefTemplate(
     input.template ?? 'custom',
@@ -1046,6 +1103,9 @@ export function renderWorkerBrief(input: {
     `<alkaid-assignment id="${input.assignmentId}" intent="${input.intentId}" mandate="${input.mandateId}">`,
     'You are a Alkaid worker. Execute exactly this intent, then report back with alkaid_worker_report.',
     `Intent: ${oneLine(input.description, 400)}`,
+    // Above the template and above the commander's brief, deliberately: a declared
+    // boundary must outrank "try one more entry surface".
+    input.constraints === undefined || input.constraints === '' ? '' : input.constraints,
     template === '' ? '' : template,
     input.deadlineAt === null || input.deadlineAt === undefined
       ? ''

@@ -11,6 +11,7 @@ import { existsSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { ACTIVE_ASSIGNMENT_STATUSES } from '../domain/assignment.js'
+import { constraintSelfContained } from '../domain/constraint.js'
 import { classifyCommand } from '../exec/backend.js'
 import { engagementBaseDir, liveSessionCwd, pinSessionEngagement, withinDir } from './cwd.js'
 import { REPORT_APPROVAL_ACTION, looksLikeReportRequest, reportRefusalMessage } from '../runtime/report-guard.js'
@@ -580,6 +581,47 @@ export function commanderTools(ctx: AgentContext, factory: RuntimeFactory): Tool
       }
     ),
     tool(
+      'alkaid_constraint',
+      'Record one operational constraint the operator stated — the things they said you may or may not DO (「不扫端口」「禁止爆破」「只测 abc.example.com」「不得写/删」). Extract it from their own words; do not invent constraints they did not state. Write it SELF-CONTAINED: replace 当前目标/本站/this site with the concrete host or path, because the block is injected into worker briefs away from the sentence that gave it meaning. These are rendered above every exploration heuristic and above the brief. The mandate still governs targets/actions; a constraint narrows how you work inside it.',
+      objectSchema(
+        {
+          kind: { type: 'string', enum: ['allow', 'deny'], description: 'deny = forbidden; allow = explicitly permitted/limited to this.' },
+          text: { type: 'string', description: 'The constraint itself, concrete and self-contained (no pronouns).' },
+          source: {
+            type: 'string',
+            enum: ['operator', 'commander'],
+            description: 'operator when these are their words; commander when you derived it from them.'
+          }
+        },
+        ['kind', 'text']
+      ),
+      async (args, exec) => {
+        const rt = factory.get(ctx, exec)
+        const text = String(args.text ?? '').trim()
+        const constraint = await rt.engine.addConstraint({
+          kind: args.kind === 'allow' ? 'allow' : 'deny',
+          text,
+          source: args.source === 'commander' ? 'commander' : 'operator'
+        })
+        return {
+          ok: true,
+          constraint,
+          warning: constraintSelfContained(text)
+            ? undefined
+            : 'this constraint uses a pronoun (当前目标/本站/this site). It is injected into worker briefs without its original sentence, so replace it with the concrete host or path.'
+        }
+      }
+    ),
+    tool(
+      'alkaid_wrapup',
+      'Settle an attempt instead of just killing it: pauses it (execution stops being possible), tells the worker to write back everything it already observed as facts, then to summarise in one line. The report tool keeps working after the pause, so this is how work survives a time box or a scope change. Use it when a time box expires or before you abandon an attempt; kill is for attempts that must stop now.',
+      objectSchema({ assignment_id: { type: 'string' }, note: { type: 'string' } }, ['assignment_id']),
+      async (args, exec) => {
+        const rt = factory.get(ctx, exec)
+        return rt.wrapUp(nativeOps(ctx, exec), String(args.assignment_id), args.note === undefined ? undefined : String(args.note))
+      }
+    ),
+    tool(
       'alkaid_peek',
       'Read one assignment plus its reports. Use it to check a worker without interrupting it.',
       objectSchema({ assignment_id: { type: 'string' } }, ['assignment_id']),
@@ -600,9 +642,22 @@ export function commanderTools(ctx: AgentContext, factory: RuntimeFactory): Tool
     tool(
       'alkaid_kill',
       'Stop a worker and close its assignment. The intent is released back to the frontier so a replacement worker can take over.',
-      objectSchema({ assignment_id: { type: 'string' }, reason: { type: 'string' } }, ['assignment_id']),
+      objectSchema(
+        {
+          assignment_id: { type: 'string' },
+          reason: { type: 'string' },
+          wrap_up: {
+            type: 'boolean',
+            description:
+              'Settle it first: file what it found before closing. Defaults to false, because kill means now — use alkaid_wrapup when the work is worth saving.'
+          }
+        },
+        ['assignment_id']
+      ),
       async (args, exec) =>
-        factory.get(ctx, exec).kill(String(args.assignment_id), nativeOps(ctx, exec), String(args.reason ?? 'commander stop'))
+        factory.get(ctx, exec).kill(String(args.assignment_id), nativeOps(ctx, exec), String(args.reason ?? 'commander stop'), {
+          wrapUp: args.wrap_up === true
+        })
     ),
     tool(
       'alkaid_verify',

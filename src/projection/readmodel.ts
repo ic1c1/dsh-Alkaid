@@ -4,6 +4,7 @@ import { existsPath } from '../graph/lock.js'
 import { classify } from '../graph/frontier.js'
 import { EvidenceSchema, HintSchema } from '../graph/types.js'
 import type { AlkaidEngine } from '../engine/engine.js'
+import { renderConstraints } from '../domain/constraint.js'
 import { oneLine } from './untrusted.js'
 
 export interface FactView {
@@ -42,6 +43,8 @@ export interface AssignmentView {
   template: string
   /** Absolute instant this attempt's own time box expires, if any. */
   deadline_at: string | null
+  /** Why it ended (self-reported kind, or host-side killed / wrapped-up / restart). */
+  terminal_reason: string | null
 }
 
 export interface ReportView {
@@ -73,6 +76,11 @@ export interface BoardView {
   recent_reports: ReportView[]
   /** Human hints, newest last. nvwabase injects these into the planning prompt; so do we. */
   hints: { id: string; text: string; created_at: string }[]
+  /**
+   * The operator's own operational constraints, rendered. They outrank the exploration
+   * heuristics, so they are on the board every turn rather than buried in the graph.
+   */
+  constraints: string
   pending_effects: number
   unknown_effects: number
   /** Engagement deadline, if one was declared at alkaid_init. */
@@ -110,6 +118,7 @@ export async function buildBoard(engine: AlkaidEngine, recovered: string[] = [])
       goal: '',
       status: 'absent',
       schema_version: 0,
+      constraints: '',
       frontier: emptyFrontier(),
       assignments: [],
       facts: [],
@@ -145,6 +154,7 @@ export async function buildBoard(engine: AlkaidEngine, recovered: string[] = [])
         backend: i.backend,
         has_doc: (i.doc ?? '').length > 0
       }))
+  const constraints = await engine.listConstraints()
   const [assignments, reports, effects, executions, evidence, hints] = await Promise.all([
     engine.listAssignments(),
     engine.listReports(),
@@ -181,7 +191,8 @@ export async function buildBoard(engine: AlkaidEngine, recovered: string[] = [])
       worker_session: a.worker_session,
       resume_of: a.resume_of,
       template: a.template,
-      deadline_at: a.deadline_at
+      deadline_at: a.deadline_at,
+      terminal_reason: a.terminal_reason ?? null
     })),
     facts: facts
       .filter((f) => f.id !== 'goal')
@@ -200,6 +211,7 @@ export async function buildBoard(engine: AlkaidEngine, recovered: string[] = [])
       text: oneLine(r.text, 600),
       facts: r.facts
     })),
+    constraints: renderConstraints(constraints),
     hints: hints.slice(-10).map((h) => ({
       id: h.id,
       text: oneLine(h.text, 400),
@@ -259,7 +271,8 @@ export async function buildWorkers(engine: AlkaidEngine): Promise<WorkersView> {
       worker_session: a.worker_session,
       resume_of: a.resume_of,
       template: a.template,
-      deadline_at: a.deadline_at
+      deadline_at: a.deadline_at,
+      terminal_reason: a.terminal_reason ?? null
     })),
     executions: executions.map((x) => ({
       id: x.id,

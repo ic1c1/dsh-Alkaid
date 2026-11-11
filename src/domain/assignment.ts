@@ -64,6 +64,12 @@ export const AssignmentSchema = z.object({
   status: z.enum(ASSIGNMENT_STATUSES),
   attempts: z.number().int().nonnegative().default(0),
   resume_of: z.string().nullable().default(null),
+  /**
+   * Why this attempt ended: `ready` / `blocked` / `failed` / `cancelled` (self-reported),
+   * or `killed` / `wrapped-up` / `restart` / `timebox` (host-side). Without it the board
+   * could not tell "never got anything done" from "was doing fine and got cut".
+   */
+  terminal_reason: z.string().nullable().default(null),
   created_at: z.string().min(1),
   updated_at: z.string().optional()
 })

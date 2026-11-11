@@ -12,6 +12,8 @@ export const COMMANDER_TOOL_NAMES = [
   'alkaid_peek',
   'alkaid_msg',
   'alkaid_kill',
+  'alkaid_wrapup',
+  'alkaid_constraint',
   'alkaid_verify',
   'alkaid_effect_resolve',
   'alkaid_capabilities',

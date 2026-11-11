@@ -11,6 +11,7 @@ import { GraphStore } from '../graph/store.js'
 import { atomicWriteJson, existsPath, readJson } from '../graph/lock.js'
 import { ENTITY_DIRS, EvidenceSchema, type Evidence, type Handover, type Intent } from '../graph/types.js'
 import { classify } from '../graph/frontier.js'
+import { ConstraintSchema, type Constraint } from '../domain/constraint.js'
 import { actionCovers, firstOutOfScope } from '../domain/scope.js'
 import {
   ASSIGNMENT_STATUSES,
@@ -235,6 +236,26 @@ export class AlkaidEngine {
   async assignmentsForSession(sessionId: string): Promise<Assignment[]> {
     const all = await this.store.listEntities(ENTITY_DIRS.assignments, AssignmentSchema)
     return all.filter((a) => a.worker_session === sessionId)
+  }
+
+  // -- operational constraints (the operator's own boundary) -----------------
+
+  /** Record one operator constraint. Append-only: a boundary is not edited, it is added. */
+  async addConstraint(input: { kind: 'allow' | 'deny'; text: string; source?: 'operator' | 'commander' }): Promise<Constraint> {
+    const id = await this.store.nextId('constraint', 'c', ENTITY_DIRS.constraints)
+    const constraint = ConstraintSchema.parse({
+      id,
+      kind: input.kind,
+      text: input.text.trim(),
+      source: input.source ?? 'operator',
+      created_at: nowIso()
+    })
+    await this.store.writeEntity(ENTITY_DIRS.constraints, id, constraint)
+    return constraint
+  }
+
+  async listConstraints(): Promise<Constraint[]> {
+    return this.store.listEntities(ENTITY_DIRS.constraints, ConstraintSchema)
   }
 
   async exists(): Promise<boolean> {

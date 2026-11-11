@@ -681,4 +681,65 @@ describe('closing a session and opening another in the same directory', () => {
   })
 })
 
+
+describe('operator constraints and settling an attempt (from ARTEX)', () => {
+  it('records a constraint, warns about pronouns, and puts it in the worker brief', async () => {
+    await c('alkaid_init', { origin: 'a', goal: 'g', targets: ['10.0.0.5'], actions: ['scan', 'read'] })
+    const vague = await c('alkaid_constraint', { kind: 'deny', text: '只测当前目标，不许扫端口' })
+    expect(vague.warning).toMatch(/pronoun/i)
+    await c('alkaid_constraint', { kind: 'deny', text: '不扫 10.0.0.5 的端口，只做 HTTP' })
+    await c('alkaid_constraint', { kind: 'allow', text: '只允许 GET 10.0.0.5 的页面' })
+    const board = await c('alkaid_board', {})
+    expect(board.constraints).toContain('不扫 10.0.0.5 的端口')
+    expect(board.constraints).toContain('禁止（deny）')
+
+    const intents = await c('alkaid_reason', { intents: [{ description: 'probe', from: ['goal'] }] })
+    await c('alkaid_spawn', { intent_id: intents[0].id, mandate_id: 'md001', brief: 'curl -s http://10.0.0.5/' })
+    const brief = prompts.at(-1)?.prompt ?? ''
+    // Above the commander's brief, and above the template: the boundary wins the tug-of-war.
+    expect(brief.indexOf('不扫 10.0.0.5 的端口')).toBeGreaterThan(-1)
+    expect(brief.indexOf('不扫 10.0.0.5 的端口')).toBeLessThan(brief.indexOf('Brief from the commander'))
+  })
+
+  it('settles an attempt instead of killing it: execution closes, reporting still works', async () => {
+    await c('alkaid_init', { origin: 'a', goal: 'g', targets: ['10.0.0.5'], actions: ['scan', 'read'] })
+    const intents = await c('alkaid_reason', { intents: [{ description: 'probe', from: ['goal'] }] })
+    const dispatched = await c('alkaid_spawn', {
+      intent_id: intents[0].id,
+      mandate_id: 'md001',
+      brief: 'curl -s http://10.0.0.5/'
+    })
+    const settled = await c('alkaid_wrapup', { assignment_id: dispatched.assignment.id, note: 'time box out' })
+    expect(settled.ok).toBe(true)
+    expect(settled.assignment.status).toBe('paused')
+    expect(settled.assignment.terminal_reason).toBe('wrapped-up')
+    expect(settled.message).toMatch(/alkaid_worker_report/)
+
+    // The whole point: it can no longer act, but it can still file what it saw.
+    await expect(w('alkaid_exec_start', { command: 'curl -s http://10.0.0.5/' })).rejects.toThrow(
+      /no longer holds authorisation/i
+    )
+    const reported = await w('alkaid_worker_report', {
+      kind: 'blocked',
+      text: 'time box ended',
+      facts: [{ title: 'GET / -> 200', summary: '64 bytes, nginx' }]
+    })
+    expect(reported.fact_ids).toHaveLength(1)
+  })
+
+  it('records why an attempt ended', async () => {
+    await c('alkaid_init', { origin: 'a', goal: 'g', targets: ['10.0.0.5'], actions: ['scan', 'read'] })
+    const intents = await c('alkaid_reason', { intents: [{ description: 'probe', from: ['goal'] }] })
+    const dispatched = await c('alkaid_spawn', {
+      intent_id: intents[0].id,
+      mandate_id: 'md001',
+      brief: 'curl -s http://10.0.0.5/'
+    })
+    await c('alkaid_kill', { assignment_id: dispatched.assignment.id, reason: 'operator said stop' })
+    const board = await c('alkaid_board', {})
+    const view = board.assignments.find((a: { id: string }) => a.id === dispatched.assignment.id)
+    expect(view.terminal_reason).toBe('killed')
+  })
+})
+
 })
