@@ -110,6 +110,15 @@ alkaid_init({
 `<DSH_HOME>/alkaid-doctrine`、跨交战先例索引在 `<DSH_HOME>/alkaid-engagements.json`，都是全局的，
 所以 `alkaid_recall` 在新交战里照样能召回旧交战的先例。
 
+### 3.3.1 嵌套交战：工兵自动钉在派发它的那个交战里
+
+一个工作区里开多个交战（如 `D:\prog\supermall`）时，工兵是**新会话**，它默认按自己的工作目录
+解析 `.alkaid`——也就是父目录那个。`alkaid_spawn` 现在会把子会话钉到本条派单所属的交战上，
+所以工兵 `alkaid_run` 找到的是自己那条 assignment。
+
+修之前的表现很误导：工兵的每次 `alkaid_run` 都回 `this session has no live Alkaid assignment`，
+看起来像"没挂 assignment / 没有 shell"，实际是开错了交战目录。
+
 ### 3.3.2 授权怎么放宽：三个层级 + 本地不算动作
 
 **命令分两类，本地类完全不需要授权。** 解析落盘的响应、跑自己的脚本、grep chunk、删临时文件

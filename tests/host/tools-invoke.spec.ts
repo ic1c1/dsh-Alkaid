@@ -440,4 +440,61 @@ describe('report work is requestable, with the operator in the loop', () => {
   })
 })
 
+
+describe('a dispatched worker opens the engagement that dispatched it', () => {
+  // Measured failure (2026-11-11, D:\星环杯\supermall): the commander worked in a NESTED
+  // engagement, but a worker session resolves its engagement from its own working
+  // directory — which is the parent's. The worker therefore opened the outer .alkaid,
+  // found no assignment for its session, and every alkaid_run returned "this session has
+  // no live Alkaid assignment". With one engagement per workspace this is invisible.
+  it('pins the child session to the nested engagement', async () => {
+    await c('alkaid_init', {
+      origin: 'supermall',
+      goal: 'g',
+      targets: ['10.0.0.5'],
+      actions: ['scan', 'read'],
+      directory: 'supermall'
+    })
+    const intents = await c('alkaid_reason', { intents: [{ description: 'probe', from: ['goal'] }] })
+    const dispatched = await c('alkaid_spawn', {
+      intent_id: intents[0].id,
+      mandate_id: 'md001',
+      brief: 'curl -s http://10.0.0.5/ and record the status line as a fact'
+    })
+    expect(dispatched.child_session).toBe('sess-w-1')
+
+    // The worker's own cwd is the parent's, yet its runtime must land in the nested
+    // engagement — that is what the pin is for.
+    const { liveSessionCwd } = await import('../../src/host/cwd')
+    expect(liveSessionCwd({}, { id: 'sess-w-1' })).toBe(join(dir, 'supermall'))
+  })
+
+  it('lets that worker execute through its assignment', async () => {
+    await c('alkaid_init', {
+      origin: 'supermall',
+      goal: 'g',
+      targets: ['10.0.0.5'],
+      actions: ['scan', 'read'],
+      directory: 'supermall'
+    })
+    const intents = await c('alkaid_reason', { intents: [{ description: 'probe', from: ['goal'] }] })
+    const dispatched = await c('alkaid_spawn', {
+      intent_id: intents[0].id,
+      mandate_id: 'md001',
+      brief: 'curl -s http://10.0.0.5/ and record the status line as a fact'
+    })
+    // Without the pin this threw: "this session has no live Alkaid assignment in
+    // <dir>/.alkaid". A local command is enough to prove the binding resolves.
+    const run = await w('alkaid_run', { command: 'echo bound' })
+    expect(run.execution_id).toBeTruthy()
+    // Let the child finish so the temp directory is not still locked at teardown.
+    for (let i = 0; i < 40; i += 1) {
+      const out = await w('alkaid_exec_output', { execution_id: run.execution_id })
+      if (out.status !== 'running') break
+      await new Promise((r) => setTimeout(r, 50))
+    }
+    expect(dispatched.assignment.status).toBe('running')
+  })
+})
+
 })

@@ -216,7 +216,9 @@ Rules:
    composition and no other way to run a command: everything is classified, checked
    against your mandate and recorded as an execution. On Windows it runs under
    cmd.exe — use curl.exe rather than PowerShell cmdlets, and write a script file
-   when you need more than one line.
+   when you need more than one line. If a tool answers "no live Alkaid assignment",
+   the dispatch did not bind: report \`blocked\` naming that engagement root. Do not
+   try to work around it by other means.
 2. ${WORKER_AUTHORIZATION_LINE}
    Your assignment's mandate fixes the targets, action classes and backend you may
    use. If an action is refused, report \`blocked\` with what you needed — do not

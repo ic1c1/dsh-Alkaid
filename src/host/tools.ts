@@ -7,7 +7,7 @@
 // ExecutionBackend and are authorized against the assignment's mandate first.
 import { AlkaidRuntime, rootFor, type NativeOps } from './runtime.js'
 import { mkdir } from 'node:fs/promises'
-import { resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { engagementBaseDir, liveSessionCwd, pinSessionEngagement, withinDir } from './cwd.js'
 import { REPORT_APPROVAL_ACTION, looksLikeReportRequest, reportRefusalMessage } from '../runtime/report-guard.js'
 import { COMMANDER_ALL_TOOLS, WORKER_ALL_TOOLS } from '../orchestrator/catalog.js'
@@ -532,7 +532,18 @@ export function commanderTools(ctx: AgentContext, factory: RuntimeFactory): Tool
         await allowReportWork(ctx, exec?.agent, 'alkaid_spawn', String(args.brief ?? ''), 'brief')
         const rt = factory.get(ctx, exec)
         const cwd = cwdOf(ctx, exec)
-        return rt.dispatch({ ...args, cwd }, nativeOps(ctx, exec))
+        const dispatched = await rt.dispatch({ ...args, cwd }, nativeOps(ctx, exec))
+        // The worker is a NEW session, and a new session resolves its engagement from its
+        // own working directory — which is the commander's, not the engagement's. With one
+        // engagement per workspace that is invisible; nested engagements (e.g. a target
+        // folder inside a programme folder) broke it: the worker opened the outer .alkaid,
+        // found no assignment for its session id, and every alkaid_run came back
+        // "this session has no live Alkaid assignment". Pin the child to THIS engagement.
+        const childSession = (dispatched as { child_session?: string }).child_session
+        if (typeof childSession === 'string' && childSession !== '') {
+          pinSessionEngagement({ id: childSession }, dirname(rt.root))
+        }
+        return dispatched
       }
     ),
     tool(
@@ -833,7 +844,11 @@ async function assignmentFor(rt: AlkaidRuntime, exec: any): Promise<string> {
     (a) => a.worker_session === sessionId && ['spawned', 'running', 'waiting', 'ready'].includes(a.status)
   )
   if (bound === undefined) {
-    throw new Error('this session has no live Alkaid assignment; a worker must be dispatched by alkaid_spawn')
+    const session = typeof sessionId === 'string' ? sessionId : 'unknown'
+    throw new Error(
+      `this session has no live Alkaid assignment in ${rt.root} (session ${session}); ` +
+        'a worker must be dispatched by alkaid_spawn from the engagement it works in'
+    )
   }
   return bound.id
 }
