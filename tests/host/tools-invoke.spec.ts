@@ -627,4 +627,58 @@ describe('reporting survives a withdrawn attempt', () => {
   })
 })
 
+
+describe('closing a session and opening another in the same directory', () => {
+  // Routine use must not look like a hijack: the old claim is released when the host
+  // reports that session gone, or when it is old enough that nobody is holding it.
+  const ctxKnowingSessions = (known: string[]): AgentContext => {
+    const base = ctx as unknown as { get: (n: string) => unknown }
+    const original = base.get.bind(base)
+    return {
+      get: (name: string) => {
+        if (name !== 'sessions') return original(name)
+        return { get: (id: string) => (known.includes(id) ? { id } : undefined) }
+      }
+    } as unknown as AgentContext
+  }
+
+  it('takes over automatically when the previous commander session no longer exists', async () => {
+    await c('alkaid_init', {
+      origin: 'a',
+      goal: 'g',
+      targets: ['10.0.0.5'],
+      actions: ['scan', 'read'],
+      directory: 'shared'
+    })
+    const newCtx = ctxKnowingSessions(['sess-new-commander'])
+    const tools = commanderTools(newCtx, new RuntimeFactory(newCtx, {}))
+    const exec = { agent: { session: { id: 'sess-new-commander' }, cwd: dir }, cwd: dir }
+    const attached = JSON.parse(
+      await tools
+        .find((t) => t.name === 'alkaid_init')!
+        .execute({ origin: 'a', goal: 'g', targets: ['10.0.0.5'], actions: ['scan'], directory: 'shared' }, exec)
+    )
+    expect(attached.attached).toBe(true)
+    expect(attached.commander_previous).toBe('sess-cmd')
+  })
+
+  it('still refuses while the other commander session is alive', async () => {
+    await c('alkaid_init', {
+      origin: 'a',
+      goal: 'g',
+      targets: ['10.0.0.5'],
+      actions: ['scan', 'read'],
+      directory: 'shared2'
+    })
+    const newCtx = ctxKnowingSessions(['sess-cmd', 'sess-live-commander'])
+    const tools = commanderTools(newCtx, new RuntimeFactory(newCtx, {}))
+    const exec = { agent: { session: { id: 'sess-live-commander' }, cwd: dir }, cwd: dir }
+    await expect(
+      tools
+        .find((t) => t.name === 'alkaid_init')!
+        .execute({ origin: 'a', goal: 'g', targets: ['10.0.0.5'], actions: ['scan'], directory: 'shared2' }, exec)
+    ).rejects.toThrow(/is commanded by session sess-cmd/)
+  })
+})
+
 })

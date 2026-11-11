@@ -58,6 +58,8 @@ export const ProjectSchema = z.object({
   schema_version: z.number().int().nonnegative().optional(),
   /** Session currently acting as commander, so a second one cannot silently take over. */
   commander_session: z.string().nullable().default(null),
+  /** When that claim was made; a stale claim is released instead of blocking a new session. */
+  commander_session_at: z.string().nullable().default(null),
   created_at: z.string().min(1),
   updated_at: z.string().optional()
 })

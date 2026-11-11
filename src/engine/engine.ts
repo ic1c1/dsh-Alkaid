@@ -175,21 +175,54 @@ export class AlkaidEngine {
    */
   async claimCommanderSession(
     sessionId: string,
-    options: { takeover?: boolean } = {}
-  ): Promise<{ ok: true; previous: string | null } | { ok: false; current: string }> {
+    options: {
+      takeover?: boolean
+      /** A claim older than this is treated as abandoned. */
+      staleAfterMs?: number
+      /** Whether the previously claiming session still exists, when the host can tell. */
+      claimantAlive?: (id: string) => boolean | null
+    } = {}
+  ): Promise<
+    | { ok: true; previous: string | null; released?: 'absent' | 'stale' | 'takeover' }
+    | { ok: false; current: string; since: string | null }
+  > {
     const project = await this.store.loadProject()
     const current = project.commander_session
-    if (typeof current === 'string' && current !== '' && current !== sessionId && options.takeover !== true) {
-      return { ok: false, current }
+    const previous = typeof current === 'string' && current !== '' ? current : null
+    if (previous !== null && previous !== sessionId) {
+      // Closing a session and opening a new one in the same directory is normal, and must
+      // not require the operator to know about takeover. A claim is therefore released when
+      // its session is gone, or when it is old enough that nobody is holding it.
+      const alive = options.claimantAlive === undefined ? null : options.claimantAlive(previous)
+      const since = project.commander_session_at
+      const ageMs = typeof since === 'string' ? Date.now() - Date.parse(since) : Number.POSITIVE_INFINITY
+      const staleAfter = options.staleAfterMs ?? 12 * 60 * 60 * 1000
+      if (options.takeover === true) {
+        await this.store.updateProject({ commander_session: sessionId, commander_session_at: nowIso() })
+        return { ok: true, previous, released: 'takeover' }
+      }
+      if (alive === false) {
+        await this.store.updateProject({ commander_session: sessionId, commander_session_at: nowIso() })
+        return { ok: true, previous, released: 'absent' }
+      }
+      if (Number.isFinite(ageMs) && ageMs > staleAfter) {
+        await this.store.updateProject({ commander_session: sessionId, commander_session_at: nowIso() })
+        return { ok: true, previous, released: 'stale' }
+      }
+      return { ok: false, current: previous, since: typeof since === 'string' ? since : null }
     }
-    if (current !== sessionId) await this.store.updateProject({ commander_session: sessionId })
-    return { ok: true, previous: typeof current === 'string' ? current : null }
+    if (previous !== sessionId) {
+      await this.store.updateProject({ commander_session: sessionId, commander_session_at: nowIso() })
+    }
+    return { ok: true, previous: null }
   }
 
   /** Clear the commander claim when that session detaches. */
   async releaseCommanderSession(sessionId: string): Promise<void> {
     const project = await this.store.loadProject()
-    if (project.commander_session === sessionId) await this.store.updateProject({ commander_session: null })
+    if (project.commander_session === sessionId) {
+      await this.store.updateProject({ commander_session: null, commander_session_at: null })
+    }
   }
 
   /**

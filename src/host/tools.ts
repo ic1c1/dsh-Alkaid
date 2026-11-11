@@ -439,11 +439,14 @@ export function commanderTools(ctx: AgentContext, factory: RuntimeFactory): Tool
             throw new Error('an engagement already exists in this directory; use alkaid_tighten to narrow it, or pass directory to open another one')
           }
           // Attaching is how a session switches back to an engagement it already has.
-          const claim = await claimCommander(rt, exec, args.takeover === true)
+          const claim = await claimCommander(rt, exec, args.takeover === true, ctx)
           if (!claim.ok) {
             throw new Error(
-              `engagement at ${cwdOf(ctx, exec)} is commanded by session ${claim.current}. ` +
-                'Two commanders on one graph cross intents and duplicate assignment claims — pass takeover: true only if the operator says this session should take over.'
+              `engagement at ${cwdOf(ctx, exec)} is commanded by session ${claim.current}` +
+                (claim.since === null ? '' : ` (since ${claim.since})`) +
+                '. Two commanders on one graph cross intents and duplicate assignment claims. ' +
+                'If that session is still open, work in a different engagement directory or ask the operator; ' +
+                'if it is closed, the claim is released automatically once the host reports it gone — otherwise pass takeover: true.'
             )
           }
           return {
@@ -468,7 +471,7 @@ export function commanderTools(ctx: AgentContext, factory: RuntimeFactory): Tool
         const reference = typeof args.authorization === 'string' && args.authorization.trim() !== '' ? args.authorization.trim() : ''
         const deadline = typeof args.deadline === 'string' && args.deadline.trim() !== '' ? args.deadline.trim() : null
         await rt.init(String(args.origin), String(args.goal), reference, deadline)
-        await claimCommander(rt, exec, false)
+        await claimCommander(rt, exec, false, ctx)
         const requestedBackends = (Array.isArray(args.backends) ? (args.backends as unknown[]) : []).filter(
           (b): b is 'local' | 'kali' => b === 'local' || b === 'kali'
         )
@@ -912,11 +915,26 @@ export function workerTools(ctx: AgentContext, factory: RuntimeFactory): ToolDef
 async function claimCommander(
   rt: AlkaidRuntime,
   exec: any,
-  takeover: boolean
-): Promise<{ ok: true; previous: string | null } | { ok: false; current: string }> {
+  takeover: boolean,
+  ctx?: AgentContext
+): Promise<
+  | { ok: true; previous: string | null; released?: 'absent' | 'stale' | 'takeover' }
+  | { ok: false; current: string; since: string | null }
+> {
   const sessionId = String(exec?.agent?.session?.id ?? '')
   if (sessionId === '') return { ok: true, previous: null }
-  const claim = await rt.engine.claimCommanderSession(sessionId, { takeover })
+  // Ask the host whether the previous claimant still exists. Closing a session and opening
+  // a new one in the same directory is routine; it must not look like a hijack.
+  const sessions = ctx?.get?.('sessions') as { get?: (id: string) => unknown } | undefined
+  const claimantAlive = (id: string): boolean | null => {
+    if (sessions === undefined || typeof sessions.get !== 'function') return null
+    try {
+      return sessions.get(id) !== undefined && sessions.get(id) !== null
+    } catch {
+      return null
+    }
+  }
+  const claim = await rt.engine.claimCommanderSession(sessionId, { takeover, claimantAlive })
   if (claim.ok) rt.setCommanderSession(sessionId)
   return claim
 }
