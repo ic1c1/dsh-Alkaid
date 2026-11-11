@@ -153,6 +153,36 @@ alkaid_init({
 为什么同一交战要限制：两个指挥官会交叉改写同一张图——意图互相覆盖、同一条 assignment 可能被
 认领两次、handover 互相冲掉。
 
+### 3.3.6 资产与覆盖度（抄自 ARTEX）：把"我排查过了"变成算出来的数
+
+ARTEX 的算法很朴素：**分母 = 范围内资产数，已测 = 至少锚定了一条事实的资产**，外加未测清单。
+Alkaid 保留这个算法，但把资产放在**交战内部**（`.alkaid/assets/`）而不是全局库——全局库等于重新
+引入一个带写端的知识库，这在 0.3 已经删过一次。
+
+用法只有两条：
+
+```jsonc
+// 工兵/指挥官登记它看到的东西（原样提交，去重键程序算）
+alkaid_asset({ label: "https://jwc.example/orders?id=7" })   // → as001
+alkaid_asset({ label: "https://jwc.example/orders?id=9" })   // → 同一个 as001：路径是对象，参数值不展开
+
+// 报告事实时锚定：这条观测是在哪个对象上做的
+alkaid_worker_report({ kind: "progress", facts: [{ title, summary, assets: ["as001"] }] })
+```
+
+板子上直接得到：
+
+```jsonc
+"coverage": { "denominator": 128, "tested": 31, "pct": 24.2,
+              "by_type": [{"type":"endpoint","total":119,"tested":25}],
+              "untested": [{"id":"as007","type":"endpoint","label":"/manage/userManagement/list"}],
+              "untested_total": 97 }
+```
+
+- **它是下界**，不是真值：没人枚举到的资产不计入分母，所以分母为 0 时 `pct` 是 `null` 而不是 100%
+- **未测清单比百分比更有用**：那就是下一轮侦察的输入，不用指挥官凭记忆想"还有啥没打"
+- 结论里引用它（"3/7 个服务碰过"），军规 26 要求的分母就不再是"请模型自觉"
+
 ### 3.4 交付物：图 + 汇总，报告按需
 
 一次交战**不产出一份报告**。产物是事实与证据（可追溯、可复用），加上指挥官在对话里给你的

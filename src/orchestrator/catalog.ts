@@ -42,6 +42,13 @@ export const COMMANDER_TOOL_NAMES = [
  */
 export const SHARED_READ_TOOLS = ['alkaid_recall', 'alkaid_doctrine'] as const
 
+/**
+ * Bookkeeping both roles may do. Registering an asset records an observation — it mints
+ * no authority, executes nothing and is idempotent — so it belongs to neither the control
+ * surface (commander only) nor the execution surface (worker only).
+ */
+export const SHARED_BOOKKEEPING_TOOLS = ['alkaid_asset'] as const
+
 export const WORKER_EXEC_TOOLS = [
   'alkaid_exec_start',
   'alkaid_exec_output',
@@ -49,11 +56,21 @@ export const WORKER_EXEC_TOOLS = [
   'alkaid_run'
 ] as const
 
-export const WORKER_TOOL_NAMES = ['alkaid_worker_report', 'alkaid_evidence_add', ...WORKER_EXEC_TOOLS] as const
+export const WORKER_TOOL_NAMES = [
+  'alkaid_worker_report',
+  'alkaid_evidence_add',
+  // Registering an asset touches nothing: it is bookkeeping, so a worker may do it
+  // without a live assignment (the write is idempotent and identity is computed).
+  ...WORKER_EXEC_TOOLS
+] as const
 
 /** Full surface each role registers, for tests and `alkaid_capabilities`. */
-export const COMMANDER_ALL_TOOLS = [...COMMANDER_TOOL_NAMES, ...SHARED_READ_TOOLS] as const
-export const WORKER_ALL_TOOLS = [...WORKER_TOOL_NAMES, ...SHARED_READ_TOOLS] as const
+export const COMMANDER_ALL_TOOLS = [
+  ...COMMANDER_TOOL_NAMES,
+  ...SHARED_READ_TOOLS,
+  ...SHARED_BOOKKEEPING_TOOLS
+] as const
+export const WORKER_ALL_TOOLS = [...WORKER_TOOL_NAMES, ...SHARED_READ_TOOLS, ...SHARED_BOOKKEEPING_TOOLS] as const
 
 // Native DSH execution tools that must never reach the commander.
 const NATIVE_EXEC_TOOLS = new Set([

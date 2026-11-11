@@ -742,4 +742,32 @@ describe('operator constraints and settling an attempt (from ARTEX)', () => {
   })
 })
 
+
+describe('assets make coverage computable (from ARTEX)', () => {
+  it('a worker registers assets verbatim and anchors facts to them', async () => {
+    await c('alkaid_init', { origin: 'a', goal: 'g', targets: ['10.0.0.5'], actions: ['scan', 'read'] })
+    const intents = await c('alkaid_reason', { intents: [{ description: 'probe', from: ['goal'] }] })
+    await c('alkaid_spawn', { intent_id: intents[0].id, mandate_id: 'md001', brief: 'curl -s http://10.0.0.5/' })
+
+    const one = await w('alkaid_asset', { label: 'https://h.example/orders?id=1' })
+    const two = await w('alkaid_asset', { label: 'https://h.example/orders?id=2' })
+    const other = await w('alkaid_asset', { label: 'https://h.example/profile' })
+    // Identity is computed: two parameter values are one endpoint.
+    expect(two.asset.id).toBe(one.asset.id)
+    expect(other.asset.id).not.toBe(one.asset.id)
+
+    await w('alkaid_worker_report', {
+      kind: 'progress',
+      text: 'orders enumerated, profile untouched',
+      facts: [{ title: 'orders returns 200', summary: 'two rows, id param accepted', assets: [one.asset.id] }]
+    })
+
+    const board = await c('alkaid_board', {})
+    expect(board.coverage.denominator).toBe(2)
+    expect(board.coverage.tested).toBe(1)
+    expect(board.coverage.pct).toBe(50)
+    expect(board.coverage.untested.map((u: { id: string }) => u.id)).toEqual([other.asset.id])
+  })
+})
+
 })

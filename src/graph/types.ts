@@ -18,6 +18,12 @@ export const FactSchema = z.object({
    */
   doc: z.string().nullable().default(null),
   evidence: z.array(z.string()).default([]),
+  /**
+   * Assets this observation was made ON (`asNNN`). Anchors are what make coverage a
+   * computation: an asset with at least one fact anchored to it has been looked at, and
+   * "tested" stops being a claim the model makes about itself.
+   */
+  assets: z.array(z.string()).default([]),
   creator: z.string().min(1),
   source_intent: z.string().nullable().default(null),
   created_at: z.string().min(1)
@@ -143,6 +149,7 @@ export const ENTITY_DIRS = {
   events: 'events',
   effects: 'effects',
   executions: 'executions',
-  constraints: 'constraints'
+  constraints: 'constraints',
+  assets: 'assets'
 } as const
 export type EntityDir = (typeof ENTITY_DIRS)[keyof typeof ENTITY_DIRS]

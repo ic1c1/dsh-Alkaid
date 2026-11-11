@@ -30,6 +30,8 @@ export interface AddFactInput {
   evidence?: string[]
   /** Optional long-form layer; see FactSchema.doc. */
   doc?: string | null
+  /** Assets this observation was made on; see FactSchema.assets. */
+  assets?: string[]
 }
 export interface AddIntentInput {
   description: string
@@ -191,6 +193,7 @@ export class GraphStore {
         summary: input.summary,
         doc: input.doc ?? null,
         evidence: input.evidence ?? [],
+        assets: input.assets ?? [],
         creator: input.creator,
         source_intent: input.source_intent ?? null,
         created_at: nowIso()

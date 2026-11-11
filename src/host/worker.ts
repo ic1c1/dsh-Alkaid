@@ -7,7 +7,7 @@
 import { workerTools, RuntimeFactory, type AgentContext } from './tools.js'
 import { WORKER_PROTOCOL_SECTION } from '../protocol/sections.js'
 import { doctrineRootOf, kaliConfigOf, precedentIndexPath, preAuthorizedOf } from './config.js'
-import { SHARED_READ_TOOLS, WORKER_TOOL_NAMES } from '../orchestrator/catalog.js'
+import { SHARED_BOOKKEEPING_TOOLS, SHARED_READ_TOOLS, WORKER_TOOL_NAMES } from '../orchestrator/catalog.js'
 
 export const name = 'alkaid-worker'
 export const inject = ['tools', 'systemPrompt']
@@ -46,7 +46,7 @@ export function apply(ctx: AgentContext, config?: unknown): void {
   // 'alkaid_run'`), which silently denied `alkaid_evidence_add` — a tool the worker
   // legitimately registers — so every attempt to record evidence was refused at
   // call time. Deriving it means a new worker tool cannot be half-added again.
-  const allowed = new Set<string>([...WORKER_TOOL_NAMES, ...SHARED_READ_TOOLS])
+  const allowed = new Set<string>([...WORKER_TOOL_NAMES, ...SHARED_READ_TOOLS, ...SHARED_BOOKKEEPING_TOOLS])
   ctx.tools.guard?.((exec: any) => {
     const toolName: unknown = exec?.toolName ?? exec?.tool?.name ?? exec?.name
     if (typeof toolName !== 'string') return undefined

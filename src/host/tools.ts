@@ -581,6 +581,27 @@ export function commanderTools(ctx: AgentContext, factory: RuntimeFactory): Tool
       }
     ),
     tool(
+      'alkaid_asset',
+      'Register one thing that can be tested: a host, an endpoint, a service, an app or an ip — typically from an inventory the operator gave you or from a fact a worker reported. The program computes identity, so repeated registrations of the same endpoint return one id. Assets with no fact anchored to them appear as the untested backlog on your board; that list, not memory, is where the next recon intent comes from.',
+      objectSchema(
+        {
+          label: { type: 'string', description: 'Verbatim: `https://h/path`, `h:8443`, `h`, or an IP.' },
+          type: { type: 'string', enum: ['host', 'endpoint', 'service', 'app', 'ip'] },
+          evidence: { type: 'array', items: { type: 'string' } }
+        },
+        ['label']
+      ),
+      async (args, exec) => {
+        const rt = factory.get(ctx, exec)
+        const asset = await rt.engine.addAsset({
+          label: String(args.label),
+          type: args.type as never,
+          evidence: Array.isArray(args.evidence) ? (args.evidence as string[]) : []
+        })
+        return { ok: true, asset }
+      }
+    ),
+    tool(
       'alkaid_constraint',
       'Record one operational constraint the operator stated — the things they said you may or may not DO (「不扫端口」「禁止爆破」「只测 abc.example.com」「不得写/删」). Extract it from their own words; do not invent constraints they did not state. Write it SELF-CONTAINED: replace 当前目标/本站/this site with the concrete host or path, because the block is injected into worker briefs away from the sentence that gave it meaning. These are rendered above every exploration heuristic and above the brief. The mandate still governs targets/actions; a constraint narrows how you work inside it.',
       objectSchema(
@@ -836,6 +857,29 @@ export function workerTools(ctx: AgentContext, factory: RuntimeFactory): ToolDef
   return [
     ...recallTools(ctx, factory),
     tool(
+      'alkaid_asset',
+      'Register one thing that can be tested: a host, an endpoint, a service, an app or an ip. Submit what you actually SAW — the program computes identity, so `/orders?id=7` and `/orders?id=9` are one asset and you do not have to decide that. Registering is what puts it in the denominator: an asset with no fact anchored to it shows up as untested, which is the point. Re-registering the same thing returns the same id.',
+      objectSchema(
+        {
+          label: { type: 'string', description: 'Verbatim: `https://h/path`, `h:8443`, `h`, or an IP.' },
+          type: { type: 'string', enum: ['host', 'endpoint', 'service', 'app', 'ip'] },
+          evidence: { type: 'array', items: { type: 'string' }, description: 'Evidence ids/paths for this observation.' }
+        },
+        ['label']
+      ),
+      async (args, exec) => {
+        const rt = factory.get(ctx, exec)
+        // A worker may register assets without a live assignment (it touches nothing);
+        // identity is computed and the write is idempotent.
+        const asset = await rt.engine.addAsset({
+          label: String(args.label),
+          type: args.type as never,
+          evidence: Array.isArray(args.evidence) ? (args.evidence as string[]) : []
+        })
+        return { ok: true, asset }
+      }
+    ),
+    tool(
       'alkaid_worker_report',
       'Report progress back to the commander. kinds: progress | waiting | ready | blocked | failed | cancelled. Put observed results in `facts`; a terminal report with facts closes the intent. Each fact may carry a `doc` (long form: raw output, exact payload, reasoning) that is stored with it and read on demand. Never ask the user directly — encode a question as waiting/blocked.',
       objectSchema(
@@ -851,6 +895,12 @@ export function workerTools(ctx: AgentContext, factory: RuntimeFactory): ToolDef
                 title: { type: 'string' },
                 summary: { type: 'string' },
                 evidence: { type: 'array', items: { type: 'string' } },
+                  assets: {
+                    type: 'array',
+                    items: { type: 'string' },
+                    description:
+                      'Asset ids (asNNN) this observation was made ON. Register them with alkaid_asset first. This anchor is what makes coverage computable instead of claimed.'
+                  },
                 doc: { type: 'string', description: 'Optional long-form body kept with the fact, read on demand.' }
               },
               required: ['title', 'summary']

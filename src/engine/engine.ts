@@ -11,6 +11,7 @@ import { GraphStore } from '../graph/store.js'
 import { atomicWriteJson, existsPath, readJson } from '../graph/lock.js'
 import { ENTITY_DIRS, EvidenceSchema, type Evidence, type Handover, type Intent } from '../graph/types.js'
 import { classify } from '../graph/frontier.js'
+import { AssetSchema, assetKey, inferAssetType, type Asset, type AssetType } from '../domain/asset.js'
 import { ConstraintSchema, type Constraint } from '../domain/constraint.js'
 import { actionCovers, firstOutOfScope } from '../domain/scope.js'
 import {
@@ -236,6 +237,47 @@ export class AlkaidEngine {
   async assignmentsForSession(sessionId: string): Promise<Assignment[]> {
     const all = await this.store.listEntities(ENTITY_DIRS.assignments, AssignmentSchema)
     return all.filter((a) => a.worker_session === sessionId)
+  }
+
+  // -- assets: the denominator behind "I checked it" -------------------------
+
+  /**
+   * Record one asset, idempotently.
+   *
+   * Identity is computed here, not submitted: the caller passes what it saw, and two
+   * observations that normalise to the same key are one asset. A report that files the same
+   * endpoint three times gets one id back three times, so the denominator stays honest.
+   */
+  async addAsset(input: { type?: AssetType; label: string; evidence?: string[] }): Promise<Asset> {
+    const label = input.label.trim()
+    if (label === '') throw new Error('an asset needs a label')
+    const type = input.type ?? inferAssetType(label)
+    const key = assetKey(type, label)
+    const existing = (await this.listAssets()).find((a) => a.key === key)
+    if (existing !== undefined) {
+      const merged = [...new Set([...existing.evidence, ...(input.evidence ?? [])])]
+      if (merged.length !== existing.evidence.length) {
+        const next = AssetSchema.parse({ ...existing, evidence: merged })
+        await this.store.writeEntity(ENTITY_DIRS.assets, existing.id, next)
+        return next
+      }
+      return existing
+    }
+    const id = await this.store.nextId('asset', 'as', ENTITY_DIRS.assets)
+    const asset = AssetSchema.parse({
+      id,
+      type,
+      label,
+      key,
+      evidence: input.evidence ?? [],
+      created_at: nowIso()
+    })
+    await this.store.writeEntity(ENTITY_DIRS.assets, id, asset)
+    return asset
+  }
+
+  async listAssets(): Promise<Asset[]> {
+    return this.store.listEntities(ENTITY_DIRS.assets, AssetSchema)
   }
 
   // -- operational constraints (the operator's own boundary) -----------------

@@ -81,6 +81,23 @@ export interface BoardView {
    * heuristics, so they are on the board every turn rather than buried in the graph.
    */
   constraints: string
+  /**
+   * Asset test coverage, computed — never self-reported.
+   *
+   * Adapted from ARTEX (`db/task_scope.go`): denominator = assets recorded in this
+   * engagement, tested = those with at least one fact anchored to them. It is a LOWER
+   * BOUND, because nothing here knows about an asset nobody enumerated — which is exactly
+   * why the untested backlog matters more than the percentage.
+   */
+  coverage: {
+    denominator: number
+    tested: number
+    pct: number | null
+    by_type: { type: string; total: number; tested: number }[]
+    /** Recorded but never touched, capped so the board stays readable. */
+    untested: { id: string; type: string; label: string }[]
+    untested_total: number
+  }
   pending_effects: number
   unknown_effects: number
   /** Engagement deadline, if one was declared at alkaid_init. */
@@ -107,6 +124,47 @@ export interface BoardView {
 
 const emptyFrontier = () => ({ ready: [], available: [], running: [], blocked: [], done: [] })
 
+/**
+ * Coverage of the recorded assets, computed from anchors.
+ *
+ * Deliberately a lower bound: the denominator is what has been enumerated, so an
+ * engagement that enumerated nothing reports `pct: null` rather than 100%. The number is
+ * meant to be quoted in conclusions ("3 of 7 services touched") — a conclusion without it
+ * is what rule 25 forbids.
+ */
+function coverageOf(
+  assets: readonly { id: string; type: string; label: string }[],
+  facts: readonly { assets?: string[] }[]
+): {
+  denominator: number
+  tested: number
+  pct: number | null
+  by_type: { type: string; total: number; tested: number }[]
+  untested: { id: string; type: string; label: string }[]
+  untested_total: number
+} {
+  const anchored = new Set<string>()
+  for (const fact of facts) for (const id of fact.assets ?? []) anchored.add(id)
+  const denominator = assets.length
+  const tested = assets.filter((a) => anchored.has(a.id)).length
+  const byType = new Map<string, { total: number; tested: number }>()
+  for (const asset of assets) {
+    const bucket = byType.get(asset.type) ?? { total: 0, tested: 0 }
+    bucket.total += 1
+    if (anchored.has(asset.id)) bucket.tested += 1
+    byType.set(asset.type, bucket)
+  }
+  const untested = assets.filter((a) => !anchored.has(a.id))
+  return {
+    denominator,
+    tested,
+    pct: denominator === 0 ? null : Math.round((tested / denominator) * 1000) / 10,
+    by_type: [...byType.entries()].map(([type, v]) => ({ type, total: v.total, tested: v.tested })),
+    untested: untested.slice(0, 15).map((a) => ({ id: a.id, type: a.type, label: a.label })),
+    untested_total: untested.length
+  }
+}
+
 /** Board projection: what the commander reads at the top of every turn. */
 export async function buildBoard(engine: AlkaidEngine, recovered: string[] = []): Promise<BoardView> {
   const present = await engine.exists()
@@ -119,6 +177,7 @@ export async function buildBoard(engine: AlkaidEngine, recovered: string[] = [])
       status: 'absent',
       schema_version: 0,
       constraints: '',
+      coverage: { denominator: 0, tested: 0, pct: null, by_type: [], untested: [], untested_total: 0 },
       frontier: emptyFrontier(),
       assignments: [],
       facts: [],
@@ -155,6 +214,7 @@ export async function buildBoard(engine: AlkaidEngine, recovered: string[] = [])
         has_doc: (i.doc ?? '').length > 0
       }))
   const constraints = await engine.listConstraints()
+  const assets = await engine.listAssets()
   const [assignments, reports, effects, executions, evidence, hints] = await Promise.all([
     engine.listAssignments(),
     engine.listReports(),
@@ -212,6 +272,7 @@ export async function buildBoard(engine: AlkaidEngine, recovered: string[] = [])
       facts: r.facts
     })),
     constraints: renderConstraints(constraints),
+    coverage: coverageOf(assets, facts),
     hints: hints.slice(-10).map((h) => ({
       id: h.id,
       text: oneLine(h.text, 400),

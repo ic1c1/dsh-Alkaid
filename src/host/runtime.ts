@@ -710,7 +710,7 @@ export class AlkaidRuntime {
     assignment_id: string
     kind: ReportKind
     text: string
-    facts?: { title: string; summary: string; evidence?: string[]; doc?: string | null }[]
+    facts?: { title: string; summary: string; evidence?: string[]; doc?: string | null; assets?: string[] }[]
     evidence?: string[]
   }): Promise<{
     report_id: string
@@ -754,6 +754,7 @@ export class AlkaidRuntime {
         creator: assignment.worker_session ?? assignment.id,
         source_intent: assignment.intent_id,
         evidence: fact.evidence ?? [],
+        assets: Array.isArray(fact.assets) ? fact.assets.filter((id) => typeof id === 'string') : [],
         // NOT oneLine: a doc is markdown, and collapsing it destroys the layer.
         doc:
           typeof fact.doc === 'string' && fact.doc.trim() !== ''
