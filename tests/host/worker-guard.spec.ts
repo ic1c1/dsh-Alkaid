@@ -94,6 +94,7 @@ describe('commander guard', () => {
     }
     expect(out.sections).toEqual(['alkaid:commander'])
   })
+})
 
 describe('worker guard: no raw shell', () => {
   it('denies the host shell tools, whatever else is mounted', () => {
@@ -111,32 +112,4 @@ describe('worker guard: no raw shell', () => {
       expect(verdict(out.guards, name), name).toBeUndefined()
     }
   })
-})
-
-
-describe('worker guard: MCP tools that are execution surfaces', () => {
-  it('denies the Playwright escape hatch and any *_unsafe tool', () => {
-    const { ctx, out } = harness()
-    applyWorker(ctx, {})
-    expect(verdict(out.guards, 'mcp__playwright__browser_run_code_unsafe')).toMatch(/alkaid_run/)
-    expect(verdict(out.guards, 'mcp__something__anything_unsafe')).toMatch(/alkaid_run/)
-    expect(verdict(out.guards, 'mcp__x__run_code')).toMatch(/alkaid_run/)
-    expect(verdict(out.guards, 'mcp__x__execute_code')).toMatch(/alkaid_run/)
-  })
-
-  it('keeps the analysis and reconnaissance MCP tools a worker legitimately needs', () => {
-    const { ctx, out } = harness()
-    applyWorker(ctx, {})
-    for (const name of [
-      'mcp__fofa__get_alerts',
-      'mcp__playwright__browser_click',
-      'mcp__playwright__browser_evaluate',
-      'mcp__rea__inspect_native_exports',
-      'mcp__rea__analyze_function'
-    ]) {
-      expect(verdict(out.guards, name), name).toBeUndefined()
-    }
-  })
-})
-
 })

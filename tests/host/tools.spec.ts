@@ -137,13 +137,20 @@ describe('P2 tool surface', () => {
     ).rejects.toThrow(/needs the operator's approval/i)
   })
 
-  it('a worker tool without a bound assignment refuses to execute anything', async () => {
+  it('an unbound worker can still run LOCAL work, but not touch a target', async () => {
+    // A worker must never be left without a command line: local work needs no
+    // authorisation, so it needs no assignment either. Target-touching commands do.
     const ctx = stubContext()
     const factory = new RuntimeFactory(ctx, {})
     const rt = factory.forRoot(join(dir, '.alkaid'), dir)
     await rt.init('acme', 'g')
     const run = workerTools(ctx, factory).find((t) => t.name === 'alkaid_run')!
-    await expect(run.execute({ command: 'echo hi' }, execStub(dir))).rejects.toThrow(/no live Alkaid assignment/i)
+    const local = JSON.parse(await run.execute({ command: 'echo hi' }, execStub(dir)))
+    expect(local.local).toBe(true)
+    expect(local.recorded).toBe(false)
+    await expect(run.execute({ command: 'curl -s http://10.0.0.5/' }, execStub(dir))).rejects.toThrow(
+      /needs a live assignment/i
+    )
   })
 })
 

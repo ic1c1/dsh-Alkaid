@@ -30,3 +30,12 @@
 - DSH Desktop `0.2.1-rc.5` 或更高兼容版本。
 - Node ≥ 20（仅**构建**需要；运行由 DSH 宿主提供）。`vitest@4` 在 Node 21 上启动即崩，请使用 Node 22 或 24。
 - Windows 为已验证平台；Linux / macOS 执行后端代码路径存在但未实测。
+
+## 无 assignment 时只跑本地命令
+
+`alkaid_run` 在没有绑定 assignment 的情况下仍会执行**本地命令**（`local` 类），返回里标
+`recorded: false`——不写进交战的执行记录。触及目标的命令仍然要求绑定，因为那需要 mandate 授权。
+
+这是刻意取舍：两次事故的根因都是"工兵拿不到命令行"（一次是 mandate 拒了 `fetch`，一次是嵌套交战
+开错根目录），于是工兵去找别的执行出口（`pwsh`、Playwright 里的 `child_process`）。宁可少一条审计
+记录，也不要逼出绕过。

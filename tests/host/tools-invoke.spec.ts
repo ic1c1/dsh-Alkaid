@@ -497,4 +497,27 @@ describe('a dispatched worker opens the engagement that dispatched it', () => {
   })
 })
 
+
+describe('a worker is never left without a command line', () => {
+  // The live failure (2026-11-11): a worker whose session opened the WRONG engagement got
+  // "this session has no live Alkaid assignment" from every execution tool — including the
+  // report tool — so it reached for an MCP escape hatch to run python. Local work needs no
+  // authorisation, so it must not need an assignment either.
+  const unboundWorker = (): unknown => ({ agent: { session: { id: 'sess-unbound' } }, cwd: dir })
+
+  it('runs a local command with no assignment, and says it was not recorded', async () => {
+    const out = await call(worker, 'alkaid_run', { command: 'echo local-ok' }, unboundWorker())
+    expect(out.local).toBe(true)
+    expect(out.recorded).toBe(false)
+    expect(String(out.chunk)).toContain('local-ok')
+    expect(String(out.hint)).toMatch(/no execution record/i)
+  })
+
+  it('still refuses a target-touching command, because that needs the mandate', async () => {
+    await expect(
+      call(worker, 'alkaid_run', { command: 'curl -s http://10.0.0.5/' }, unboundWorker())
+    ).rejects.toThrow(/needs a live assignment/i)
+  })
+})
+
 })

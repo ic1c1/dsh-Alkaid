@@ -33,21 +33,26 @@ Alkaid 面向**获得明确书面授权**的安全测试。安全不是提示词
 
 默认 `preAuthorized: true`（常驻预授权、不弹审批，面向已确定授权的任务），范围检查不变。若在他人环境中使用，设 `config.preAuthorized: false` 恢复人工审批闸门。配置方法见 [usage.md](usage.md)。
 
-## 工兵为什么没有裸 shell，也没有"能跑代码的 MCP"
+## 工兵的执行通道：保证有，而不是堵住绕路
 
-工兵只能通过 `alkaid_run` / `alkaid_exec_*` 执行命令。理由是唯一的：那条路会**分类 → 比对 mandate →
-落执行记录**，而宿主自带的能力不会。两次真实事故都是绕过这条路：
+工兵通过 `alkaid_run` / `alkaid_exec_*` 执行命令，那条路会**分类 → 比对 mandate → 落执行记录**。
+宿主自带的能力不走这条路，所以预设不挂 `bash`/`pwsh`。
 
-1. **裸 shell（2026-11-09）**：mandate 拒了 `fetch`，工兵改用预设里的 `pwsh`，整场交战
-   `executions: 0`、`evidence: 0`，红线全在 brief 的中文句子里。
-2. **Playwright 逃逸（2026-11-11）**：同样因为执行路径不可用，工兵用
-   `mcp__playwright__browser_run_code_unsafe` 里的
-   `globalThis.constructor.constructor('return process')()` 拿到宿主 Node 的 `child_process`，
-   绕开全部审计跑 python。它连一次网页都没打开——Playwright 从头到尾只是"进程入口"。
+**但"禁止绕路"从来不是目标。**两次事故的根因都是同一条：**工兵拿不到命令行**。
 
-所以 guard 现在拒两类：`bash/pwsh/powershell/cmd/shell/terminal/run_code`，以及能执行任意代码的
-MCP 工具（`*_unsafe`、`*__run_code`、`*__execute_code`、`*__eval`、`*__shell`、`*__exec`）。
-`mcp__fofa__*`、`mcp__playwright__browser_*`（非 unsafe）、`mcp__rea__*` 这类只读分析能力保留。
+1. 2026-11-09：mandate 拒了 `fetch`（`read`/`fetch` 未视为同一概念），工兵改用预设里的 `pwsh`，
+   整场交战 `executions: 0`、`evidence: 0`。
+2. 2026-11-11：嵌套交战下工兵开错了 `.alkaid`，所有执行工具（含 `alkaid_worker_report`）回
+   "no live Alkaid assignment"，十几个工兵只能用
+   `mcp__playwright__browser_run_code_unsafe` 拿到宿主 `child_process` 跑 python ——
+   Playwright 一次网页都没打开，它只是"进程入口"。
 
-要执行的东西请走 `alkaid_run`：本地处理（解析、脚本）从 0.4.0 起是 `local` 类，不需要授权额度，
-只落执行记录。
+三条修补都指向同一个原则：**永远让正路可用**。
+
+- **0.4.1**：`alkaid_spawn` 把子会话钉到派发它的交战上，工兵不会再开错根。
+- **0.4.3**：`alkaid_run` 在没有 assignment 时仍执行**本地命令**（`local` 类不需要授权，因此也不需要
+  assignment），返回里明说"未落执行记录"；只有触及目标的命令才要求绑定。
+- 报错同时给出根目录与会话 id，一眼能看出是"开错交战"还是"真的没派单"。
+
+我们没有把 `browser_run_code_unsafe` 加进黑名单：那是拿掉能力去堵症状。工具有存在价值，问题在于
+它成了唯一的执行出口。

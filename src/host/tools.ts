@@ -8,6 +8,7 @@
 import { AlkaidRuntime, rootFor, type NativeOps } from './runtime.js'
 import { mkdir } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
+import { classifyCommand } from '../exec/backend.js'
 import { engagementBaseDir, liveSessionCwd, pinSessionEngagement, withinDir } from './cwd.js'
 import { REPORT_APPROVAL_ACTION, looksLikeReportRequest, reportRefusalMessage } from '../runtime/report-guard.js'
 import { COMMANDER_ALL_TOOLS, WORKER_ALL_TOOLS } from '../orchestrator/catalog.js'
@@ -828,7 +829,30 @@ export function workerTools(ctx: AgentContext, factory: RuntimeFactory): ToolDef
       objectSchema({ command: { type: 'string' }, timeout_ms: { type: 'number' } }, ['command']),
       async (args, exec) => {
         const rt = factory.get(ctx, exec)
-        const assignmentId = await assignmentFor(rt, exec)
+        const command = String(args.command ?? '')
+        let assignmentId: string
+        try {
+          assignmentId = await assignmentFor(rt, exec)
+        } catch (error) {
+          // A worker must never be left without a command line. Local work needs no
+          // authorisation, so it needs no assignment either: run it unrecorded rather than
+          // refusing and letting the worker look for another way to execute (a live
+          // engagement reached an MCP escape hatch exactly this way).
+          const verdict = classifyCommand(command)
+          if (verdict.action !== 'local') {
+            throw new Error(
+              `${(error as Error).message}. This command can reach a target, so it needs a live assignment; ` +
+                'report `blocked` with what you needed instead of finding another execution path.'
+            )
+          }
+          const local = await rt.runLocal({ command, timeout_ms: args.timeout_ms })
+          return {
+            ...local,
+            hint:
+              'ran as local work with no assignment: no mandate was needed and no execution record was written. ' +
+              'Target-touching commands still need the binding — report blocked if you need one.'
+          }
+        }
         const started = await rt.execStart({ assignment_id: assignmentId, agent: exec?.agent, ...args })
         return { ...started, hint: 'continue with alkaid_exec_output using this execution_id' }
       }

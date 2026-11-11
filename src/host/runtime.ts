@@ -26,7 +26,7 @@ import { renderBriefTemplate } from '../protocol/sections.js'
 import type { Intent } from '../graph/types.js'
 import { EvidenceSchema } from '../graph/types.js'
 import { readFileSync } from 'node:fs'
-import type { Assignment, AssignmentTemplate, Effect, ExecutionRecord, ReportKind } from '../domain/index.js'
+import type { Assignment, AssignmentTemplate, Effect, ExecStatus, ExecutionRecord, ReportKind } from '../domain/index.js'
 import { targetsInCommand } from '../domain/scope.js'
 
 /** Native subagent capabilities, supplied by the calling tool. */
@@ -910,6 +910,48 @@ export class AlkaidRuntime {
       exit_code: out.exit_code,
       truncated: out.truncated
     }
+  }
+
+  /**
+   * Run a command that can only touch this host — with no assignment, and unrecorded.
+   *
+   * A worker must never be left without a command line. When the binding is missing (a
+   * nested engagement, an interrupted assignment, a worker started outside alkaid_spawn)
+   * the audited path refuses everything, and in a live engagement the worker then reached
+   * for an MCP escape hatch instead of reporting. Local work needs no authorisation, so it
+   * needs no assignment either: it runs here and the caller is told it was not recorded.
+   */
+  async runLocal(input: { command: string; timeout_ms?: number }): Promise<{
+    local: true
+    recorded: false
+    chunk: string
+    status: ExecStatus
+    exit_code: number | null
+    truncated: boolean
+  }> {
+    const budget = typeof input.timeout_ms === 'number' && input.timeout_ms > 0 ? input.timeout_ms : 60_000
+    const handle = await this.local.start({ command: input.command, cwd: this.cwd, timeoutMs: budget })
+    const deadline = Date.now() + budget
+    let cursor = 0
+    let text = ''
+    let status: ExecStatus = 'running'
+    let exitCode: number | null = null
+    let truncated = false
+    while (Date.now() < deadline) {
+      const out = await this.local.output(handle.ref, cursor)
+      text += out.chunk
+      cursor = out.cursor
+      status = out.status
+      if (out.exit_code !== null) exitCode = out.exit_code
+      truncated = truncated || out.truncated
+      if (status !== 'running') break
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+    if (status === 'running') {
+      await this.local.stop(handle.ref)
+      status = 'stopped'
+    }
+    return { local: true, recorded: false, chunk: redactSecrets(text), status, exit_code: exitCode, truncated }
   }
 
   async execStop(executionId: string): Promise<ExecutionRecord> {
