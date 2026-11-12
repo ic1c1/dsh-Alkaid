@@ -13,6 +13,9 @@ describe('report-writing guard', () => {
     '任务：产出 `report\\AILAB_59_76_186_231_v3.md`（不得修改 v1、v2）',
     '把 9 个已关闭面逐条写成四要素负证据，并把五态判据写成方法论',
     '写一份主报告：/Student/ 逐页鉴权不一致 + 对象参数被求值',
+    // real refusals from the 2026-11-12 engagement that SHOULD have been refused
+    '把结论写成 report\\HEBAU_RCZP_XFIRE.md，可直接提交',
+    '任务：写文档/报告，供 SRC 评审',
     '出一份评估报告给甲方',
     '整理成报告，按 kb016 版式',
     'output the assessment to report/SHZQ_AUTHZ.md',
@@ -30,7 +33,11 @@ describe('report-writing guard', () => {
     'cheap recon: alive / exposed / how hard — no exploitation',
     'enumerate studentid= values and record status + length as facts',
     'audit whether /learning/condition/download/user/code/path was in our own ledger',
-    'write the raw response body to evidence/ and cite the id'
+    'write the raw response body to evidence/ and cite the id',
+    // real briefs from the 2026-11-12 engagement that were WRONGLY refused: working notes
+    '把侦察过程写成 recon/RCZP_RECON.md，逐条带证据 id',
+    '写 work/HEBAU_NOTES.md：记录所有已测端点与结论',
+    '更新 notes/ledger.md 里的端点状态'
   ]
 
   for (const brief of mustRefuse) {

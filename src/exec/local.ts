@@ -39,9 +39,18 @@ export class LocalBackend implements ExecutionBackend {
   async start(request: ExecRequest): Promise<ExecHandle> {
     const ref = `local-${randomUUID()}`
     const isWin = process.platform === 'win32'
-    const file = isWin ? 'cmd.exe' : '/bin/sh'
-    const args = isWin ? ['/d', '/s', '/c', request.command] : ['-c', request.command]
+    // On Windows the command must go through the shell's own quoting, not ours.
+    //
+    // Hand-assembling `cmd.exe /d /s /c <command>` broke any command containing a quoted
+    // `&`: Node re-quoted the whole argument, cmd split it at the ampersand, and the second
+    // half ran as a separate command — `curl "…?a=1&b=2"` exited 3 (URL malformed) with an
+    // empty stderr. A live worker hit that 77 times in one assignment and reported it as a
+    // tooling pitfall. `shell: true` lets Node produce a command line cmd parses the way the
+    // author wrote it (verified: same URL now exits 7, i.e. connection refused, not 3).
+    const file = isWin ? request.command : '/bin/sh'
+    const args = isWin ? [] : ['-c', request.command]
     const child = spawn(file, args, {
+      shell: isWin,
       cwd: request.cwd,
       env: { ...process.env, ...request.env },
       windowsHide: true,

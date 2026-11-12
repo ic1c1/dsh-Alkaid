@@ -17,20 +17,17 @@
 // the verb sense of 报告. What is NOT banned: writing evidence files, long-form fact
 // docs, or noting "report back".
 
-/** Ways a brief names a report artefact. */
-const ARTEFACT_PATTERNS: RegExp[] = [
-  // report\x.md, report/x.md, reports/…  (Windows backslash matters: the live
-  // engagement used `report\AILAB_59_76_186_231.md` and slipped through.)
-  /reports?[\\/][^\s"'`）)]*\.(md|markdown|docx?|pdf)/i,
-  /reports?[\\/]/i,
-  // Any markdown/doc path named as an output.
-  /(写|撰写|产出|生成|整理|归档|输出|保存|落到|放到|拼成|编制|起草)[^。；;\n]{0,40}\.(md|markdown|docx?|pdf)\b/i,
-  // Commissioning wording that only appears when the product is a document.
+/**
+ * A report artefact: the report directory, or wording that only appears when commissioning
+ * a document.
+ */
+const REPORT_PATH = /(^|[\\/])(reports?|deliverables?|writeups?)[\\/]/i
+
+const REPORT_WORDING: RegExp[] = [
+  // Commissioning language: you only say this when the product is a document.
   /可直接提交/,
   /(中文|正式|终版|定稿)(漏洞)?报告/,
   /评估报告|测试报告|渗透报告|安全评估/,
-  // Appendices and methodology write-ups are documents too: a live brief asked to
-  // "写成方法论 / 负证据附录" without ever using the word 报告.
   /写成[^。；;\n]{0,8}(方法论|附录|文档|评估|报告)/,
   /(负证据|方法学|方法论|技术)(附录|专章|专节)/,
   /report\s+(file|document|markdown)/i,
@@ -38,10 +35,22 @@ const ARTEFACT_PATTERNS: RegExp[] = [
   /\b(draft|compose|produce|prepare|write)\s+(a\s+|the\s+)?(report|assessment\s+document)\b/i
 ]
 
+/**
+ * Working notes. A live engagement had four dispatches refused for "写 recon/RCZP_RECON.md"
+ * and similar — but a recon ledger is exactly the working product this project asks for
+ * (facts and their evidence live in the graph, and notes beside them are how a long
+ * engagement stays auditable). Only documents aimed at a reader are refused.
+ */
+const NOTE_PATH =
+  /(^|[\\/])(recon|work|notes?|evidence|raw|data|tmp|temp|scratch|ledger|ledgers|assets?|logs?|drafts?)[\\/]/i
+
+/** Any document-shaped target a brief names. */
+const DOC_TARGET = /([\w.\-\\/]*\.(md|markdown|docx?|pdf))\b/gi
+
 /** Verb → report noun, generous window, with the verb sense of 报告 excluded. */
 const VERB_NOUN = /(写|撰写|产出|生成|整理|归档|输出|编制|起草|拟)[^。；;\n]{0,40}报告/g
 
-/** 报告 as a verb: "并报告", "立刻报告", "报告给我", "报告回来". */
+/** 报告 as a verb: "并报告", "立刻报告", "报告给我". */
 const REPORT_AS_VERB = /(并|再|立刻|立即|马上|随时|直接|及时|然后|之后)报告|报告(给|我|一下|回来|上来|完毕)/
 
 export interface ReportRequestVerdict {
@@ -53,22 +62,36 @@ export interface ReportRequestVerdict {
 /**
  * Does this brief commission a written report?
  *
- * A false positive costs one clarification; a false negative costs an engagement's
- * budget (measured: 611K tokens, then 162KB of reports nobody asked for). The window is
- * therefore generous, and the only thing excluded is 报告 used as a verb.
+ * A false positive costs a dispatch slot and the commander's trust — it refused a recon
+ * ledger four times in one engagement. A false negative costs the engagement's budget. The
+ * order below therefore tries to be precise rather than merely strict: an explicit report
+ * directory or report wording always refuses, a document under a working-note directory is
+ * allowed, and only then does the looser verb→noun test run.
  */
 export function looksLikeReportRequest(brief: string): ReportRequestVerdict {
   const text = String(brief ?? '')
   if (text.trim() === '') return { refused: false }
 
-  for (const pattern of ARTEFACT_PATTERNS) {
+  const reportPath = REPORT_PATH.exec(text)
+  if (reportPath !== null) return { refused: true, matched: reportPath[0].trim() }
+
+  for (const pattern of REPORT_WORDING) {
     const match = pattern.exec(text)
     if (match !== null) return { refused: true, matched: match[0].trim() }
   }
 
+  const docs = [...text.matchAll(DOC_TARGET)].map((m) => m[1] ?? '')
+  const aimedAtReader = docs.filter((path) => !NOTE_PATH.test(path))
+  if (aimedAtReader.length > 0) {
+    return { refused: true, matched: aimedAtReader[0] }
+  }
+  if (docs.length > 0) {
+    // Every document this brief names is a working note; nothing here is a report.
+    return { refused: false }
+  }
+
   for (const match of text.matchAll(VERB_NOUN)) {
     const phrase = match[0]
-    // "写副作用立刻停并报告" is the verb sense: the noun is the action, not an object.
     if (REPORT_AS_VERB.test(phrase)) continue
     return { refused: true, matched: phrase.trim() }
   }

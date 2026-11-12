@@ -770,4 +770,36 @@ describe('assets make coverage computable (from ARTEX)', () => {
   })
 })
 
+
+describe('board drift reminder (2026-11-12 engagement: 2 board reads, 19 dispatches)', () => {
+  it('nags after several dispatches without reading the board, and stops after a read', async () => {
+    await c('alkaid_init', { origin: 'a', goal: 'g', targets: ['10.0.0.5'], actions: ['scan', 'read'] })
+    await c('alkaid_board', {}) // clears the counter
+    let seen = false
+    for (let i = 0; i < 6; i += 1) {
+      const intents = await c('alkaid_reason', { intents: [{ description: `probe ${i}`, from: ['goal'] }] })
+      const dispatched = await c('alkaid_spawn', {
+        intent_id: intents[0].id,
+        mandate_id: 'md001',
+        brief: 'curl -s http://10.0.0.5/'
+      })
+      if (typeof dispatched.reminder === 'string') {
+        expect(dispatched.reminder).toMatch(/alkaid_board/)
+        seen = true
+        break
+      }
+    }
+    expect(seen).toBe(true)
+    // Reading the board resets it.
+    await c('alkaid_board', {})
+    const intents = await c('alkaid_reason', { intents: [{ description: 'after board', from: ['goal'] }] })
+    const dispatched = await c('alkaid_spawn', {
+      intent_id: intents[0].id,
+      mandate_id: 'md001',
+      brief: 'curl -s http://10.0.0.5/'
+    })
+    expect(dispatched.reminder).toBeUndefined()
+  })
+})
+
 })
