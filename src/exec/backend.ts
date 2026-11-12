@@ -129,8 +129,64 @@ export function pathsInCommand(command: string): string[] {
   return [...found]
 }
 
-/** Authentication flow paths: they establish a session, which is a credential action. */
-const AUTH_PATH = /(login|signin|signup|register|logon|auth|token|session|otp|captcha|verify|reset|forgot|password)/i
+/**
+ * Authentication WORDS, matched as whole tokens — never as substrings.
+ *
+ * Substring matching classified `GET /firstlogin.jsp` as an authentication submission and
+ * refused it under a read-only mandate, and `/nonlogin/**` (resources served precisely
+ * WITHOUT login) matched too, because "login" is inside both. Those two families were the
+ * highest-value leads in that engagement: an unauthenticated surface and a first-login
+ * password chain.
+ */
+const AUTH_TOKENS = new Set([
+  'login',
+  'logon',
+  'signin',
+  'signup',
+  'signout',
+  'logout',
+  'sso',
+  'oauth',
+  'cas',
+  'auth',
+  'token',
+  'session',
+  'otp',
+  'captcha',
+  'password',
+  'passwd',
+  'pwd',
+  'reset',
+  'forgot',
+  'register',
+  'verify',
+  'mfa',
+  '2fa'
+])
+
+/** Glued forms that ARE authentication despite reading as one token. */
+const AUTH_GLUED = /^(?:(?:first|second|third|re)(?:login|logon|signin)|(?:change|update|set|reset|forgot)(?:password|passwd|pwd)|(?:get|send|verify)(?:otp|code|sms))$/
+
+/**
+ * Split a path into words: on punctuation AND on camelCase boundaries, so `changePassword`
+ * and `change_password` are the same two words.
+ */
+export function pathWords(path: string): string[] {
+  return String(path ?? '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((word) => word !== '')
+}
+
+/** Does this path name an authentication flow? Tokens, not substrings. */
+export function namesAuthFlow(path: string): boolean {
+  for (const word of pathWords(path)) {
+    if (AUTH_TOKENS.has(word)) return true
+    if (AUTH_GLUED.test(word)) return true
+  }
+  return false
+}
 
 /**
  * Shapes that change target state on their own: a hard method, or an upload.
@@ -210,8 +266,14 @@ export function classifyCommand(command: string): Classification {
   //    the distinction that costs an engagement a hidden file read when you get it wrong.
   const paths = pathsInCommand(text)
   const pathText = paths.join(' ')
-  if (AUTH_PATH.test(pathText)) {
-    return { action: 'credential', side_effect: 'write', requires_confirm: true, reason: 'authentication flow endpoint' }
+  const submits = MUTATING_REQUEST.test(text) || POST_WITH_BODY.test(text)
+  if (namesAuthFlow(pathText)) {
+    // READING an auth page is reconnaissance; SUBMITTING to it is a credential action.
+    // The distinction is what a read-only engagement needs: `/firstlogin.jsp` is a lead,
+    // `POST /login -d user=..` is the thing that must be authorised explicitly.
+    return submits
+      ? { action: 'credential', side_effect: 'write', requires_confirm: true, reason: 'submits to an authentication flow' }
+      : { action: 'fetch', side_effect: 'read', requires_confirm: false, reason: 'reads an authentication page' }
   }
   // A state-changing verb in the PATH wins over a read-shaped one: `/api/list/delete`.
   if (MUTATE_PATH.test(pathText) || MUTATING_REQUEST.test(text)) {

@@ -135,6 +135,11 @@ Your loop, every turn:
     Local work — parsing a saved body, running a helper script, grepping a chunk,
     deleting a scratch file — never needs a target grant, so do not ask for one and do
     not avoid it out of caution: it is classified local and recorded as an execution.
+    READING an authentication page is reconnaissance; SUBMITTING to one is a credential
+    action. Never skip a lead because its path contains "login": \`/nonlogin/**\` means
+    "served without login" and \`/firstlogin.jsp\` is a password-change chain — those are
+    usually the best thing on the target. Read them freely; to submit, ask the operator to
+    widen the mandate with credential.
 23. EXTRACT THE OPERATOR'S CONSTRAINTS IN THEIR WORDS, ONCE, AT THE START. Before the
     first dispatch, read the goal and the operator's message for what they said you may
     or may not DO, and record each one with alkaid_constraint: "不扫端口", "禁止爆破",

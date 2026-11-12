@@ -31,6 +31,7 @@ Alkaid 走相反的方向：**该由结构保证的交给结构，该由智能�
 - **记忆没有写端**：三种只读来源——本次交战的图、历史交战的派生索引、人类维护的只读教条——统一由 `alkaid_recall` 召回，正文用 `alkaid_doc` / `alkaid_doctrine` 下钻。没有"让 AI 自己往库里写"的通道，所以用得再久也不会被自己的旧结论带偏。
 - **一个目标一个交战目录**：换单位就换交战（授权只收不放），`alkaid_init({directory})` 由宿主创建目录并切换会话，指挥官不需要文件权限，你也不用手动建文件夹。
 - **报告按需，且需要你点一次批准**：`alkaid_spawn` / `alkaid_msg` 遇到「写报告」类内容会停下并弹宿主审批——你批准就写，没人批准就只记事实。审批模型伪造不了。
+- **认证页 ≠ 认证提交**：`/nonlogin/**`、`/firstlogin.jsp` 这类按**词元**识别（`nonlogin` 里没有 `login` 这个词），读页面是 `fetch`（免授权），提交凭据/改密才是 `credential`（需显式授权）。
 - **只读 ≠ 只准 GET**：读语义 POST 照打；路径既不读也不写的 POST 归 `probe`（只读授权即可，标注副作用未证明）；只有路径里写着 delete/remove/upload 或 PUT/PATCH/DELETE 才算 `write`。判读只看 **URL 路径**，不扫 body——否则 body 里一个 `search=1` 就能把删除伪装成读。
 - **只读就是只读，但不等于只准 GET**：读语义的 POST（download/export/query/list/preview）照打；`read` / `fetch` / `scan` 属同一授权概念。**本地处理（解析、脚本、grep、删临时文件）根本不算动作**，不吃授权额度。
 - **扩面不用重开**：`alkaid_tighten` 收紧免费、放宽弹一次你的审批——模型不能自己扩权。
