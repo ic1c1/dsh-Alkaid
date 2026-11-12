@@ -142,10 +142,18 @@ export function firstOutOfScope(targets: readonly string[], scope: readonly stri
  * action vocabulary must not punish an operator for naming the read-only classes they
  * meant, and read-only coverage is a property of the EFFECT, not of the verb.
  */
-export const READ_ONLY_ACTIONS: readonly string[] = ['read', 'fetch', 'scan']
+export const READ_ONLY_ACTIONS: readonly string[] = [
+  'read',
+  'fetch',
+  'scan',
+  // `probe` = POST whose effect could not be proven from the command line (no read verb,
+  // no mutating verb). It is what reconnaissance looks like, so a read-only grant covers
+  // it; state-changing classes still have to be granted explicitly.
+  'probe'
+]
 
 /** Actions a `run` grant covers (they are all read-only). */
-export const RUN_COVERED_ACTIONS: readonly string[] = ['read', 'scan', 'fetch']
+export const RUN_COVERED_ACTIONS: readonly string[] = ['read', 'scan', 'fetch', 'probe']
 
 /**
  * Whether a mandate's action list permits this action class.

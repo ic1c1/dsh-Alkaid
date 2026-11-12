@@ -20,7 +20,11 @@ describe('command classification: local vs target', () => {
 
   const targetTouching = {
     'curl -s https://59.76.186.231/ailab/v1/user/userInfo/': 'fetch',
-    'curl -X POST https://t.example/x -d @payload.json': 'write',
+    // POST with a body to a path naming neither a read nor a mutation: unproven, so it is
+    // `probe` — allowed by a read-only grant, recorded as unproven.
+    'curl -X POST https://t.example/x -d @payload.json': 'probe',
+    'curl -X POST https://t.example/delete -d "search=1"': 'write',
+    'curl -X POST https://t.example/user/remove -d "id=1"': 'write',
     'curl -s "https://t.example/admin/learning/condition/download/user/code/path" -X POST -d @p.json': 'fetch',
     'curl -X POST https://t.example/api/login -d user=a': 'credential',
     'nmap -sV 59.76.186.231': 'scan',

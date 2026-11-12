@@ -62,6 +62,17 @@ export const ACTION_CLASSES = [
   'credential',
   'exploit',
   'submit',
+  /**
+   * A request whose effect we cannot prove from the command line: a POST with a body to a
+   * path with no read-shaped and no mutating verb (`/api/echo`, `/graphql`, `/rpc`).
+   *
+   * It exists because the previous model forced a lie. POST was "write" unless the path
+   * happened to contain a read word, so a harmless probe was refused under a read-only
+   * mandate while `POST /delete -d "search=1"` counted as a read. Neither is acceptable:
+   * `probe` is allowed by a read-only grant (it is what reconnaissance looks like) and is
+   * recorded as unproven in the execution, so conclusions must not claim its effect.
+   */
+  'probe',
   'local',
   'unknown'
 ] as const
@@ -84,15 +95,54 @@ const TARGET_TOOL_RULES: Rule[] = [
 const LOCAL_TOOL =
   /\b(python3?|py|node|deno|bun|jq|awk|sed|grep|egrep|fgrep|sort|uniq|cut|tr|head|tail|wc|base64|xxd|hexdump|iconv|openssl|tar|zip|unzip|7z|gzip|gunzip|mkdir|cp|mv|rm|del|rmdir|type|cat|echo|printf|findstr|select-string|get-childitem|dir|ls|tee|set-content|out-file|more|less|diff|sha256sum|sha1sum|md5sum|strings|file)\b/i
 
-/** Endpoint paths whose semantics are reads, whatever the HTTP method. */
-const READ_PATH =
-  /(download|export|query|list|search|preview|stat|read|get|fetch|condition|report|print|view|show|detail)/i
+/**
+ * Endpoint paths whose semantics are reads, whatever the HTTP method.
+ *
+ * Applied to the URL PATH only. Matching the whole command line (as an earlier version
+ * did) meant a body containing "query" or "search" turned any POST into a read — so
+ * `POST /delete -d "search=1"` slipped through as read-only traffic.
+ */
+const READ_PATH = /(download|export|query|list|search|preview|stat|read|get|fetch|condition|report|print|view|show|detail)/i
+
+/** Path segments that name a state change. Matched against the path, never the body. */
+const MUTATE_PATH =
+  /(delete|remove|clear|reset|update|create|add|edit|save|upload|import|write|drop|insert|truncate|rename|move|approve|reject|publish|enable|disable|grant|revoke|sync|unbind|logout|signout|destroy|kill|start|stop|restart|exec|run)/i
+
+/** Pull the URL paths named by a command, ignoring bodies and query values. */
+export function pathsInCommand(command: string): string[] {
+  const text = String(command ?? '')
+  const found = new Set<string>()
+  for (const match of text.matchAll(/[a-z][a-z0-9+.-]*:\/\/[^\s"'`'<>]+/gi)) {
+    const raw = match[0].split('#')[0] ?? ''
+    const withoutScheme = raw.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '')
+    const slash = withoutScheme.indexOf('/')
+    const hostPart = slash === -1 ? withoutScheme : withoutScheme.slice(0, slash)
+    const pathPart = slash === -1 ? '' : withoutScheme.slice(slash).split('?')[0] ?? ''
+    if (pathPart !== '') found.add(pathPart)
+    // A bare host still carries no path information; keep it out of the path test.
+    void hostPart
+  }
+  for (const match of text.matchAll(/(?:^|\s)(\/[A-Za-z0-9._~\-/]{1,200})/g)) {
+    const pathPart = (match[1] ?? '').split('?')[0] ?? ''
+    if (pathPart !== '' && pathPart !== '/') found.add(pathPart)
+  }
+  return [...found]
+}
 
 /** Authentication flow paths: they establish a session, which is a credential action. */
 const AUTH_PATH = /(login|signin|signup|register|logon|auth|token|session|otp|captcha|verify|reset|forgot|password)/i
 
-/** Request shapes that can change target state. */
-const MUTATING_REQUEST = /(-X\s*(POST|PUT|PATCH|DELETE)\b|--upload-file|\s-F\s|--data\b|\s-d\s)/i
+/**
+ * Shapes that change target state on their own: a hard method, or an upload.
+ *
+ * `-X POST` is deliberately NOT here. POST is how reads are requested on plenty of APIs,
+ * and treating the method as intent is the mistake that hid an arbitrary file read for
+ * 45 minutes — in the other direction this time.
+ */
+const MUTATING_REQUEST = /(-X\s*(PUT|PATCH|DELETE)\b|--upload-file|\s-F\s|\s--form\b)/i
+
+/** A POST that carries a body: the effect is not decidable from the command line. */
+const POST_WITH_BODY = /(-X\s*POST\b|--data\b|--data-raw\b|--data-binary\b|\s-d\s|\s--json\s)/i
 
 /** Anything that could open a network connection, even without a parseable endpoint. */
 const NETWORK_TOOL = /\b(curl|wget|iwr|invoke-webrequest|http|nc|ncat|socat|telnet|ssh|scp|rsync|ftp|smbclient|certutil)\b/i
@@ -158,14 +208,21 @@ export function classifyCommand(command: string): Classification {
   // 3. A target IS named. Judge the intent, not the verb: a read-shaped path stays a
   //    read even when it is served over POST (download/export/query), which is exactly
   //    the distinction that costs an engagement a hidden file read when you get it wrong.
-  if (READ_PATH.test(text)) {
-    return { action: 'fetch', side_effect: 'read', requires_confirm: false, reason: 'read-shaped endpoint path' }
-  }
-  if (AUTH_PATH.test(text)) {
+  const paths = pathsInCommand(text)
+  const pathText = paths.join(' ')
+  if (AUTH_PATH.test(pathText)) {
     return { action: 'credential', side_effect: 'write', requires_confirm: true, reason: 'authentication flow endpoint' }
   }
-  if (MUTATING_REQUEST.test(text)) {
+  // A state-changing verb in the PATH wins over a read-shaped one: `/api/list/delete`.
+  if (MUTATE_PATH.test(pathText) || MUTATING_REQUEST.test(text)) {
     return { action: 'write', side_effect: 'write', requires_confirm: true, reason: 'request mutates target state' }
+  }
+  if (READ_PATH.test(pathText)) {
+    return { action: 'fetch', side_effect: 'read', requires_confirm: false, reason: 'read-shaped endpoint path' }
+  }
+  if (POST_WITH_BODY.test(text)) {
+    // POST with a body to a path that names neither a read nor a mutation: unproven.
+    return { action: 'probe', side_effect: 'unknown', requires_confirm: false, reason: 'POST with body; effect not decidable from the command line' }
   }
   for (const rule of RULES) {
     if (rule.pattern.test(text)) {

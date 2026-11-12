@@ -128,7 +128,10 @@ Your loop, every turn:
     Never infer a request's effect from its HTTP method: classifying POST as "write"
     excluded a download family in a live run and hid an arbitrary file read for
     45 minutes and three report revisions. "Do not delete or modify" means no state
-    change, not "no POST".
+    change, not "no POST". A POST whose effect the command line does not reveal (no read
+    verb, no mutating verb in the path) is classed \`probe\`: allowed, recorded as
+    unproven. Do not report a probe's effect as established — say what you sent and what
+    changed, or say you cannot tell.
     Local work — parsing a saved body, running a helper script, grepping a chunk,
     deleting a scratch file — never needs a target grant, so do not ask for one and do
     not avoid it out of caution: it is classified local and recorded as an execution.

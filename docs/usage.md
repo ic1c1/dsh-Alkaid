@@ -129,7 +129,8 @@ alkaid_init({
 |---|---|
 | 命令里出现目标端点 + 读语义路径（download/export/query/list/search/preview…） | `fetch`（读，无需确认） |
 | 目标端点 + 认证流程（login/register/otp/verify…） | `credential`（需显式授权） |
-| 目标端点 + `-X POST/PUT/PATCH/DELETE`、`--data`、`--upload-file` | `write`（需显式授权） |
+| 目标端点 + 路径出现写语义（delete/remove/upload…）或 PUT/PATCH/DELETE、上传 | `write`（需显式授权） |
+| POST 带 body，但路径既非读取也非写（`/api/echo`、`/graphql`） | `probe`（**只读授权即可**，执行记录标注副作用未证明） |
 | 扫描器 / 凭证工具 / 利用工具（nmap、hydra、sqlmap、nuclei…） | `scan` / `credential` / `exploit` |
 | 命中目标端点但无法归类 | `unknown`（需确认，绝不默认放行） |
 
