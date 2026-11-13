@@ -49,7 +49,7 @@ describe('the worker contains the tools its own doctrine names', () => {
     ]) {
       expect(WORKER_ALL_TOOLS, name).toContain(name)
     }
-    expect(CTF_WORKER_TOOL_NAMES).toEqual(['ctf_kb', 'ctf_dict', 'ctf_tool'])
+    expect(CTF_WORKER_TOOL_NAMES).toEqual(['ctf_kb', 'ctf_dict', 'ctf_tool', 'ctf_browser'])
   })
 
   it('names only tools it owns, and the ones it needs most', () => {

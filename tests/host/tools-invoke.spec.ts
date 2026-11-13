@@ -901,7 +901,7 @@ describe('the CTF loop end to end', () => {
 
   it('exposes only the worker slice to a worker', () => {
     const names = ctfWorker.map((t) => t.name).sort()
-    expect(names).toEqual(['ctf_dict', 'ctf_kb', 'ctf_tool'])
+    expect(names).toEqual(['ctf_browser', 'ctf_dict', 'ctf_kb', 'ctf_tool'])
   })
 })
 

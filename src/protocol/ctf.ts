@@ -169,8 +169,11 @@ over. Three rules, all enforced by tools rather than good intentions:
 - **Destroying an instance is not a resource question, it is somebody's work.** Only ever
   destroy one you opened and have released. Never call a destroy endpoint against an id you
   found by reading a page rather than by opening it.
-- **One browser at a time.** Workers share a single browser instance; two of them driving
-  playwright concurrently fight over the same session. Serialise anything that needs it.
+- **One browser at a time, and it is a lease now.** \`ctf_browser({ action:"acquire", purpose })\`
+  before you open or read a page, \`renew\` while working, \`release\` when done. Playwright is one
+  shared MCP instance: two drivers click each other's buttons. If acquire fails, report \`waiting\` —
+  the commander serialises instead of fighting for the mouse. An abandoned lease expires in ten
+  minutes, so a dead worker cannot lock the team out.
 
 ## Verification has to be independent
 

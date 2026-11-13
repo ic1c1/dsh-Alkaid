@@ -46,6 +46,7 @@ apt-get install -y -qq --no-install-recommends \
   build-essential pkg-config \
   file binutils gdb gdb-multiarch strace ltrace \
   netcat-openbsd socat openssl dnsutils iputils-ping \
+  nmap masscan \
   patchelf libc6-dbg libc6-dev \
   binwalk foremost sleuthkit \
   libimage-exiftool-perl steghide pngcheck \

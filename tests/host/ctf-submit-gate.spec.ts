@@ -182,3 +182,41 @@ describe('one submit worker per challenge at a time', () => {
     }
   })
 })
+
+describe('the executor is the layer that counts sends', () => {
+  it('throttles a submission POST that does not come through ctf_flag', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'alkaid-exec-gate-'))
+    const runtime = new AlkaidRuntime({ root: rootFor(dir), cwd: dir })
+    try {
+      await runtime.init('cup', 'solve', 'CTF: cup')
+      await runtime.engine.createMandate({
+        policy_version: 'v1',
+        scope: { targets: ['*'], actions: ['read', 'run', 'write', 'submit'], backends: ['local'] },
+        strength: 'read',
+        source: 'user',
+        basis: 'ctf'
+      })
+      await runtime.engine.store.setCompetition({
+        sessions: [],
+        session_end_mode: 'unknown',
+        grace_seconds: 0,
+        hosts: ['ctf.example.com']
+      })
+      const [intent] = await runtime.reason([{ description: 'submit', from: ['goal'], challenge_id: 'ch001' }])
+      const dispatched = await runtime.dispatch({ intent_id: intent!.id, mandate_id: 'md001', brief: 'go' }, {
+        spawn: async () => ({ sessionId: 'w' }),
+        send: async () => undefined,
+        interrupt: async () => undefined
+      })
+      const post = 'curl -X POST https://ctf.example.com/api/v1/submit -d "flag=x"'
+      await runtime.execStart({ assignment_id: dispatched.assignment.id, command: post })
+      // The second one is inside the minimum interval: the executor refuses it even though no
+      // ctf_flag call was involved — that was the bypass.
+      await expect(runtime.execStart({ assignment_id: dispatched.assignment.id, command: post })).rejects.toThrow(
+        /too soon/
+      )
+    } finally {
+      await rm(dir, { recursive: true, force: true, maxRetries: 8 })
+    }
+  })
+})

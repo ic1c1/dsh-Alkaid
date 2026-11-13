@@ -246,6 +246,17 @@ ctf_flag ch001 "flag{...}"               # 不带 verdict = 演练；带 accepte
 
 没有的（结构性）：裸 shell、`alkaid_spawn`、`ask_user`、子代理。
 
+**浏览器是排他的，提交闸在执行层**
+
+```jsonc
+ctf_browser({ action: "acquire", purpose: "读题单" })   // 拿不到就报 waiting，别抢
+ctf_browser({ action: "renew" })                        // 干活期间续
+ctf_browser({ action: "release" })                      // 做完释放；10 分钟不续自动过期
+```
+
+提交限速**下沉到执行层**：任何 `POST` 到平台 `submit|solve|flag` 路径的命令都会过闸，
+不管它是 `ctf_flag`、工兵 `curl`，还是别的路径——这才是"绕不过去"。
+
 **额度在哪里看得见**
 
 | 位置 | 字段 |

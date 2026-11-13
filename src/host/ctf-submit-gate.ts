@@ -117,6 +117,16 @@ export function checkGate(
   return { ok: true, tripped: false, retry_after_ms: null }
 }
 
+/** Trip the gate from evidence alone (no counter change): used when a caller reports the platform's words. */
+export function tripGate(state: SubmitGateState, now: number, response: string): SubmitGateState {
+  if (!LIMIT_SIGNAL.test(response)) return state
+  return {
+    ...state,
+    tripped_until: now + 5 * 60_000,
+    trip_reason: `platform pushed back: ${response.slice(0, 160)}`
+  }
+}
+
 /** Record a send, and trip the gate when the platform's own words say to. */
 export function noteSend(
   state: SubmitGateState,

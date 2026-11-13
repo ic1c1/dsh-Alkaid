@@ -16,6 +16,13 @@ import json
 import socket
 import sys
 import time
+
+# A manual run on a GBK console must not die on a Chinese warning character; ctf_tool already pins
+# UTF-8, this covers the case where a worker calls the script directly.
+try:
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+except Exception:
+    pass
 from concurrent.futures import ThreadPoolExecutor
 
 
@@ -34,6 +41,13 @@ def parse_ports(spec: str):
 
 
 def probe(host: str, port: int, timeout: float):
+    """Return ('open', banner) or ('no-answer', None).
+
+    Deliberately NOT distinguishing "refused" from "dropped": on this host category of Windows
+    machine (firewall / WSL NAT / AV) a refused connect does not come back as ECONNREFUSED — it
+    times out like a dropped one. Pretending to know which it was is precisely the false-negative
+    we keep paying for. What this tool can prove is: the port answered, or it did not.
+    """
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     s.settimeout(timeout)
     try:
@@ -44,12 +58,12 @@ def probe(host: str, port: int, timeout: float):
                 banner = s.recv(64)
             except Exception:
                 pass
-            return port, banner
+            return port, 'open', banner
+        return port, 'no-answer', None
     except Exception:
-        pass
+        return port, 'no-answer', None
     finally:
         s.close()
-    return None
 
 
 def main() -> int:
@@ -71,10 +85,16 @@ def main() -> int:
     ports = parse_ports(args.ports)
     started = time.time()
     open_ports = []
+    silent = 0
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         for result in pool.map(lambda p: probe(ip, p, args.timeout), ports):
-            if result is not None:
-                open_ports.append(result)
+            if result is None:
+                continue
+            port, state, banner = result
+            if state == 'open':
+                open_ports.append((port, banner))
+            else:
+                silent += 1
     elapsed = time.time() - started
 
     control = []
@@ -91,13 +111,18 @@ def main() -> int:
             {'port': p, 'banner': b.decode('utf-8', 'replace').strip()[:80]} for p, b in sorted(open_ports)
         ],
         'control': control,
+        'no_answer': silent,
         'seconds': round(elapsed, 2),
-        'coverage': f'{len(ports)} ports probed, {len(open_ports)} open, {elapsed:.1f}s'
+        'coverage': f'{len(ports)} ports probed: {len(open_ports)} answered, {silent} did not, {elapsed:.1f}s'
     }
     if args.json:
         print(json.dumps(payload, ensure_ascii=False, indent=2))
     else:
         print(payload['coverage'])
+        if silent > len(ports) * 0.9:
+            print('  ⚠ 几乎全部端口都无回应：先查路由/隧道（ip route get），并确认目标段是否可达。')
+        print('  注意：本工具只区分"有回应/无回应"。要区分"拒绝"与"丢包"用 WSL 的 nmap：')
+        print('        wsl -d Alkaid-Ubuntu -u root -- nmap -Pn -p- --min-rate 2000 <IP>')
         for row in payload['open']:
             print(f"  {row['port']:5d} open{'  ' + row['banner'] if row['banner'] else ''}")
         if control:

@@ -23,6 +23,7 @@ import { renderConstraints } from '../domain/constraint.js'
 import { wrapUntrusted, oneLine, redactSecrets, block } from '../projection/untrusted.js'
 import { classifyCommand, pathsInCommand, type ExecutionBackend, type HealthStatus } from '../exec/backend.js'
 import { platformGuard } from '../domain/platform-guard.js'
+import { checkGate, noteSend, readGate, writeGate } from './ctf-submit-gate.js'
 import { LocalBackend } from '../exec/local.js'
 import { createKaliBackend } from '../exec/ssh.js'
 import type { KaliConfig } from '../exec/kali.js'
@@ -1129,6 +1130,19 @@ export class AlkaidRuntime {
       })
       if (verdict.refused) {
         throw new Error(`refused: ${verdict.reason ?? 'the platform is out of bounds'}`)
+      }
+
+      // The submit gate lives here, not only in `ctf_flag`, because this is the layer that sees
+      // every real submission — whoever issued it. Recording an attempt in the ledger and *sending*
+      // one are different events, and rate limiting is about sends.
+      const submitPaths = pathsInCommand(input.command).join(' ')
+      const isSubmitPost =
+        /(submit|solve|flag)/i.test(submitPaths) && /\b(POST|PUT)\b|-X\s*(POST|PUT)|--data|-d\s/i.test(input.command)
+      if (isSubmitPost) {
+        const state = readGate(this.engagementDir)
+        const decision = checkGate(state, 'exec', Date.now())
+        if (!decision.ok) throw new Error(`refused: ${decision.reason ?? 'submission throttled'}`)
+        await writeGate(this.engagementDir, noteSend(state, 'exec', Date.now(), null))
       }
     }
     const decision = await this.engine.authorize({

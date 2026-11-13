@@ -99,7 +99,7 @@ Alkaid 不是另一个"会跑命令的助手"，而是一个**编排层**：它�
 **工兵**（12 个，含时钟）：`alkaid_worker_report` `alkaid_evidence_add` `alkaid_asset` `alkaid_exec_start` `alkaid_exec_output`
 `alkaid_exec_stop` `alkaid_run` `alkaid_recall` `alkaid_doctrine`，外加宿主注入的文件与检索工具。
 
-**CTF 模式追加 11 个**：`ctf_init` `ctf_clock` `ctf_challenge` `ctf_flag` `ctf_seat` `ctf_slot` `ctf_team` `ctf_writeup` `ctf_kb`
+**CTF 模式追加 12 个**：`ctf_init` `ctf_clock` `ctf_challenge` `ctf_flag` `ctf_seat` `ctf_slot` `ctf_team` `ctf_writeup` `ctf_browser` `ctf_kb`
 `ctf_tool` `ctf_dict`；CTF 工兵追加 3 个。
 
 ## 装与用
@@ -148,7 +148,7 @@ dsh plugin --profile desktop add "D:\path\to\dsh-Alkaid"
 | [docs/ctf-mode-design.md](docs/ctf-mode-design.md) | CTF 模式的域模型、工具面、知识层与自动化边界 |
 | [docs/known-limits.md](docs/known-limits.md) | 已知边界、常见问题、环境要求 |
 
-测试：`npm run verify`（类型 + 构建 + 合并 patch + 全部单元/集成测试）。当前版本 **0.20.5**。
+测试：`npm run verify`（类型 + 构建 + 合并 patch + 全部单元/集成测试）。当前版本 **0.21.0**。
 
 ## License
 

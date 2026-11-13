@@ -10,7 +10,8 @@ import {
 import { atomicWriteJson } from '../graph/lock.js'
 import { normaliseHost } from '../domain/platform-guard.js'
 import { renderWriteup, writeWriteup } from './ctf-wp.js'
-import { checkGate, noteSend, readGate, writeGate } from './ctf-submit-gate.js'
+import { checkGate, readGate, tripGate, writeGate } from './ctf-submit-gate.js'
+import { acquireLease, leaseOf, readLease, releaseLease, renewLease, writeLease } from './ctf-browser-lease.js'
 import { ENTITY_DIRS, EvidenceSchema } from '../graph/types.js'
 import { CTF_TOOLS, ctfCorpora, ctfToolCommand, listDicts, searchKb } from './ctf.js'
 import { objectSchema, tool, type AgentContext, type RuntimeFactory } from './tools.js'
@@ -512,7 +513,11 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
                   : undefined
             }
           }
-          await writeGate(rt.engagementDir, noteSend(state, challenge.id, Date.now(), String(args.platform_response ?? '') || null, options.submitLimits ?? {}))
+          // Trip on the platform's own words when the caller brought them back; the send itself is
+          // counted by the executor, which is the layer that actually posts.
+          if (typeof args.platform_response === 'string' && args.platform_response !== '') {
+            await writeGate(rt.engagementDir, tripGate(state, Date.now(), String(args.platform_response)))
+          }
         }
         const gate = submissionStop(attempts + 1)
         const verdict = args.verdict === 'accepted' || args.verdict === 'rejected' ? args.verdict : 'unknown'
@@ -615,6 +620,50 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
             : inEvidence && shape.ok
               ? 'shape and evidence look right; submit it on the platform and record the verdict'
               : 'fix the warnings before submitting — a rejected attempt costs a try'
+        }
+      }
+    ),
+    tool(
+      'ctf_browser',
+      'Take, renew or release the shared browser. Playwright is ONE MCP instance for the whole session, so two workers driving it click each other\'s buttons: acquire before you open or read a page, renew while you work, release when done. An abandoned lease expires after ten minutes, so a dead worker cannot lock the team out. If acquire fails, report `waiting` — the commander serialises the work instead of fighting for the mouse.',
+      objectSchema({
+        action: { type: 'string', enum: ['acquire', 'renew', 'release', 'status'] },
+        purpose: { type: 'string', description: 'What you need the browser for — the commander reads this to decide who goes next.' },
+        owner: { type: 'string', description: "Defaults to this session's id." }
+      }, ['action']),
+      async (args: Record<string, unknown>, exec: any) => {
+        const rt = factory.get(ctx, exec)
+        const owner = String(args.owner ?? exec?.agent?.session?.id ?? 'worker')
+        const purpose = String(args.purpose ?? 'browser work')
+        const now = Date.now()
+        const file = readLease(rt.engagementDir)
+        const action = String(args.action ?? 'status')
+
+        if (action === 'acquire') {
+          const { result, file: next } = acquireLease(file, owner, purpose, now)
+          if (next !== file) await writeLease(rt.engagementDir, next)
+          return result.ok
+            ? { ok: true, action, lease: result.lease, note: 'you hold the browser; renew every few minutes and release when done' }
+            : { ok: false, action, held_by: result.holder, refused: true, message: result.reason }
+        }
+        if (action === 'renew') {
+          const next = renewLease(file, owner, now)
+          if (next === file) throw new Error(`you do not hold the browser lease (owner: ${file.lease?.owner ?? 'none'})`)
+          await writeLease(rt.engagementDir, next)
+          return { ok: true, action, lease: next.lease }
+        }
+        if (action === 'release') {
+          const { ok, file: next } = releaseLease(file, owner, now)
+          if (!ok) throw new Error(`the lease belongs to ${file.lease?.owner ?? 'nobody'}; only the holder releases it`)
+          await writeLease(rt.engagementDir, next)
+          return { ok: true, action, released: true }
+        }
+        const current = leaseOf(file, now)
+        return {
+          action,
+          holder: current,
+          free: current === null,
+          note: current === null ? 'the browser is free' : `held by ${current.owner} for "${current.purpose}"`
         }
       }
     ),
@@ -959,6 +1008,6 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
 /** The worker's slice: read-only corpora and the whitelisted tool bridge. */
 export function ctfWorkerTools(ctx: AgentContext, factory: RuntimeFactory, options: CtfToolOptions = {}) {
   return ctfCommanderTools(ctx, factory, options).filter((t) =>
-    ['ctf_kb', 'ctf_dict', 'ctf_tool'].includes(t.name)
+    ['ctf_kb', 'ctf_dict', 'ctf_tool', 'ctf_browser'].includes(t.name)
   )
 }

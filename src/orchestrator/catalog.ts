@@ -136,6 +136,7 @@ export const CTF_COMMANDER_TOOL_NAMES = [
   'ctf_flag',
   'ctf_clock',
   'ctf_writeup',
+  'ctf_browser',
   'ctf_kb',
   'ctf_seat',
   'ctf_slot',
@@ -144,4 +145,4 @@ export const CTF_COMMANDER_TOOL_NAMES = [
   'ctf_dict'
 ] as const
 
-export const CTF_WORKER_TOOL_NAMES = ['ctf_kb', 'ctf_dict', 'ctf_tool'] as const
+export const CTF_WORKER_TOOL_NAMES = ['ctf_kb', 'ctf_dict', 'ctf_tool', 'ctf_browser'] as const
