@@ -246,6 +246,15 @@ ctf_flag ch001 "flag{...}"               # 不带 verdict = 演练；带 accepte
 
 没有的（结构性）：裸 shell、`alkaid_spawn`、`ask_user`、子代理。
 
+**团队共享（环境变量，免改配置）**
+
+```powershell
+$env:ALKAID_CTF_SLOTS_FILE = 'D:\ctf\cup\slots.json'   # 一个账本，多会话共用
+$env:ALKAID_CTF_TEAM_FILE  = 'D:\ctf\cup\team.json'    # 一个花名册
+$env:ALKAID_CTF_OPERATOR   = 'alice'                     # 我是谁（区分 mine / theirs）
+```
+行配置 `ctf.slotsFile` / `ctf.teamFile` / `ctf.operator` 优先于环境变量。
+
 **团队作战（三道护栏，都是本地状态，不碰平台）**
 
 | 场景 | 工具 | 行为 |

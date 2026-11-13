@@ -63,3 +63,29 @@ describe('verify template', () => {
     expect(text).toMatch(/counter-example/i)
   })
 })
+
+describe('team options', () => {
+  it('takes the shared ledger and roster from the environment when the row config is silent', async () => {
+    const { ctfToolOptionsOf } = await import('../../src/host/config')
+    const before = { ...process.env }
+    try {
+      process.env.ALKAID_CTF_SLOTS_FILE = 'D:/cup/slots.json'
+      process.env.ALKAID_CTF_TEAM_FILE = 'D:/cup/team.json'
+      process.env.ALKAID_CTF_OPERATOR = 'alice'
+      const fromEnv = ctfToolOptionsOf({ ctf: { enabled: true } })
+      expect(fromEnv.slotsFile).toMatch(/slots\.json$/)
+      expect(fromEnv.teamFile).toMatch(/team\.json$/)
+      expect(fromEnv.operator).toBe('alice')
+
+      // Row config still wins.
+      const fromConfig = ctfToolOptionsOf({ ctf: { enabled: true, operator: 'bob', slotsFile: 'D:/other/s.json' } })
+      expect(fromConfig.operator).toBe('bob')
+      expect(fromConfig.slotsFile).toMatch(/other/)
+    } finally {
+      for (const key of ['ALKAID_CTF_SLOTS_FILE', 'ALKAID_CTF_TEAM_FILE', 'ALKAID_CTF_OPERATOR']) {
+        if (before[key] === undefined) delete process.env[key]
+        else process.env[key] = before[key]
+      }
+    }
+  })
+})

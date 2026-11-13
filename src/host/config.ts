@@ -160,15 +160,21 @@ export function ctfEnabledOf(config: unknown): boolean {
  */
 export function ctfToolOptionsOf(config: unknown): { slotsFile?: string; teamFile?: string; operator?: string } {
   const ctf = isObject(config) && isObject(config.ctf) ? config.ctf : undefined
-  if (ctf === undefined) return {}
   const out: { slotsFile?: string; teamFile?: string; operator?: string } = {}
-  const slots = asString(ctf.slotsFile)
+  // Config first, environment second. The environment fallback exists because the alternative
+  // for a team is editing a YAML inside node_modules — which nobody does twice.
+  const slots = asString(ctf?.slotsFile) ?? envString('ALKAID_CTF_SLOTS_FILE')
   if (slots !== undefined) out.slotsFile = resolve(slots)
-  const team = asString(ctf.teamFile)
+  const team = asString(ctf?.teamFile) ?? envString('ALKAID_CTF_TEAM_FILE')
   if (team !== undefined) out.teamFile = resolve(team)
-  const operator = asString(ctf.operator)
+  const operator = asString(ctf?.operator) ?? envString('ALKAID_CTF_OPERATOR')
   if (operator !== undefined) out.operator = operator
   return out
+}
+
+function envString(name: string): string | undefined {
+  const value = process.env[name]
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined
 }
 
 /** Doctrine root from the row config, or the shared default. */
