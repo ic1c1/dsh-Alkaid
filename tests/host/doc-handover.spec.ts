@@ -7,6 +7,7 @@ import { AlkaidRuntime, rootFor, type NativeOps } from '../../src/host/runtime'
 let dir: string
 let runtime: AlkaidRuntime
 let prompts: string[]
+let dedupeRuntime: AlkaidRuntime | undefined
 
 function fakeOps(): NativeOps {
   return {
@@ -98,7 +99,10 @@ describe('P0-1 the third documentation layer', () => {
     expect(body.split('\n').length).toBeGreaterThan(3)
   })
 
-  it('tells the caller when a doc was dropped because the fact already existed', async () => {
+  it('tells the caller when a doc was dropped because the fact already existed (dedupe opt-in)', async () => {
+    // Dedupe is off by default now, so this behaviour is exercised with it switched on.
+    dedupeRuntime = new AlkaidRuntime({ root: rootFor(dir), cwd: dir, dedupeFacts: true })
+    runtime = dedupeRuntime
     const m = await mandate()
     const [intent] = await runtime.reason([{ description: 'probe twice', from: ['goal'] }])
     const dispatched = await runtime.dispatch({ intent_id: intent!.id, mandate_id: m.id, brief: 'go' }, fakeOps())

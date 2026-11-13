@@ -95,7 +95,8 @@ export type Message = z.infer<typeof MessageSchema>
 export const HintSchema = z.object({
   id: z.string().regex(/^h\d{3,}$/),
   text: z.string().min(1),
-  source: z.enum(['user', 'system']).default('user'),
+  /** `model` = a working note the agent wrote itself; it is never doctrine. */
+  source: z.enum(['user', 'system', 'model']).default('user'),
   created_at: z.string().min(1)
 })
 export type Hint = z.infer<typeof HintSchema>
@@ -150,6 +151,8 @@ export const ENTITY_DIRS = {
   effects: 'effects',
   executions: 'executions',
   constraints: 'constraints',
-  assets: 'assets'
+  assets: 'assets',
+  challenges: 'challenges',
+  submissions: 'submissions'
 } as const
 export type EntityDir = (typeof ENTITY_DIRS)[keyof typeof ENTITY_DIRS]

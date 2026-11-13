@@ -65,6 +65,8 @@ export const denyAllApprovals: ApprovalBroker = {
 
 export interface AlkaidRuntimeOptions {
   root: string
+  /** Dedupe facts by title+summary. Off by default (the base model does not dedupe). */
+  dedupeFacts?: boolean
   /** Working directory used as the cwd for local execution. */
   cwd?: string
   wake?: WakeHooks
@@ -154,6 +156,8 @@ export class AlkaidRuntime {
   private readonly approval: ApprovalBroker
   private readonly reconcileOnOpen: boolean
   private readonly preAuthorized: boolean
+  /** Fact dedupe by title+summary. Off by default: the base model does not dedupe. */
+  private readonly dedupeFacts: boolean
   private readonly local: ExecutionBackend
   private readonly kali: ExecutionBackend
   private readonly cwd: string
@@ -172,6 +176,7 @@ export class AlkaidRuntime {
     this.approval = options.approval ?? denyAllApprovals
     this.reconcileOnOpen = options.reconcileOnOpen !== false
     this.preAuthorized = options.preAuthorized !== false
+    this.dedupeFacts = options.dedupeFacts ?? process.env.ALKAID_DEDUPE_FACTS === '1'
     this.local = options.local ?? new LocalBackend()
     this.kali =
       options.kali ??
@@ -320,7 +325,24 @@ export class AlkaidRuntime {
   }
 
   /** Record a user/system hint. Hints are data, never authority. */
+  /**
+   * A working note written by the MODEL.
+   *
+   * It is stored with `source: 'model'` because that is the truth: the commander wrote it.
+   * The base model is explicit that the hint channel belongs to the human — a model-writable
+   * memory is a knowledge base, which this project removed at 0.3 and then quietly
+   * reintroduced here (a live engagement wrote ten "hints" that read like doctrine).
+   */
+  async note(text: string): Promise<{ id: string }> {
+    return this.writeHint(text, 'model')
+  }
+
+  /** Operator-supplied hint. Only the host/operator path may call this. */
   async hint(text: string, source: 'user' | 'system' = 'user'): Promise<{ id: string }> {
+    return this.writeHint(text, source)
+  }
+
+  private async writeHint(text: string, source: 'user' | 'system' | 'model'): Promise<{ id: string }> {
     const id = await this.engine.store.nextId('hint', 'h', 'hints')
     await this.engine.importEntity('hints', id, {
       id,
@@ -729,7 +751,16 @@ export class AlkaidRuntime {
     // ended with f013/f014 duplicating f008–f010, which inflates the graph and
     // makes the board read like more was learned than actually was. Identical
     // title+summary is the same conclusion, so it reuses the existing node.
-    const known = new Map((await this.engine.store.listFacts()).map((f) => [factKey(f.title, f.summary), f.id]))
+    // Dedupe is OFF by default. The base model is explicit that identical observations are
+    // informative (the same banner twice is a fact about the second probe), and a live
+    // engagement showed the cost: two payloads sharing a title were merged and the second
+    // one's doc was dropped. `ALKAID_DEDUPE_FACTS=1` restores the old behaviour for anyone
+    // who wants it, with the docs_dropped channel that goes with it.
+    const known = new Map<string, string>(
+      this.dedupeFacts
+        ? (await this.engine.store.listFacts()).map((f) => [factKey(f.title, f.summary), f.id] as const)
+        : []
+    )
     let deduped = 0
     // A fact is immutable, so when an identical observation arrives carrying a doc
     // the doc has nowhere to go: the node already exists. Dropping it silently is

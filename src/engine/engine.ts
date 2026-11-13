@@ -12,6 +12,14 @@ import { atomicWriteJson, existsPath, readJson } from '../graph/lock.js'
 import { ENTITY_DIRS, EvidenceSchema, type Evidence, type Handover, type Intent } from '../graph/types.js'
 import { classify } from '../graph/frontier.js'
 import { AssetSchema, assetKey, inferAssetType, type Asset, type AssetType } from '../domain/asset.js'
+import {
+  ChallengeSchema,
+  SubmissionSchema,
+  type Challenge,
+  type ChallengeCategory,
+  type ChallengeStatus,
+  type Submission
+} from '../domain/challenge.js'
 import { ConstraintSchema, type Constraint } from '../domain/constraint.js'
 import { actionCovers, firstOutOfScope } from '../domain/scope.js'
 import {
@@ -237,6 +245,113 @@ export class AlkaidEngine {
   async assignmentsForSession(sessionId: string): Promise<Assignment[]> {
     const all = await this.store.listEntities(ENTITY_DIRS.assignments, AssignmentSchema)
     return all.filter((a) => a.worker_session === sessionId)
+  }
+
+  // -- CTF: challenges and submission attempts --------------------------------
+
+  /**
+   * Register a challenge, or update the one with the same title.
+   *
+   * Identity is the title (as the platform prints it): a competition board is keyed by
+   * title, and a re-run of `ctf_challenge` after pulling attachments must land on the same
+   * row rather than creating a twin.
+   */
+  async upsertChallenge(input: {
+    title: string
+    category?: ChallengeCategory
+    points?: number
+    solves?: number | null
+    flag_format?: string | null
+    status?: ChallengeStatus
+    attachments?: string[]
+    target?: string | null
+    intent_id?: string | null
+    flag?: string | null
+    dropped_reason?: string | null
+  }): Promise<Challenge> {
+    const title = input.title.trim()
+    if (title === '') throw new Error('a challenge needs a title')
+    const existing = (await this.listChallenges()).find((c) => c.title === title)
+    const now = nowIso()
+    if (existing !== undefined) {
+      const next = ChallengeSchema.parse({
+        ...existing,
+        ...(input.category !== undefined ? { category: input.category } : {}),
+        ...(input.points !== undefined ? { points: input.points } : {}),
+        ...(input.solves !== undefined ? { solves: input.solves } : {}),
+        ...(input.flag_format !== undefined ? { flag_format: input.flag_format } : {}),
+        ...(input.status !== undefined ? { status: input.status } : {}),
+        ...(input.attachments !== undefined
+          ? { attachments: [...new Set([...existing.attachments, ...input.attachments])] }
+          : {}),
+        ...(input.target !== undefined ? { target: input.target } : {}),
+        ...(input.intent_id !== undefined ? { intent_id: input.intent_id } : {}),
+        ...(input.flag !== undefined ? { flag: input.flag } : {}),
+        ...(input.dropped_reason !== undefined ? { dropped_reason: input.dropped_reason } : {}),
+        updated_at: now
+      })
+      await this.store.writeEntity(ENTITY_DIRS.challenges, existing.id, next)
+      return next
+    }
+    const id = await this.store.nextId('challenge', 'ch', ENTITY_DIRS.challenges)
+    const challenge = ChallengeSchema.parse({
+      id,
+      title,
+      category: input.category ?? 'unknown',
+      points: input.points ?? 0,
+      solves: input.solves ?? null,
+      flag_format: input.flag_format ?? null,
+      status: input.status ?? 'open',
+      attachments: input.attachments ?? [],
+      target: input.target ?? null,
+      intent_id: input.intent_id ?? null,
+      flag: input.flag ?? null,
+      dropped_reason: input.dropped_reason ?? null,
+      created_at: now,
+      updated_at: now
+    })
+    await this.store.writeEntity(ENTITY_DIRS.challenges, id, challenge)
+    return challenge
+  }
+
+  async listChallenges(): Promise<Challenge[]> {
+    return this.store.listEntities(ENTITY_DIRS.challenges, ChallengeSchema)
+  }
+
+  async getChallenge(id: string): Promise<Challenge | undefined> {
+    return (await this.listChallenges()).find((c) => c.id === id)
+  }
+
+  /**
+   * Submission ledger: one row per attempt, so "why did we submit 137 times" is answerable
+   * after the competition. The reference keeps this in `exp/_submitgate/audit.jsonl`; here
+   * it is the same idea with the graph's identity.
+   */
+  async recordSubmission(entry: {
+    challenge_id: string
+    flag: string
+    verdict: 'accepted' | 'rejected' | 'unknown'
+    gate?: string | null
+  }): Promise<{ id: string; attempts: number }> {
+    const existing = await this.store.listEntities(ENTITY_DIRS.submissions, SubmissionSchema)
+    const attempts = existing.filter((s) => s.challenge_id === entry.challenge_id).length + 1
+    const id = await this.store.nextId('submission', 'sb', ENTITY_DIRS.submissions)
+    const row = SubmissionSchema.parse({
+      id,
+      challenge_id: entry.challenge_id,
+      flag: entry.flag,
+      verdict: entry.verdict,
+      gate: entry.gate ?? null,
+      attempt: attempts,
+      at: nowIso()
+    })
+    await this.store.writeEntity(ENTITY_DIRS.submissions, id, row)
+    return { id, attempts }
+  }
+
+  async listSubmissions(challengeId?: string): Promise<Submission[]> {
+    const all = await this.store.listEntities(ENTITY_DIRS.submissions, SubmissionSchema)
+    return challengeId === undefined ? all : all.filter((s) => s.challenge_id === challengeId)
   }
 
   // -- assets: the denominator behind "I checked it" -------------------------

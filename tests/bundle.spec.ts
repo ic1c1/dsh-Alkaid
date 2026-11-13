@@ -35,7 +35,15 @@ describe('bundle manifest', () => {
     expect(Array.isArray(doc)).toBe(true)
     expect(doc.length).toBe(BUNDLE_PATCH_SOURCES.length)
     const ids = doc.flatMap((entry) => entry.insert ?? []).map((row) => row.id)
-    expect(ids).toEqual(['alkaid-host', 'alkaid-web', 'preset-alkaid', 'preset-alkaid-worker'])
+    expect(ids).toEqual([
+      'alkaid-host',
+      'alkaid-web',
+      'preset-alkaid',
+      'preset-alkaid-worker',
+      // The CTF workbench is a second MODE of the same core, not a second plugin.
+      'preset-alkaid-ctf',
+      'preset-alkaid-ctf-worker'
+    ])
   })
 
   it('keeps every source layer as a readable, non-empty patch array', () => {

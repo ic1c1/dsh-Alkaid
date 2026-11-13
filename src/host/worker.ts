@@ -5,8 +5,11 @@
 // ask-user tool, and cannot delegate further — the isolation is structural, not
 // a matter of the worker's good behaviour.
 import { workerTools, RuntimeFactory, type AgentContext } from './tools.js'
+import { ctfWorkerTools } from './tools-ctf.js'
+import { ctfCorpora } from './ctf.js'
 import { WORKER_PROTOCOL_SECTION } from '../protocol/sections.js'
-import { doctrineRootOf, kaliConfigOf, precedentIndexPath, preAuthorizedOf } from './config.js'
+import { CTF_WORKER_SECTION } from '../protocol/ctf.js'
+import { ctfEnabledOf, doctrineRootOf, kaliConfigOf, precedentIndexOf, preAuthorizedOf } from './config.js'
 import { SHARED_BOOKKEEPING_TOOLS, SHARED_READ_TOOLS, WORKER_TOOL_NAMES } from '../orchestrator/catalog.js'
 
 export const name = 'alkaid-worker'
@@ -28,16 +31,17 @@ export function apply(ctx: AgentContext, config?: unknown): void {
     kaliConfig: kaliConfigOf(config),
     reconcileOnOpen: false,
     preAuthorized: preAuthorizedOf(config),
-    doctrineRoot: doctrineRootOf(config),
-    indexRoot: precedentIndexPath()
+    doctrineRoot: ctfEnabledOf(config) ? ctfCorpora().doctrine : doctrineRootOf(config),
+    indexRoot: precedentIndexOf(config)
   })
-  for (const definition of workerTools(ctx, factory)) {
+  const definitions = ctfEnabledOf(config) ? [...workerTools(ctx, factory), ...ctfWorkerTools(ctx, factory)] : workerTools(ctx, factory)
+  for (const definition of definitions) {
     ctx.tools.register(definition)
   }
   ctx.get('systemPrompt')?.section?.({
     name: 'alkaid:worker',
     order: 490,
-    text: WORKER_PROTOCOL_SECTION
+    text: ctfEnabledOf(config) ? CTF_WORKER_SECTION : WORKER_PROTOCOL_SECTION
   })
   // A worker may never reach a control tool, whatever else gets mounted.
   //

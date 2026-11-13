@@ -154,7 +154,33 @@ describe('P3 structured control loop', () => {
     expect(board.frontier.available.map((i) => i.id)).toContain(intent!.id)
   })
 
-  it('an identical observation reuses the existing fact instead of cloning it', async () => {
+  it('keeps an identical observation as its own fact by default (the base does not dedupe)', async () => {
+    const m = await mandate()
+    const [intent] = await runtime.reason([{ description: 'fingerprint', from: ['goal'] }])
+    const dispatched = await runtime.dispatch({ intent_id: intent!.id, mandate_id: m.id, brief: 'banner' }, fakeOps())
+    const first = await runtime.report({
+      assignment_id: dispatched.assignment.id,
+      kind: 'progress',
+      text: 'banner',
+      facts: [{ title: 'Apache version', summary: 'Apache/2.4.7 (Ubuntu)' }]
+    })
+    const second = await runtime.report({
+      assignment_id: dispatched.assignment.id,
+      kind: 'progress',
+      text: 'banner again',
+      facts: [{ title: 'Apache version', summary: 'Apache/2.4.7 (Ubuntu)' }]
+    })
+    // Two probes are two observations: the same banner seen twice is a fact about the
+    // second probe, and a title collision must never absorb a second payload's doc.
+    expect(second.fact_ids).not.toEqual(first.fact_ids)
+    expect(second.deduped).toBe(0)
+    expect((await runtime.board()).facts).toHaveLength(2)
+  })
+
+  it('can still dedupe when explicitly asked', async () => {
+    // Opt-in only: ALKAID_DEDUPE_FACTS=1 (or options.dedupeFacts) restores the old
+    // behaviour for anyone who wants it, with the docs_dropped channel that goes with it.
+    runtime = new AlkaidRuntime({ root: rootFor(dir), cwd: dir, dedupeFacts: true })
     const m = await mandate()
     const [intent] = await runtime.reason([{ description: 'fingerprint', from: ['goal'] }])
     const dispatched = await runtime.dispatch({ intent_id: intent!.id, mandate_id: m.id, brief: 'banner' }, fakeOps())

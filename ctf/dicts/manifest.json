@@ -1,0 +1,220 @@
+{
+ "generatedAt": "2026-10-22T04:55:52.963Z",
+ "sourceRoot": "D:\\dictionary",
+ "totalFiles": 17,
+ "totalLines": 428322,
+ "totalBytes": 8928102,
+ "files": [
+  {
+   "name": "passwords/top-weak.txt",
+   "category": "passwords",
+   "lines": 18026,
+   "bytes": 187117,
+   "sha256": "5973a0d27b7fc5e8ed683c51790fd0409f0641a49b93126f9b48dcfb08687a09",
+   "sources": [
+    "弱口令/一万常用弱口令.txt",
+    "弱口令/basic认证弱口令.txt",
+    "弱口令/password3000.txt",
+    "弱口令/passwd字典.txt",
+    "弱口令/后台密码精简版.txt",
+    "弱口令/admin_weak_passwords.txt"
+   ]
+  },
+  {
+   "name": "passwords/users.txt",
+   "category": "passwords",
+   "lines": 9849,
+   "bytes": 71403,
+   "sha256": "35fd52206c7b4cbcda913a54d0229192ed9e0cd12f720b27f3c1eae108ab4eea",
+   "sources": [
+    "弱口令/user9000.txt",
+    "弱口令/user500.txt",
+    "弱口令/最好的账号500.txt",
+    "弱口令/username字典.txt",
+    "字符字典/用户名o密码字典/TOP用户名-web管理账户.txt",
+    "字符字典/用户名o密码字典/TOP用户名-服务组默认用户名.txt"
+   ]
+  },
+  {
+   "name": "passwords/names-cn.txt",
+   "category": "passwords",
+   "lines": 10000,
+   "bytes": 88653,
+   "sha256": "ec6556f3a2ef091b951f76a4f6c2e5e54544ad97b42ccfac04144e99b3012590",
+   "sources": [
+    "字符字典/用户名o密码字典/top7000姓名全拼字典.txt",
+    "字符字典/用户名o密码字典/H4-中文名1k3.txt"
+   ]
+  },
+  {
+   "name": "web/paths-top.txt",
+   "category": "web",
+   "lines": 20000,
+   "bytes": 619323,
+   "sha256": "f9ced3a6441d30b9b04864db27290e7ad669822c0c1d62a579fe2815adef386b",
+   "sources": [
+    "各种语言字典(评分制)/web路径字典/aspx后缀参数路径_top10万.txt",
+    "各种语言字典(评分制)/web路径字典/php后缀参数路径_top30万.txt",
+    "各种语言字典(评分制)/web路径字典/JSP后缀参数路径-top2万.TXT",
+    "各种语言字典(评分制)/web路径字典/路径.txt"
+   ]
+  },
+  {
+   "name": "web/paths-full.txt",
+   "category": "web",
+   "lines": 120000,
+   "bytes": 2808574,
+   "sha256": "801f4fa980f2dcc16b0632a80d0585321101e84abb9a94e9e26429a0ebc93ad3",
+   "sources": [
+    "各种语言字典(评分制)/web路径字典/路径.txt",
+    "各种语言字典(评分制)/web路径字典/aspx后缀参数路径_top10万.txt",
+    "各种语言字典(评分制)/web路径字典/php后缀参数路径_top30万.txt",
+    "各种语言字典(评分制)/web路径字典/JSP后缀参数路径-top2万.TXT"
+   ]
+  },
+  {
+   "name": "web/php-paths.txt",
+   "category": "web",
+   "lines": 40000,
+   "bytes": 1733792,
+   "sha256": "19381d82f066e444aca9dd613f8a7ff41feece16207f52339433267872b1e482",
+   "sources": [
+    "各种语言字典(评分制)/web路径字典/php后缀参数路径_top30万.txt"
+   ]
+  },
+  {
+   "name": "web/sensitive-files.txt",
+   "category": "web",
+   "lines": 21154,
+   "bytes": 303766,
+   "sha256": "731dc72dc35da942859b89d582e8020f777db4c369eb9381444e5f6aedf8d7c8",
+   "sources": [
+    "filelak/H3-5w敏感文件.txt",
+    "filelak/H2-100.txt",
+    "filelak/敏感关键字字典.txt",
+    "接口字典_敏感信息/信息泄露大全已去重.txt",
+    "接口字典_敏感信息/信息泄露字典.txt"
+   ]
+  },
+  {
+   "name": "web/params.txt",
+   "category": "web",
+   "lines": 15408,
+   "bytes": 110288,
+   "sha256": "961bf9da7e9a49c65a1108522fa488ae16af3c0b7750db47c45d266687b739e0",
+   "sources": [
+    "参数字典/关键词字典pro.txt",
+    "参数字典/参数关键字.txt",
+    "参数字典/问号参数.txt",
+    "字符字典/用户名o密码字典/7W_Parameters.txt"
+   ]
+  },
+  {
+   "name": "web/backup-files.txt",
+   "category": "web",
+   "lines": 2878,
+   "bytes": 28994,
+   "sha256": "ba09adf5c383a084a35567d2ce699fb57e7e0ef97fda57593ae313305ecb31b1",
+   "sources": [
+    "备份文件字典/备份文件-2000-v2.0.txt",
+    "备份文件字典/备份文件-后缀名-v2.0.txt",
+    "备份文件字典/备份文件-文件名-v2.0.txt",
+    "接口字典_敏感信息/备份文件字典.txt"
+   ]
+  },
+  {
+   "name": "payloads/sqli.txt",
+   "category": "payloads",
+   "lines": 583,
+   "bytes": 7287,
+   "sha256": "0c375b70a1647d092e4a975fc6aaefa2fdbc16b06066b16549f22956c3624e56",
+   "sources": [
+    "SQL注入/FUZZ_字典.txt",
+    "SQL注入/SQL注入登录绕过.txt",
+    "SQL注入/sql过滤字典.txt",
+    "SQL注入/万能密码字典.txt",
+    "SQL注入/报错注入查库名.txt",
+    "ctf/sqli.txt"
+   ]
+  },
+  {
+   "name": "payloads/ssti.txt",
+   "category": "payloads",
+   "lines": 293,
+   "bytes": 19601,
+   "sha256": "9052606b1dcd4e22664e7d95c9836a56fc26e6aa0e2d6808d9a4633a34700e9a",
+   "sources": [
+    "ssti字典/ssti_fuzz.txt"
+   ]
+  },
+  {
+   "name": "payloads/rce.txt",
+   "category": "payloads",
+   "lines": 228,
+   "bytes": 4782,
+   "sha256": "fa663f90b1891c507af7e6ae2952cbb4a3cfb9aac18ade8dc4cdcbde9d86ea03",
+   "sources": [
+    "命令执行字典/RCE命令执行拼接字典.txt"
+   ]
+  },
+  {
+   "name": "payloads/headers.txt",
+   "category": "payloads",
+   "lines": 225,
+   "bytes": 15585,
+   "sha256": "16d5f65287710ff9a89db68f164a777e96727e7601e38d9de6e31557d80914ee",
+   "sources": [
+    "请求头字典/ip绕过头.txt",
+    "请求头字典/log4j2请求头字典.txt",
+    "请求头字典/搜索引擎UA请求头(用于waf白名单).txt"
+   ]
+  },
+  {
+   "name": "service/shiro-keys.txt",
+   "category": "service",
+   "lines": 100000,
+   "bytes": 2500012,
+   "sha256": "54b9dc1fc200e3971b586794f2c5ed15b4d78257eb458358e4cd284359cd45b1",
+   "sources": [
+    "服务&中间件字典/shiro_keys_10w.txt"
+   ]
+  },
+  {
+   "name": "service/middleware.txt",
+   "category": "service",
+   "lines": 4053,
+   "bytes": 133375,
+   "sha256": "cac4b4677272b733a4c01f6440f9584607b92e64a9dfb248caa445af4be0223d",
+   "sources": [
+    "服务&中间件字典/tomcat.txt",
+    "服务&中间件字典/cgis.txt",
+    "服务&中间件字典/weblogic.txt",
+    "服务&中间件字典/SpringBoot.txt",
+    "服务&中间件字典/jboss.txt",
+    "服务&中间件字典/axis.txt",
+    "服务&中间件字典/apache.txt",
+    "服务&中间件字典/iis.txt"
+   ]
+  },
+  {
+   "name": "brute/short-3.txt",
+   "category": "brute",
+   "lines": 15625,
+   "bytes": 62500,
+   "sha256": "dc8f4378a6080b5b450dd4a44b492b90f337b3609899b15e33822968016d58e1",
+   "sources": [
+    "字符字典/纯3字符字典15000.txt"
+   ]
+  },
+  {
+   "name": "brute/short-4.txt",
+   "category": "brute",
+   "lines": 50000,
+   "bytes": 233050,
+   "sha256": "87954df76b5f45715f28ff8ec90e8cb174b697cb77d2903b39f3ec7f2feec246",
+   "sources": [
+    "字符字典/纯字符-长度4-字符路径字典.txt"
+   ]
+  }
+ ]
+}

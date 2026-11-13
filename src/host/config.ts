@@ -119,11 +119,36 @@ export function defaultDoctrineRoot(): string {
  *
  * It is a CACHE, not a store: everything in it can be rebuilt from the engagement
  * directories, and it is written by the runtime (never authored by the model).
+ *
+ * OFF by default. The base model is strictly per-project, and a default-on cross-project
+ * recall is a knowledge base wearing a cache's clothes — a worker in engagement B would
+ * silently reason from engagement A's conclusions. Opt in per installation with
+ * `ALKAID_INDEX_PATH` (or `index.root` in the row config).
  */
-export function precedentIndexPath(): string {
+export function precedentIndexPath(): string | null {
   const env = process.env.ALKAID_INDEX_PATH
   if (typeof env === 'string' && env.trim() !== '') return resolve(env.trim())
-  return join(dshHomeOf(), 'alkaid-engagements.json')
+  return null
+}
+
+/** `index.root` from the row config, else the opt-in default. */
+export function precedentIndexOf(config: unknown): string | null {
+  if (isObject(config) && isObject(config.index)) {
+    const root = asString(config.index.root)
+    if (root !== undefined) return resolve(root)
+  }
+  return precedentIndexPath()
+}
+
+/**
+ * Is this row the CTF workbench?
+ *
+ * CTF is a MODE, not a second plugin: same core, plus the challenge board, the flag gate and
+ * the corpora. Its preset sets `ctf.enabled: true`; the penetration presets leave it off, so
+ * neither surface carries the other's tools.
+ */
+export function ctfEnabledOf(config: unknown): boolean {
+  return isObject(config) && isObject(config.ctf) && config.ctf.enabled === true
 }
 
 /** Doctrine root from the row config, or the shared default. */

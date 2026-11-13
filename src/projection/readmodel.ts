@@ -4,6 +4,7 @@ import { existsPath } from '../graph/lock.js'
 import { classify } from '../graph/frontier.js'
 import { EvidenceSchema, HintSchema } from '../graph/types.js'
 import type { AlkaidEngine } from '../engine/engine.js'
+import { summariseChallenges } from '../domain/challenge.js'
 import { renderConstraints } from '../domain/constraint.js'
 import { oneLine } from './untrusted.js'
 
@@ -81,6 +82,17 @@ export interface BoardView {
    * heuristics, so they are on the board every turn rather than buried in the graph.
    */
   constraints: string
+  /**
+   * Competition scoreboard, computed from registered challenges. `null` outside CTF mode
+   * (no challenges registered), so the penetration board does not grow a dead field.
+   */
+  challenges: {
+    total: number
+    by_status: Record<string, number>
+    solved_points: number
+    solved_by_category: Record<string, number>
+    hanging: { id: string; title: string; category: string; points: number }[]
+  } | null
   /**
    * Asset test coverage, computed — never self-reported.
    *
@@ -177,6 +189,7 @@ export async function buildBoard(engine: AlkaidEngine, recovered: string[] = [])
       status: 'absent',
       schema_version: 0,
       constraints: '',
+      challenges: null,
       coverage: { denominator: 0, tested: 0, pct: null, by_type: [], untested: [], untested_total: 0 },
       frontier: emptyFrontier(),
       assignments: [],
@@ -214,6 +227,7 @@ export async function buildBoard(engine: AlkaidEngine, recovered: string[] = [])
         has_doc: (i.doc ?? '').length > 0
       }))
   const constraints = await engine.listConstraints()
+  const challengeRows = await engine.listChallenges()
   const assets = await engine.listAssets()
   const [assignments, reports, effects, executions, evidence, hints] = await Promise.all([
     engine.listAssignments(),
@@ -272,6 +286,7 @@ export async function buildBoard(engine: AlkaidEngine, recovered: string[] = [])
       facts: r.facts
     })),
     constraints: renderConstraints(constraints),
+    challenges: challengeRows.length === 0 ? null : summariseChallenges(challengeRows),
     coverage: coverageOf(assets, facts),
     hints: hints.slice(-10).map((h) => ({
       id: h.id,

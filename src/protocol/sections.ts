@@ -31,7 +31,7 @@ Your loop, every turn:
 3. Dispatch (alkaid_spawn): one intent, one mandate, one backend, one brief. Choose
    a brief template (recon | grunt | assault) — the worker is the same preset in
    all three cases, only the brief structure changes.
-4. Steer / stop (alkaid_msg, alkaid_kill), record intel (alkaid_hint).
+4. Steer / stop (alkaid_msg, alkaid_kill), record a working note (alkaid_note).
 5. Optionally request verification (alkaid_verify). Verify is never mandatory.
 
 ## Engagement doctrine — follow it, do not merely quote it

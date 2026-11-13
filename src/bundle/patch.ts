@@ -19,7 +19,10 @@
 export const BUNDLE_PATCH_SOURCES = [
   './cordis.patch.yml',
   './presets/alkaid.patch.yml',
-  './presets/alkaid-worker.patch.yml'
+  './presets/alkaid-worker.patch.yml',
+  // CTF workbench: same core, different corpus and tool surface (see docs/ctf-mode-design.md).
+  './presets/alkaid-ctf.patch.yml',
+  './presets/alkaid-ctf-worker.patch.yml'
 ] as const
 
 /** The single file `package.json` declares as `dsh.bundle.patch`. */

@@ -169,6 +169,34 @@ fact / intent 各多一层可选 `doc`（正文：原始输出、确切 payload�
 
 新增的都是**只读或非执行**能力，`isExecutionTool` 的拒绝集合未变（`bash/pwsh/read/write/glob/grep/web_*/subagent/worktree/mcp__*`）。`alkaid_recall` / `alkaid_doctrine` / `alkaid_doc` / `alkaid_handover` 都不接触目标、不执行命令。结构不变量由 `tests/orchestrator/isolation.spec.ts` 继续守护：两个角色工具面仍然互斥，唯一的交集是显式声明的 `SHARED_READ_TOOLS`。
 
+## CTF 模式（0.8.0）
+
+一个插件，两个模式：`ctf.enabled: true` 的行挂上 CTF 工具面与 CTF 语料，其余完全相同。
+
+```
+preset-alkaid-ctf          → alkaid-commander  (config.ctf.enabled)
+                             persona + tool-ask-user + tool-web
+preset-alkaid-ctf-worker   → alkaid-worker     (config.ctf.enabled)
+                             tool-fs + tool-fs-search
+```
+
+| 层 | 渗透模式 | CTF 模式 |
+|---|---|---|
+| 编排单位 | intent | intent + **challenge 实体**（`challenges/`） |
+| 授权 | mandate（客户范围，逐命令） | mandate 全开（`targets: ['*']`，`strength: exploit`） |
+| 军规 | 27 条（授权/报告/覆盖度） | 一段（比赛纪律 + 按需语料） |
+| 工具 | 17 + 5 | 追加 `ctf_init` `ctf_challenge` `ctf_flag` `ctf_kb` `ctf_slot` `ctf_tool` `ctf_dict` |
+| 收口 | 事实 + 证据 + 覆盖度 | 事实 + 逐字证据 + `submissions/` 台账 |
+
+**为什么 mandate 不取消**：执行前端点比对、审计链、审批通道都挂在 mandate 上，取消它等于为 CTF
+另起一套执行路径。CTF 只是把它的范围写成「全部」——可见、可审、可撤回。
+
+**为什么题目是实体而不是事实**：事实不可变、只增不改；题目有状态机（open → solving → solved /
+blocked / dropped）和分值，需要就地更新与统计。把它塞进事实会让「还剩什么」变成读一串历史。
+
+**为什么题库不进 recall 索引**：13MB / 459 篇，进 BM25 会把每一次召回都拖慢并稀释。题库走
+`ctf_kb` 的关键词命中（返回行号与片段），本机安装在 `~/.dsh/alkaid-ctf-kb`，不随包分发。
+
 ## 会话与交战的绑定（为什么工兵开在交战目录里）
 
 两个参考实现都靠同一条不变量：**交战目录就是会话的工作目录**——dsh-prism 用 cwd 下的

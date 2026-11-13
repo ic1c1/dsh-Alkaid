@@ -7,7 +7,7 @@ export const COMMANDER_TOOL_NAMES = [
   'alkaid_board',
   'alkaid_init',
   'alkaid_reason',
-  'alkaid_hint',
+  'alkaid_note',
   'alkaid_spawn',
   'alkaid_peek',
   'alkaid_msg',

@@ -100,3 +100,14 @@ Alkaid 的全部领域状态落在**会话工作目录**下的 `<cwd>/.alkaid/`�
 - **不可变**：fact 与 mandate 同 ID 二次写入被拒绝；更正以新节点与关系表达（`doc` 也因此不能事后补写）。
 - **引用完整性**：`from / to / evidence / claimed_by / mandate_id / assignment_id / intent_id` 必须指向存在实体，否则写入被拒。
 - **schema 迁移**：`project.json` 携带 `schema_version`，旧版本经 `src/domain/migrate.ts` 显式升级后再校验。v1 → v2 只增加**可选带默认值**的字段（`doc` / `deadline_at` / `brief` / `template` / `timebox_ms` / `handover.json`），读取时由 zod 补齐，不重写既有节点。
+
+## CTF 实体（0.8.0）
+
+| 目录 | 实体 | 说明 |
+|---|---|---|
+| `challenges/` | `chNNN` | 题目：标题（身份）、方向、分值、解出数、公告 flag 格式、附件路径、靶机、状态、`intent_id`、`flag`（从事实复制，不是主副本） |
+| `submissions/` | `sbNNN` | 每次交旗尝试：flag 原文、平台判定、闸门档位、第几次、时间 |
+
+`assets/`（资产）与 `constraints/`（操作约束）在 0.6/0.7 引入，同样只增不改。
+
+`ctf-slots.json` 放在交战根下而不是实体目录里：容器租约**会过期**，它不是知识。

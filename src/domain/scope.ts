@@ -113,6 +113,10 @@ export function targetInScope(candidate: string, scope: readonly string[]): bool
   const asIp = ipv4ToInt(value)
   for (const entryRaw of scope) {
     const entry = normalize(entryRaw)
+    // `*` = every target. A competition has no scope boundary, and pretending otherwise
+    // makes the worker refuse its own challenge instance. It is visible in the mandate, so
+    // it stays the operator's decision rather than a silent default.
+    if (entry === '*') return true
     if (entry === value) return true
     if (asIp !== null && entry.includes('/') && ipv4InCidr(value, entry)) return true
     if (entry.startsWith('*.')) {
