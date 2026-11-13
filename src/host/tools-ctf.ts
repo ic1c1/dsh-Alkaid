@@ -8,6 +8,7 @@ import {
   submissionStop
 } from '../domain/challenge.js'
 import { atomicWriteJson } from '../graph/lock.js'
+import { normaliseHost } from '../domain/platform-guard.js'
 import { ENTITY_DIRS, EvidenceSchema } from '../graph/types.js'
 import { CTF_TOOLS, ctfCorpora, ctfToolCommand, listDicts, searchKb } from './ctf.js'
 import { objectSchema, tool, type AgentContext, type RuntimeFactory } from './tools.js'
@@ -156,7 +157,13 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
             enum: ['delete', 'keep', 'unknown'],
             description: 'What happens to instances at the session boundary: delete (destroyed), keep, or unknown.'
           },
-          grace_seconds: { type: 'number', description: 'Platform grace period after a session ends.' }
+          grace_seconds: { type: 'number', description: 'Platform grace period after a session ends.' },
+          platform: {
+            type: 'array',
+            items: { type: 'string' },
+            description:
+              'Competition platform hosts or URLs (scoreboard / submission API / instance manager). Recorded so the platform can be put out of bounds structurally: read and submit and instance management stay allowed, anything that looks like attacking it is refused.'
+          }
         },
         ['competition']
       ),
@@ -167,17 +174,21 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
         const goal = typeof args.goal === 'string' && args.goal.trim() !== '' ? args.goal.trim() : 'solve the challenges'
         const deadline = typeof args.deadline === 'string' && args.deadline.trim() !== '' ? args.deadline.trim() : null
         await rt.init(competition, goal, `CTF: ${competition}`, deadline)
+        const project = await rt.engine.store.loadProject()
         const sessions = Array.isArray(args.sessions)
           ? (args.sessions as { start?: unknown; end?: unknown }[])
               .filter((row) => typeof row?.start === 'string' && typeof row?.end === 'string')
               .map((row) => ({ start: String(row.start), end: String(row.end) }))
           : []
-        if (sessions.length > 0 || typeof args.session_end_mode === 'string') {
+        if (sessions.length > 0 || typeof args.session_end_mode === 'string' || Array.isArray(args.platform)) {
           await rt.engine.store.setCompetition({
             sessions,
             session_end_mode:
               args.session_end_mode === 'delete' || args.session_end_mode === 'keep' ? args.session_end_mode : 'unknown',
-            grace_seconds: typeof args.grace_seconds === 'number' ? Math.max(0, Math.trunc(args.grace_seconds)) : 0
+            grace_seconds: typeof args.grace_seconds === 'number' ? Math.max(0, Math.trunc(args.grace_seconds)) : 0,
+            hosts: Array.isArray(args.platform)
+              ? (args.platform as unknown[]).map((h) => normaliseHost(String(h))).filter((h) => h !== '')
+              : (project.competition?.hosts ?? [])
           })
         }
         const mandate = await rt.engine.createMandate({

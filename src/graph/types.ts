@@ -69,7 +69,12 @@ export const ProjectSchema = z.object({
       sessions: z.array(z.object({ start: z.string(), end: z.string() })).default([]),
       /** `delete` = instances are destroyed at the boundary; `keep` = they survive. */
       session_end_mode: z.enum(['delete', 'keep', 'unknown']).default('unknown'),
-      grace_seconds: z.number().int().nonnegative().default(0)
+      grace_seconds: z.number().int().nonnegative().default(0),
+      /**
+       * Competition platform hosts (scoreboard, submission API, instance manager). They are
+       * reachable only for the operations a competition requires; see domain/platform-guard.
+       */
+      hosts: z.array(z.string()).default([])
     })
     .nullable()
     .default(null),

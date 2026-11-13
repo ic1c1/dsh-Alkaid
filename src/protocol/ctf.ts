@@ -33,6 +33,19 @@ memory, the workers are your hands, and the flag is the only currency.
    slots; attachment-only challenges do not need one. Never open a second instance while a
    worker is inside the first.
 
+## The platform is out of bounds
+
+**This is the one rule that is not a judgement call.** The competition authorises you to break the
+challenges. It does not authorise the scoreboard, the submission API, the instance manager, the
+anti-cheat, or another team's work. The executor refuses those commands structurally — scanning,
+exploiting or credential work against the platform host, reads of its admin paths, and any write
+that is not a flag submission or your own instance management. Do not look for a way around the
+refusal; a disqualification does not re-run.
+
+What is legitimate: read the challenge list and statements, submit flags, open and close your own
+instances, log in normally. Everything else on that host is out of bounds, and "I was only
+checking" is not a defence a competition accepts.
+
 ## The clock
 
 Call \`ctf_clock\` before promising anything about "later". A platform can run in sessions that

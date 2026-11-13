@@ -21,7 +21,8 @@ import {
 } from '../projection/readmodel.js'
 import { renderConstraints } from '../domain/constraint.js'
 import { wrapUntrusted, oneLine, redactSecrets, block } from '../projection/untrusted.js'
-import { classifyCommand, type ExecutionBackend, type HealthStatus } from '../exec/backend.js'
+import { classifyCommand, pathsInCommand, type ExecutionBackend, type HealthStatus } from '../exec/backend.js'
+import { platformGuard } from '../domain/platform-guard.js'
 import { LocalBackend } from '../exec/local.js'
 import { createKaliBackend } from '../exec/ssh.js'
 import type { KaliConfig } from '../exec/kali.js'
@@ -918,6 +919,23 @@ export class AlkaidRuntime {
     // the ones a caller remembered to declare. Until this existed, `targets` was
     // a declarative list with no effect on what actually ran.
     const targets = targetsInCommand(input.command)
+    // The competition platform is out of bounds, and this check sits BEFORE authorisation on
+    // purpose: no mandate, no standing authorization and no operator approval can widen it.
+    // Attacking the scoreboard is a disqualification, not a failed exploit.
+    const project = await this.engine.store.loadProject()
+    const platformHosts = project.competition?.hosts ?? []
+    if (platformHosts.length > 0) {
+      const verdict = platformGuard({
+        platformHosts,
+        targets,
+        action,
+        paths: pathsInCommand(input.command),
+        commandText: input.command
+      })
+      if (verdict.refused) {
+        throw new Error(`refused: ${verdict.reason ?? 'the platform is out of bounds'}`)
+      }
+    }
     const decision = await this.engine.authorize({
       assignment_id: assignment.id,
       action,

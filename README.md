@@ -118,6 +118,7 @@ dsh plugin --profile desktop add "D:\path\to\dsh-Alkaid"
 ## 边界
 
 - 不替代判断：它把执行与记账从模型身上拿走，但目标选择、利用构造、结论仍由模型给出、由你拍板。
+- 不攻击比赛平台：登记平台主机后，对它的扫描、利用、凭据类动作与平台管理路径的读取在执行前被拒绝，且不可通过放宽授权解除。比赛授权的是题目，不是记分板。
 - 不读平台网页：插件内没有浏览器客户端。需要看平台时由工兵通过环境里已有的浏览器 MCP 读取，
   再把结果结构化登记。
 - 不做跨作业记忆：默认只读本次作业的图与人类维护的教条，历史作业需显式开启派生索引。
@@ -143,7 +144,7 @@ dsh plugin --profile desktop add "D:\path\to\dsh-Alkaid"
 | [docs/ctf-mode-design.md](docs/ctf-mode-design.md) | CTF 模式的域模型、工具面、知识层与自动化边界 |
 | [docs/known-limits.md](docs/known-limits.md) | 已知边界、常见问题、环境要求 |
 
-测试：`npm run verify`（类型 + 构建 + 合并 patch + 全部单元/集成测试）。当前版本 **0.10.3**。
+测试：`npm run verify`（类型 + 构建 + 合并 patch + 全部单元/集成测试）。当前版本 **0.10.4**。
 
 ## License
 
