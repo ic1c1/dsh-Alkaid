@@ -99,3 +99,36 @@ describe('the presets mount what the roster needs', () => {
     expect(blockOf(bundle, 'preset-alkaid-ctf-worker')).toMatch(/tool-web/)
   })
 })
+
+describe('a worker cannot delegate further', () => {
+  it('does not mount the host subagent tool in either worker preset', async () => {
+    for (const file of ['presets/alkaid-worker.patch.yml', 'presets/alkaid-ctf-worker.patch.yml']) {
+      const text = await readFile(file, 'utf8')
+      // Only comment lines may mention it; a mount would appear as `- id: ...` with a plugin name.
+      const mounted = text
+        .split('\n')
+        .filter((line) => !line.trim().startsWith('#'))
+        .filter((line) => /tool-subagent|dsh-tool-subagent/.test(line))
+      expect(mounted, file).toEqual([])
+    }
+  })
+
+  it('asks the host for depth 1, so even a mounted tool would refuse', async () => {
+    const source = await readFile('src/host/tools.ts', 'utf8')
+    // The spawn request carries `maxDepth: 1`; the host's subagent tool then reports
+    // "remaining levels 0" to a worker at depth 1 and refuses.
+    expect(source).toMatch(/maxDepth:\s*1/)
+  })
+
+  it('tells the worker not to delegate, in the brief it receives', async () => {
+    const { renderWorkerBrief } = await import('../../src/host/runtime')
+    const brief = renderWorkerBrief({
+      assignmentId: 'a001',
+      intentId: 'i001',
+      description: 'probe',
+      brief: 'do the thing',
+      mandateId: 'md001'
+    })
+    expect(brief).toMatch(/Do not spawn further subagents/)
+  })
+})
