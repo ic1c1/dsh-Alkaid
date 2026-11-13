@@ -199,13 +199,12 @@ describe('external occupancy', () => {
   })
 })
 
-describe('the attempt budget the statement states', () => {
-  it('spends it and then refuses, without ever counting a dry run', async () => {
+describe('the attempt budget', () => {
+  it('spends a stated budget, counts no dry run, and refuses once it is gone', async () => {
     await call(tools, 'ctf_challenge', { title: 'one shot', points: 500, attempt_limit: 1 }, 'sess-a')
 
     // A dry run is our own gate: it must not consume the single attempt.
     const dry = await call(tools, 'ctf_flag', { challenge_id: 'ch001', flag: 'flag{x}', dry_run: true }, 'sess-a')
-    expect(dry.ok).toBe(false) // still warns: the flag is not in our evidence
     expect(dry.sent).toBe(false)
 
     // The real one needs to be reproduced, because it is the last of one.
@@ -217,19 +216,35 @@ describe('the attempt budget the statement states', () => {
 
     const exhausted = await call(tools, 'ctf_flag', { challenge_id: 'ch001', flag: 'flag{x}', reproduced: true }, 'sess-a')
     expect(exhausted.quota_exhausted).toBe(true)
-    expect(exhausted.message).toMatch(/stated budget of 1 attempt/)
+    expect(exhausted.escalate.ask).toMatch(/no attempts left/)
   })
 
-  it('refuses a second attempt while the stated budget was never recorded', async () => {
-    await call(tools, 'ctf_challenge', { title: 'unrecorded', points: 100 }, 'sess-a')
+  it('allows submissions freely while the statement states no limit', async () => {
+    await call(tools, 'ctf_challenge', { title: 'unstated', points: 100 }, 'sess-a')
     const first = await call(tools, 'ctf_flag', { challenge_id: 'ch001', flag: 'flag{y}' }, 'sess-a')
-    // The first one is allowed, with a warning that the budget is still unknown.
+    expect(first.ok).toBe(false) // only because the flag is not in our evidence
     expect(first.budget_unknown).toBe(true)
-    expect(first.warnings.join(' ')).toMatch(/attempt budget unknown/)
-
     const second = await call(tools, 'ctf_flag', { challenge_id: 'ch001', flag: 'flag{y}' }, 'sess-a')
-    expect(second.budget_unknown).toBe(true)
-    expect(second.ok).toBe(false)
-    expect(second.message).toMatch(/budget stated in the statement was never recorded/)
+    // No refusal for being unknown: the operator's default is "submit freely".
+    expect(second.quota_exhausted).toBeUndefined()
+    expect(second.needs_reproduction).toBeUndefined()
+  })
+
+  it('stops and asks the operator the moment a finite budget turns up', async () => {
+    await call(tools, 'ctf_challenge', { title: 'surprise budget', points: 200 }, 'sess-a')
+    // The platform's first response reveals two attempts left.
+    const learned = await call(
+      tools,
+      'ctf_flag',
+      { challenge_id: 'ch001', flag: 'flag{z}', attempts_remaining: 2 },
+      'sess-a'
+    )
+    expect(learned.limit_discovered).toBe(true)
+    expect(learned.escalate.ask).toMatch(/finite budget/)
+    // Inferred total = remaining + already sent, and it is on the record now.
+    const challenge = await runtime.engine.getChallenge('ch001')
+    expect(challenge?.attempt_limit).toBe(3)
+    expect(challenge?.quota_source).toBe('response')
+    expect(challenge?.attempts_remaining).toBe(2)
   })
 })

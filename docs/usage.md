@@ -246,18 +246,21 @@ ctf_flag ch001 "flag{...}"               # 不带 verdict = 演练；带 accepte
 
 没有的（结构性）：裸 shell、`alkaid_spawn`、`ask_user`、子代理。
 
-**提交次数（题面写了就必须登记）**
+**提交次数（默认允许；一旦发现有限就问你）**
 
 ```jsonc
-ctf_challenge({ title: "…", attempt_limit: 3 })     // 题面的"可提交 3 次"
+ctf_challenge({ title: "…", attempt_limit: 3 })     // 题面写了就登记
 ctf_flag({ challenge_id: "ch001", flag: "…", dry_run: true })   // 演练：记为未发送，不耗次数
-ctf_flag({ challenge_id: "ch001", flag: "…", verdict: "rejected" })  // 真交一次，剩 2
+ctf_flag({ challenge_id: "ch001", flag: "…", verdict: "rejected" })  // 真交一次
+ctf_flag({ challenge_id: "ch001", flag: "…", attempts_remaining: 2 })  // 平台回报的剩余次数
 ```
 
-- 只有"真的发出去"的提交才消耗次数；`dry_run` 不算
-- 只剩一次时闸门要求 `reproduced: true`（两个独立途径得到同一串）
-- **第二次真交之前额度仍然是未知的 → 拒绝**：先去题面/题面 JSON 把那句数字读出来
-- 判分器对任何值都给同样结果的题：记录下来、停手、换题，不要用剩余次数去试探
+- **题面没写次数 → 默认允许提交**，不因为"未知"而卡住
+- 演练不算次数：`dry_run` 记为未发送
+- **一旦得知额度有限**（题面 / 题面 JSON / 平台回报），工具返回 `escalate` 块 → 用 `ask_user_question` 问你，
+  由你决定剩下的次数怎么花（继续、排队、放弃）；总额度由 `attempts_remaining + 已交次数` 反推并落账
+- 只剩最后一次时要求 `reproduced: true`（两个独立途径得到同一串），"对题面的解释"不算复现
+- 判分器对任何值都给同样结果的题：记录事实、停手、问你
 
 **否定结论的形状（这一条防的是"方向错了还一直撞"）**
 

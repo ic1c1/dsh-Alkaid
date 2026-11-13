@@ -369,7 +369,18 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
           typeof args.attempt_limit === 'number' && args.attempt_limit > 0 ? args.attempt_limit : null
         const limit = declaredLimit ?? challenge.attempt_limit ?? null
         const unlimited = args.quota_unlimited === true
-        const remaining = unlimited || limit === null ? null : Math.max(0, limit - sentBefore)
+        // The platform's own refusal/response is the most reliable source: `attempts_remaining`
+        // tells us what is left, and what is left plus what we already sent is the whole budget.
+        const learned = typeof args.attempts_remaining === 'number' ? args.attempts_remaining : null
+        // `attempts_remaining` is what is left AFTER the submission that produced it, so the whole
+        // budget is that number plus what we had already sent plus this one.
+        const inferred = limit === null && learned !== null ? learned + sentBefore + (args.dry_run === true ? 0 : 1) : null
+        const effectiveLimit = unlimited ? null : (limit ?? inferred)
+        const remaining = effectiveLimit === null ? null : Math.max(0, effectiveLimit - sentBefore)
+        // Default is "no stated limit, submit freely". The moment a finite budget becomes visible —
+        // from the statement, the challenge JSON, or a submission response — we stop and ask the
+        // operator how to spend what is left. That decision is theirs, not ours.
+        const newlyLimited = challenge.quota_source === 'unknown' && effectiveLimit !== null
         const reproduced = args.reproduced === true
 
         // Does our own evidence actually contain this string? A flag that only exists in the
@@ -388,8 +399,15 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
             quota_exhausted: true,
             attempts,
             sent: sentBefore,
-            attempt_limit: limit,
-            message: `the stated budget of ${limit} attempt(s) is spent: this challenge cannot be submitted again. Record the finding as a fact and move on.`
+            attempt_limit: effectiveLimit,
+            escalate: {
+              ask:
+                `${challenge.id} has no attempts left (budget ${effectiveLimit ?? 'now known to be finite'}, ` +
+                `${sentBefore} sent). Stop here: record what we have as a fact and ask the operator whether ` +
+                'a fresh instance, a different challenge, or a teammate with remaining attempts changes it.',
+              why: 'a spent budget is the operator\'s decision to work around, not something to route around silently'
+            },
+            message: `the budget of ${effectiveLimit} attempt(s) is spent: this challenge cannot be submitted again.`
           }
         }
         if (!dryRun && remaining === 1 && !reproduced) {
@@ -407,23 +425,6 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
               'a timestamp, a derived number), say which alternative readings you ruled out and why.'
           }
         }
-        if (!dryRun && !unlimited && limit === null && sentBefore >= 1) {
-          return {
-            ok: false,
-            budget_unknown: true,
-            attempts,
-            sent: sentBefore,
-            message:
-              'one attempt has already gone out and the budget stated in the statement was never recorded, so the gate ' +
-              'cannot tell what is left. Read it out of the statement or challenge JSON and record it, or pass ' +
-              'quota_unlimited:true if the statement really states no limit.',
-            how_to_record: [
-              'ctf_challenge({ challenge_id, attempt_limit: N })',
-              'ctf_flag({ …, attempt_limit: N }) or quota_unlimited: true'
-            ]
-          }
-        }
-
         const gate = submissionStop(attempts + 1)
         const verdict = args.verdict === 'accepted' || args.verdict === 'rejected' ? args.verdict : 'unknown'
         const warnings: string[] = []
@@ -450,9 +451,13 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
         const nextRemaining = remaining !== null && !dryRun ? Math.max(0, remaining - 1) : remaining
         await rt.engine.upsertChallenge({
           title: challenge.title,
-          ...(declaredLimit !== null ? { attempt_limit: declaredLimit } : {}),
+          ...(effectiveLimit !== null ? { attempt_limit: effectiveLimit } : {}),
           ...(nextRemaining !== null ? { attempts_remaining: nextRemaining } : {}),
-          ...(declaredLimit !== null ? { quota_source: 'statement' as const } : {})
+          ...(declaredLimit !== null
+            ? { quota_source: 'statement' as const }
+            : learned !== null
+              ? { quota_source: 'response' as const }
+              : {})
         })
         const recorded = await rt.engine.recordSubmission({
           challenge_id: challenge.id,
@@ -496,10 +501,22 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
           accepted: false,
           attempt: recorded.attempts,
           attempts_remaining: nextRemaining,
-          attempt_limit: limit,
-          budget_unknown: limit === null && !unlimited,
+          attempt_limit: effectiveLimit,
+          budget_unknown: effectiveLimit === null && !unlimited,
+          limit_discovered: newlyLimited || undefined,
           sent: !dryRun,
           dry_run: dryRun,
+          ...(newlyLimited || (remaining !== null && remaining <= 1)
+            ? {
+                escalate: {
+                  ask:
+                    `${challenge.id} turns out to have a finite budget: ${effectiveLimit ?? 'unknown'} attempts, ` +
+                    `${nextRemaining ?? '?'} left after this one. Ask the operator how to spend the rest — ` +
+                    'whether to keep this challenge in the wave, queue it, or drop it.',
+                  why: 'once we learn a budget is limited, spending it is the operator\'s call, not ours'
+                }
+              }
+            : {}),
           verdict,
           warnings: remaining !== null && remaining <= 2
             ? [...warnings, `only ${remaining} of ${limit} attempts were left before this one`]
