@@ -236,6 +236,16 @@ ctf_flag ch001 "flag{...}"               # 不带 verdict = 演练；带 accepte
 
 **容器槽位**：`ctf_slot acquire <题号>` 之后才开环境，`release` 才关；满槽拒绝，避免把平台配额点爆。
 
+**工兵的工具与执行姿势**
+
+| 层 | 内容 |
+|---|---|
+| 工具 | `alkaid_worker_report` `alkaid_evidence_add` `alkaid_asset` `alkaid_exec_start/output/stop` `alkaid_run` `alkaid_recall` `alkaid_doctrine` + 宿主 `fs` / `fs-search`（CTF 另有 `ctf_kb` `ctf_dict` `ctf_tool` 与网页检索） |
+| 命令 | 走 `cmd.exe`：本机装了什么就能跑什么，受命令分类与 mandate 约束，每条留执行记录 |
+| 长任务 | **>30 秒的命令用 `alkaid_exec_start` + `alkaid_exec_output` 轮询**；`alkaid_run` 只适合一条立刻要结果的短命令（它阻塞且只留尾部） |
+
+没有的（结构性）：裸 shell、`alkaid_spawn`、`ask_user`、子代理。
+
 **团队作战（三道护栏，都是本地状态，不碰平台）**
 
 | 场景 | 工具 | 行为 |

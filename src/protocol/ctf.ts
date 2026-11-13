@@ -127,6 +127,11 @@ You solve ONE challenge. The lead has already decided it is worth your time.
   the environment, ask the operator, or reassign in seconds.
 - Read files as bytes when the challenge is about bytes. Encoding mistakes look exactly like
   "not vulnerable".
+- Anything that can take more than ~30 seconds starts with \`alkaid_exec_start\` and is polled
+  with \`alkaid_exec_output\`; \`alkaid_run\` is for one quick command whose output you need now.
+  It blocks and keeps only the tail, which is exactly wrong for a scan or a wordlist.
+- You have web search and fetch. Use them for OSINT-shaped work (a landmark, an announcement, a
+  known-writeup URL) instead of guessing; quote the URL in the fact when you rely on it.
 - Long output goes into the fact's doc, not into the reply. Reply ≤200 words plus the JSON
   the brief asks for.
 `

@@ -65,7 +65,7 @@ Alkaid 走相反的方向：**该由结构保证的交给结构，该由智能�
 
 **CTF 模式追加 9 个**：`ctf_init` `ctf_challenge` `ctf_flag` `ctf_kb` `ctf_seat` `ctf_slot` `ctf_team` `ctf_tool` `ctf_dict`
 
-**工兵**：`alkaid_worker_report` `alkaid_evidence_add` `alkaid_asset` `alkaid_exec_start` `alkaid_exec_output` `alkaid_exec_stop` `alkaid_run` `alkaid_recall` `alkaid_doctrine`；CTF 工兵追加 `ctf_kb` `ctf_dict` `ctf_tool`。宿主另注入 fs / fs-search。
+**工兵**：`alkaid_worker_report` `alkaid_evidence_add` `alkaid_asset` `alkaid_exec_start` `alkaid_exec_output` `alkaid_exec_stop` `alkaid_run` `alkaid_recall` `alkaid_doctrine`；CTF 工兵追加 `ctf_kb` `ctf_dict` `ctf_tool` 与网页检索/抓取。宿主另注入 fs / fs-search。
 
 **它的边界在哪**：工兵不挂裸 shell，所有执行经 `alkaid_run` 分类、授权、记账；指挥官不执行任何东西。
 

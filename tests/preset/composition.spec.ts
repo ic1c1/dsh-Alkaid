@@ -73,3 +73,50 @@ describe('P2 preset composition isolation', () => {
     expect(wIds.has('alkaid-worker') && wIds.has('alkaid-commander')).toBe(false)
   })
 })
+
+describe('CTF presets', () => {
+  const read = (name: string): string => readFileSync(join('presets', name), 'utf8')
+
+  it('gives the CTF worker search and fetch, because the osint playbook asks for them', () => {
+    const preset = read('alkaid-ctf-worker.patch.yml')
+    expect(preset).toContain("'@deepseek-ai/dsh-tool-web'")
+    expect(preset).toMatch(/fetch:\s*true/)
+  })
+
+  it('still mounts no shell and no delegation on any worker', () => {
+    for (const file of ['alkaid-worker.patch.yml', 'alkaid-ctf-worker.patch.yml']) {
+      const preset = read(file)
+      expect(preset, file).not.toMatch(/dsh-tool-(bash|pwsh)/)
+      expect(preset, file).not.toContain("'@deepseek-ai/dsh-tool-subagent'")
+    }
+  })
+
+  it('keeps the CTF commander without a shell but with a browser-free web tool', () => {
+    const preset = read('alkaid-ctf.patch.yml')
+    expect(preset).not.toMatch(/dsh-tool-(bash|pwsh)/)
+    expect(preset).toContain("'@deepseek-ai/dsh-tool-web'")
+    expect(preset).toMatch(/ctf:\s*\n\s+enabled:\s*true/)
+  })
+})
+
+describe('worker execution discipline', () => {
+  it('tells workers to poll long commands instead of blocking on alkaid_run', async () => {
+    const { WORKER_PROTOCOL_SECTION } = await import('../../src/protocol/sections')
+    const { CTF_WORKER_SECTION } = await import('../../src/protocol/ctf')
+    for (const text of [WORKER_PROTOCOL_SECTION, CTF_WORKER_SECTION]) {
+      expect(text).toMatch(/alkaid_exec_start/)
+      expect(text).toMatch(/30 seconds|~30 seconds/)
+      expect(text).toMatch(/alkaid_run/)
+    }
+  })
+
+  it('numbers the commander rules without gaps or duplicates', async () => {
+    const { COMMANDER_PROTOCOL_SECTION } = await import('../../src/protocol/sections')
+    // The section opens with a short numbered surface list, then the rules; only the second
+    // run is the rule set, so the sequence is checked after its restart at 1.
+    const all = [...COMMANDER_PROTOCOL_SECTION.matchAll(/^(\d+)\. /gm)].map((m) => Number(m[1]))
+    const start = all.lastIndexOf(1)
+    const rules = all.slice(start)
+    expect(rules).toEqual(Array.from({ length: rules.length }, (_, i) => i + 1))
+  })
+})
