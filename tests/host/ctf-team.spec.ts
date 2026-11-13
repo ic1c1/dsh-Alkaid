@@ -148,3 +148,25 @@ describe('seat ranking', () => {
     expect(EFFORT_MINUTES.misc).toBeLessThan(EFFORT_MINUTES.pwn ?? 999)
   })
 })
+
+describe('session windows', () => {
+  it('drops nothing from the plan: expensive challenges with solvers land in `later`', () => {
+    const plan = seatPlan([
+      challenge({ id: 'ch001', title: 'expensive+solved', category: 'pwn', points: 900, solves: 40 }),
+      challenge({ id: 'ch002', title: 'cheap', category: 'misc', points: 100, solves: 5 })
+    ])
+    expect(plan.fast.map((r) => r.id)).toEqual(['ch002'])
+    expect(plan.blood).toEqual([])
+    expect(plan.later.map((r) => r.id)).toEqual(['ch001'])
+  })
+
+  it('counts a container and a pile of attachments as extra effort', () => {
+    const bare = seatPlan([challenge({ id: 'ch001', category: 'web', points: 100, solves: 1 })])
+    const heavy = seatPlan([
+      challenge({ id: 'ch001', category: 'web', points: 100, solves: 1, target: 'http://h:1', attachments: ['a', 'b', 'c', 'd'] })
+    ])
+    expect(heavy.later[0]?.effort_minutes ?? heavy.fast[0]?.effort_minutes).toBeGreaterThan(
+      bare.later[0]?.effort_minutes ?? bare.fast[0]?.effort_minutes ?? 0
+    )
+  })
+})

@@ -70,3 +70,26 @@ describe('report-writing guard', () => {
     expect(looksLikeReportRequest('   ').refused).toBe(false)
   })
 })
+
+// The 2026-11-13 practice-competition refusals, verbatim.
+describe('statement files are work, not deliverables', () => {
+  const allowed = [
+    '把题目 JSON 拆成 statements/SAMPLE-005.md，逐题一份给解题兵读',
+    '解析 challenge 列表，生成 challenges/ch012.md 题面文件',
+    '写 prompts/web.md 里的打法摘要给工兵'
+  ]
+  const stillRefused = [
+    '写一份可直接提交的中文报告 report/HEBAU.md',
+    '把结论写成 report/SAMPLE-005.md 交给评审'
+  ]
+  for (const brief of allowed) {
+    it(`allows: ${brief.slice(0, 30)}`, () => {
+      expect(looksLikeReportRequest(brief).refused).toBe(false)
+    })
+  }
+  for (const brief of stillRefused) {
+    it(`refuses: ${brief.slice(0, 30)}`, () => {
+      expect(looksLikeReportRequest(brief).refused).toBe(true)
+    })
+  }
+})

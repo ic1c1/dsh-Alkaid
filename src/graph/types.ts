@@ -59,6 +59,20 @@ export const ProjectSchema = z.object({
    */
   deadline_at: z.string().nullable().default(null),
   counters: z.record(z.string(), z.number().int().nonnegative()).default({}),
+  /**
+   * Competition timing, when the platform has it. A CTF platform can run in sessions that
+   * end by DELETING instances, which makes the session boundary a harder deadline than the
+   * contest deadline: a solved flag kept for "later" stops existing. Optional and additive.
+   */
+  competition: z
+    .object({
+      sessions: z.array(z.object({ start: z.string(), end: z.string() })).default([]),
+      /** `delete` = instances are destroyed at the boundary; `keep` = they survive. */
+      session_end_mode: z.enum(['delete', 'keep', 'unknown']).default('unknown'),
+      grace_seconds: z.number().int().nonnegative().default(0)
+    })
+    .nullable()
+    .default(null),
   // Carried on project.json so a `.alkaid/` directory is self-describing. Kept
   // optional here: legacy graphs are stamped by `domain/migrate.ts` on open.
   schema_version: z.number().int().nonnegative().optional(),

@@ -11,6 +11,11 @@ import { oneLine } from './untrusted.js'
 export interface FactView {
   id: string
   title: string
+  /**
+   * Empty when the board is read in slim mode (the default): 75 facts × summary is 30-60KB
+   * per call, and a live engagement blew its context reading the same list a dozen times.
+   * Read the body with alkaid_doc, or ask for `facts: 'full'` when you really need them.
+   */
   summary: string
   evidence: string[]
   source_intent: string | null
@@ -77,6 +82,13 @@ export interface BoardView {
   recent_reports: ReportView[]
   /** Human hints, newest last. nvwabase injects these into the planning prompt; so do we. */
   hints: { id: string; text: string; created_at: string }[]
+  /** Working notes the AGENT wrote (`alkaid_note`, source=model). Not doctrine, not hints. */
+  notes: { id: string; text: string; created_at: string }[]
+  /** Platform-imposed runtime limits (concurrency, submission rate, TTL, session windows). */
+  platform_limits: string[]
+  /** How the fact list was delivered, so a caller never mistakes slim for complete. */
+  facts_mode: 'slim' | 'full'
+  facts_total: number
   /**
    * The operator's own operational constraints, rendered. They outrank the exploration
    * heuristics, so they are on the board every turn rather than buried in the graph.
@@ -178,7 +190,18 @@ function coverageOf(
 }
 
 /** Board projection: what the commander reads at the top of every turn. */
-export async function buildBoard(engine: AlkaidEngine, recovered: string[] = []): Promise<BoardView> {
+export interface BoardOptions {
+  /** Only facts created after this ISO instant. The cheap way to re-read the board. */
+  since?: string | null
+  /** `slim` (default) returns id/title/has_doc; `full` returns summary too. */
+  facts?: 'slim' | 'full'
+}
+
+export async function buildBoard(
+  engine: AlkaidEngine,
+  recovered: string[] = [],
+  options: BoardOptions = {}
+): Promise<BoardView> {
   const present = await engine.exists()
   if (!present) {
     return {
@@ -189,6 +212,10 @@ export async function buildBoard(engine: AlkaidEngine, recovered: string[] = [])
       status: 'absent',
       schema_version: 0,
       constraints: '',
+      notes: [],
+      platform_limits: [],
+      facts_mode: 'slim',
+      facts_total: 0,
       challenges: null,
       coverage: { denominator: 0, tested: 0, pct: null, by_type: [], untested: [], untested_total: 0 },
       frontier: emptyFrontier(),
@@ -227,6 +254,15 @@ export async function buildBoard(engine: AlkaidEngine, recovered: string[] = [])
         has_doc: (i.doc ?? '').length > 0
       }))
   const constraints = await engine.listConstraints()
+  const factsMode: 'slim' | 'full' = options.facts === 'full' ? 'full' : 'slim'
+  // `since` is the cheap re-read: the commander calls the board every turn, and re-sending
+  // facts it already has is how a 40-challenge engagement overflows its context.
+  const visibleFacts = <T extends { created_at: string }>(rows: readonly T[]): readonly T[] =>
+    sinceMs === null ? rows : rows.filter((f) => Date.parse(f.created_at) > sinceMs)
+  const sinceParsed = typeof options.since === 'string' && options.since !== '' ? Date.parse(options.since) : Number.NaN
+  const sinceMs: number | null = Number.isFinite(sinceParsed) ? sinceParsed : null
+  const limits = constraints.filter((c) => c.kind === 'limit')
+
   const challengeRows = await engine.listChallenges()
   const assets = await engine.listAssets()
   const [assignments, reports, effects, executions, evidence, hints] = await Promise.all([
@@ -266,14 +302,16 @@ export async function buildBoard(engine: AlkaidEngine, recovered: string[] = [])
       resume_of: a.resume_of,
       template: a.template,
       deadline_at: a.deadline_at,
+      // How long THIS attempt has left, so nobody has to guess before wrapping it up.
+      time_left_ms: a.deadline_at === null ? null : Date.parse(a.deadline_at) - Date.now(),
       terminal_reason: a.terminal_reason ?? null
     })),
-    facts: facts
+    facts: visibleFacts(facts)
       .filter((f) => f.id !== 'goal')
       .map((f) => ({
         id: f.id,
         title: oneLine(f.title, 160),
-        summary: oneLine(f.summary, 600),
+        summary: factsMode === 'full' ? oneLine(f.summary, 600) : '',
         evidence: f.evidence,
         source_intent: f.source_intent,
         has_doc: (f.doc ?? '').length > 0
@@ -286,13 +324,19 @@ export async function buildBoard(engine: AlkaidEngine, recovered: string[] = [])
       facts: r.facts
     })),
     constraints: renderConstraints(constraints),
+    notes: hints
+      .filter((h) => h.source === 'model')
+      .slice(-10)
+      .map((h) => ({ id: h.id, text: oneLine(h.text, 400), created_at: h.created_at })),
+    platform_limits: limits.map((c) => c.text),
+    facts_mode: factsMode,
+    facts_total: facts.filter((f) => f.id !== 'goal').length,
     challenges: challengeRows.length === 0 ? null : summariseChallenges(challengeRows),
     coverage: coverageOf(assets, facts),
-    hints: hints.slice(-10).map((h) => ({
-      id: h.id,
-      text: oneLine(h.text, 400),
-      created_at: h.created_at
-    })),
+    hints: hints
+      .filter((h) => h.source !== 'model')
+      .slice(-10)
+      .map((h) => ({ id: h.id, text: oneLine(h.text, 400), created_at: h.created_at })),
     pending_effects: effects.filter((e) => e.status === 'pending').length,
     unknown_effects: effects.filter((e) => e.status === 'unknown').length,
     deadline_at,

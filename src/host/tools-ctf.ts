@@ -133,7 +133,19 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
           competition: { type: 'string', description: 'Event label, e.g. "羊城杯2026 高职高专组".' },
           goal: { type: 'string', description: 'Defaults to "solve the challenges".' },
           directory: { type: 'string', description: 'Engagement directory relative to the working directory.' },
-          deadline: { type: 'string', description: 'Optional ISO instant the competition ends.' }
+          deadline: { type: 'string', description: 'Optional ISO instant the competition ends.' },
+          sessions: {
+            type: 'array',
+            items: { type: 'object' },
+            description:
+              'Optional session windows as [{start, end}] ISO instants, when the platform runs in sessions. A boundary is a harder deadline than the contest end.'
+          },
+          session_end_mode: {
+            type: 'string',
+            enum: ['delete', 'keep', 'unknown'],
+            description: 'What happens to instances at the session boundary: delete (destroyed), keep, or unknown.'
+          },
+          grace_seconds: { type: 'number', description: 'Platform grace period after a session ends.' }
         },
         ['competition']
       ),
@@ -144,6 +156,19 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
         const goal = typeof args.goal === 'string' && args.goal.trim() !== '' ? args.goal.trim() : 'solve the challenges'
         const deadline = typeof args.deadline === 'string' && args.deadline.trim() !== '' ? args.deadline.trim() : null
         await rt.init(competition, goal, `CTF: ${competition}`, deadline)
+        const sessions = Array.isArray(args.sessions)
+          ? (args.sessions as { start?: unknown; end?: unknown }[])
+              .filter((row) => typeof row?.start === 'string' && typeof row?.end === 'string')
+              .map((row) => ({ start: String(row.start), end: String(row.end) }))
+          : []
+        if (sessions.length > 0 || typeof args.session_end_mode === 'string') {
+          await rt.engine.store.setCompetition({
+            sessions,
+            session_end_mode:
+              args.session_end_mode === 'delete' || args.session_end_mode === 'keep' ? args.session_end_mode : 'unknown',
+            grace_seconds: typeof args.grace_seconds === 'number' ? Math.max(0, Math.trunc(args.grace_seconds)) : 0
+          })
+        }
         const mandate = await rt.engine.createMandate({
           policy_version: 'v1',
           scope: {
@@ -161,6 +186,55 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
           engagement: rt.engagementDir,
           mandate: mandate.id,
           note: 'mandate covers every target and action: this is a competition, and the boundary that matters is the scoreboard'
+        }
+      }
+    ),
+    tool(
+      'ctf_clock',
+      'Answer the three timing questions a competition actually turns on, from the session windows registered at ctf_init: can I open an instance now, can I submit now, and how long until instances are destroyed. A boundary is not just "no more submissions" — with session_end_mode=delete it destroys every live instance, so a solved flag kept for later stops existing. Use this before promising to "submit after the break".',
+      objectSchema({}),
+      async (_args: Record<string, unknown>, exec: any) => {
+        const rt = factory.get(ctx, exec)
+        const project = await rt.engine.store.loadProject()
+        const competition = project.competition ?? null
+        if (competition === null || competition.sessions.length === 0) {
+          return {
+            sessions_known: false,
+            can_open_instance: true,
+            can_submit: true,
+            ms_to_destroy: null,
+            message:
+              'no session windows registered — if the platform has them, call ctf_init again with sessions/session_end_mode. Until then treat this as "no boundary", not as "safe".'
+          }
+        }
+        const now = Date.now()
+        const windows = competition.sessions
+          .map((w) => ({ start: Date.parse(w.start), end: Date.parse(w.end) }))
+          .filter((w) => Number.isFinite(w.start) && Number.isFinite(w.end))
+          .sort((a, b) => a.start - b.start)
+        const current = windows.find((w) => now >= w.start && now <= w.end) ?? null
+        const next = windows.find((w) => w.start > now) ?? null
+        const lastEnd = windows.length > 0 ? (windows[windows.length - 1]?.end ?? null) : null
+        const graceMs = competition.grace_seconds * 1000
+        const destroyAt = current !== null && competition.session_end_mode === 'delete' ? current.end + graceMs : null
+        return {
+          sessions_known: true,
+          now: new Date(now).toISOString(),
+          in_session: current !== null,
+          session_ends_at: current === null ? null : new Date(current.end).toISOString(),
+          ms_to_session_end: current === null ? null : current.end - now,
+          next_session_starts_at: next === null ? null : new Date(next.start).toISOString(),
+          can_open_instance: current !== null,
+          can_submit: current !== null,
+          session_end_mode: competition.session_end_mode,
+          grace_seconds: competition.grace_seconds,
+          destroys_instances: competition.session_end_mode === 'delete',
+          ms_to_destroy: destroyAt === null ? null : destroyAt - now,
+          last_session_ends_at: lastEnd === null ? null : new Date(lastEnd).toISOString(),
+          discipline:
+            current !== null && current.end - now < 10 * 60_000
+              ? 'inside the last 10 minutes of the session: submit what you already have and do NOT open a new instance'
+              : undefined
         }
       }
     ),

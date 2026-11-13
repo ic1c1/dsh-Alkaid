@@ -154,6 +154,14 @@ export class GraphStore {
     return ProjectSchema.parse(raw)
   }
 
+  /** Record competition timing (sessions, boundary behaviour, grace). Additive. */
+  async setCompetition(competition: NonNullable<Project['competition']>): Promise<Project> {
+    const project = await this.loadProject()
+    const next = ProjectSchema.parse({ ...project, competition })
+    await this.saveProject(next)
+    return next
+  }
+
   private async saveProject(p: Project): Promise<void> {
     await atomicWriteJson(this.projectFile, ProjectSchema.parse({ ...p, updated_at: nowIso() }))
   }

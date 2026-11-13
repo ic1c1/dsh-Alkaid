@@ -246,6 +246,19 @@ ctf_flag ch001 "flag{...}"               # 不带 verdict = 演练；带 accepte
 
 没有的（结构性）：裸 shell、`alkaid_spawn`、`ask_user`、子代理。
 
+**场次（平台有窗口时必填）**
+
+```jsonc
+ctf_init({
+  competition: "工业互联网练习赛",
+  sessions: [{ "start": "2026-11-13T04:00:00Z", "end": "2026-11-13T07:45:00Z" },
+             { "start": "2026-11-13T08:00:00Z", "end": "2026-11-13T11:45:00Z" }],
+  session_end_mode: "delete",   // delete = 边界处销毁实例
+  grace_seconds: 900
+})
+```
+之后随时 `ctf_clock`：能不能开实例、能不能提交、距离销毁还有多久。**场次最后 10 分钟只提交、不开实例。**
+
 **团队共享（环境变量，免改配置）**
 
 ```powershell

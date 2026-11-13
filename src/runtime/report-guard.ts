@@ -42,7 +42,17 @@ const REPORT_WORDING: RegExp[] = [
  * engagement stays auditable). Only documents aimed at a reader are refused.
  */
 const NOTE_PATH =
-  /(^|[\\/])(recon|work|notes?|evidence|raw|data|tmp|temp|scratch|ledger|ledgers|assets?|logs?|drafts?)[\\/]/i
+  /(^|[\\/])(recon|work|notes?|evidence|raw|data|tmp|temp|scratch|ledger|ledgers|assets?|logs?|drafts?|statements?|challenges?|prompts?|briefs?|tasks?)[\\/]/i
+
+/**
+ * Turning a statement into readable files is not writing a report.
+ *
+ * A live CTF engagement had two dispatch attempts refused because the brief said "split the
+ * challenge JSON into per-challenge statement files" and one of them was `…/SAMPLE-005.md`.
+ * The object of the verb was a statement, not a document for a reader.
+ */
+const STATEMENT_WORK =
+  /(拆|拆分|拆成|切分|生成|落盘|导出|整理|抽出|解析)[^。；;\n]{0,30}(题面|题目|题干|statement|challenge|brief)/i
 
 /** Any document-shaped target a brief names. */
 const DOC_TARGET = /([\w.\-\\/]*\.(md|markdown|docx?|pdf))\b/gi
@@ -89,6 +99,8 @@ export function looksLikeReportRequest(brief: string): ReportRequestVerdict {
     // Every document this brief names is a working note; nothing here is a report.
     return { refused: false }
   }
+
+  if (STATEMENT_WORK.test(text)) return { refused: false }
 
   for (const match of text.matchAll(VERB_NOUN)) {
     const phrase = match[0]

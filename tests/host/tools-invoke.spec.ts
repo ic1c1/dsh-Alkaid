@@ -735,9 +735,17 @@ describe('operator constraints and settling an attempt (from ARTEX)', () => {
       mandate_id: 'md001',
       brief: 'curl -s http://10.0.0.5/'
     })
+    // Killing settles by default now: the pause lands immediately, and the attempt still gets
+    // to write down what it saw. `wrap_up: false` is the hard stop.
     await c('alkaid_kill', { assignment_id: dispatched.assignment.id, reason: 'operator said stop' })
+    const settled = (await c('alkaid_board', {})).assignments.find((a: { id: string }) => a.id === dispatched.assignment.id)
+    expect(settled.terminal_reason).toBe('wrapped-up')
+
+    const intents2 = await c('alkaid_reason', { intents: [{ description: 'second probe', from: ['goal'] }] })
+    const second = await c('alkaid_spawn', { intent_id: intents2[0].id, mandate_id: 'md001', brief: 'curl -s http://10.0.0.5/' })
+    await c('alkaid_kill', { assignment_id: second.assignment.id, reason: 'hard stop', wrap_up: false })
     const board = await c('alkaid_board', {})
-    const view = board.assignments.find((a: { id: string }) => a.id === dispatched.assignment.id)
+    const view = board.assignments.find((a: { id: string }) => a.id === second.assignment.id)
     expect(view.terminal_reason).toBe('killed')
   })
 })

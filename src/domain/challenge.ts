@@ -215,6 +215,8 @@ export interface SeatPlan {
   fast: SeatRow[]
   /** Unsolved and not fast: worth a time box, not the first ten minutes. */
   blood: SeatRow[]
+  /** Everything else that is still ours to do. Nothing may fall through the cracks. */
+  later: SeatRow[]
   /** Left out, with the reason, so "why is this not on the list" is answerable. */
   skipped: { id: string; title: string; reason: string }[]
   formula: string
@@ -246,7 +248,13 @@ export function seatPlan(challenges: readonly Challenge[], options: { me?: strin
       skipped.push({ id: challenge.id, title: challenge.title, reason: `teammate: ${challenge.owner}` })
       continue
     }
-    const effort = EFFORT_MINUTES[challenge.category] ?? EFFORT_MINUTES.unknown ?? 15
+    // Base by category, then the two things that actually cost time: a container to open and
+    // a pile of attachments to read. A live engagement showed 11 of 17 challenges vanishing
+    // from the plan because they were neither "fast" nor "zero-solve"; the arithmetic was
+    // fine, the bucketing was not.
+    let effort = EFFORT_MINUTES[challenge.category] ?? EFFORT_MINUTES.unknown ?? 15
+    if (challenge.target !== null && challenge.target !== '') effort += 5
+    if (challenge.attachments.length > 3) effort += 5
     rows.push({
       id: challenge.id,
       title: challenge.title,
@@ -262,6 +270,9 @@ export function seatPlan(challenges: readonly Challenge[], options: { me?: strin
     // <=10 minutes of estimated effort counts as a footrace: it costs nothing to open now.
     fast: rows.filter((r) => r.effort_minutes <= 10),
     blood: rows.filter((r) => r.effort_minutes > 10 && (r.solves === 0 || r.solves === null)),
+    // Everything not already listed. Without this bucket a challenge that is expensive AND
+    // has solvers exists in the graph and nowhere on the plan.
+    later: rows.filter((r) => r.effort_minutes > 10 && r.solves !== null && r.solves > 0),
     skipped,
     formula: 'score = points × firstBloodWeight ÷ estimated_minutes; firstBloodWeight: 0 solves=1.5, ≤2=1.2, ≤10=1.0, else 0.6'
   }

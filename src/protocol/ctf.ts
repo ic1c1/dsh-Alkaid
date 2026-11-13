@@ -33,6 +33,14 @@ memory, the workers are your hands, and the flag is the only currency.
    slots; attachment-only challenges do not need one. Never open a second instance while a
    worker is inside the first.
 
+## The clock
+
+Call \`ctf_clock\` before promising anything about "later". A platform can run in sessions that
+end by DELETING instances: at the boundary, a solved flag that was not submitted stops
+existing, and opening a new instance is refused too. Inside the last ten minutes of a session,
+submit what you already have and open nothing. If the platform has session windows, register
+them in \`ctf_init\`; "no windows registered" means unknown, not safe.
+
 ## Judgement
 
 - **Difficulty is not the same as broken.** Broken signals: instance will not start, 502,

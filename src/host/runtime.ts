@@ -11,7 +11,14 @@ import { AlkaidEngine } from '../engine/engine.js'
 import { OutboxRunner } from '../runtime/outbox.js'
 import { EventRuntime } from '../runtime/fastpath.js'
 import { reconcile, type RecoveryReport } from '../runtime/recover.js'
-import { buildBoard, buildReport, buildEvidence, buildWorkers, type BoardView } from '../projection/readmodel.js'
+import {
+  buildBoard,
+  buildReport,
+  buildEvidence,
+  buildWorkers,
+  type BoardOptions,
+  type BoardView
+} from '../projection/readmodel.js'
 import { renderConstraints } from '../domain/constraint.js'
 import { wrapUntrusted, oneLine, redactSecrets, block } from '../projection/untrusted.js'
 import { classifyCommand, type ExecutionBackend, type HealthStatus } from '../exec/backend.js'
@@ -254,9 +261,9 @@ export class AlkaidRuntime {
 
   // -- read models ---------------------------------------------------------
 
-  async board(): Promise<BoardView> {
+  async board(options: BoardOptions = {}): Promise<BoardView> {
     const recovery = await this.ensure()
-    return buildBoard(this.engine, recovery.interrupted)
+    return buildBoard(this.engine, recovery.interrupted, options)
   }
 
   async workers() {
@@ -654,13 +661,32 @@ export class AlkaidRuntime {
   }
 
   async peek(
-    assignmentId: string
-  ): Promise<{ assignment: Assignment; reports: { id: string; kind: string; text: string }[] }> {
+    assignmentId: string,
+    options: { full?: boolean; since?: string | null } = {}
+  ): Promise<{
+    assignment: Assignment
+    time_left_ms: number | null
+    reports: { id: string; kind: string; at: string; text: string }[]
+    reports_total: number
+    note?: string
+  }> {
     const assignment = await this.engine.getAssignment(assignmentId)
-    const reports = (await this.engine.listReports())
-      .filter((r) => r.assignment_id === assignmentId)
-      .map((r) => ({ id: r.id, kind: r.kind, text: r.text }))
-    return { assignment, reports }
+    const since = typeof options.since === 'string' && options.since !== '' ? Date.parse(options.since) : null
+    const all = (await this.engine.listReports()).filter((r) => r.assignment_id === assignmentId)
+    const visible = since === null || !Number.isFinite(since) ? all : all.filter((r) => Date.parse(r.created_at) > since)
+    return {
+      assignment,
+      time_left_ms: assignment.deadline_at === null ? null : Date.parse(assignment.deadline_at) - Date.now(),
+      // Compact by default: a live engagement peeked 15+ times at 3-5KB of brief each time.
+      reports: visible.map((r) => ({
+        id: r.id,
+        kind: r.kind,
+        at: r.created_at,
+        text: options.full === true ? r.text : oneLine(r.text, 240)
+      })),
+      reports_total: all.length,
+      note: options.full === true ? undefined : 'compact: pass full:true for verbatim report text'
+    }
   }
 
   async steer(assignmentId: string, text: string, ops: NativeOps): Promise<void> {
