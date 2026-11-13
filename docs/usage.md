@@ -263,6 +263,10 @@ facts: [{ title: "vault 在 8090", summary: "…", coverage: "…", supersedes: 
 - 缺 `coverage` 的否定事实会被 `alkaid_worker_report` 回一个 `coverage_gaps` 警告（仍入库，不隐藏观测）
 - 板子上被取代的事实带 `superseded_by`；建立在它上面的后续判断需要重看
 - 同一意图反复派单 ≥3 次仍未关闭 → 板子 `loops` 里列出（这是"撞墙"的形状）
+- `coverage` 里没有数字（没写扫了多少实例/节点/端口）→ 回 `coverage_thin`，提醒单样本不是总体
+- 输出被截断时，`runLocal` / `ctf_tool` 会在返回值里带 `truncated_note`：**截断流里的"没找到"只覆盖可见窗口**
+- `ctf_kb` 没命中时给 `no_hits_hint`：命中不到通常是关键词选错（赛事名 vs 手法名）
+- `ctf_flag` 传 `platform_reads: "unsolved"` 而判定 `accepted` → 回 `read_model_lag`：等 30 秒重读，**别再交一次**
 
 **场次（平台有窗口时必填）**
 

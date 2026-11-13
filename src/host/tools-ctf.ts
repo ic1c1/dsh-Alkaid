@@ -297,6 +297,12 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
             description: 'What the platform said. Omit when you have not submitted yet (dry run).'
           },
           evidence: { type: 'string', description: 'Fact/evidence id or path that contains the flag verbatim.' },
+          platform_reads: {
+            type: 'string',
+            enum: ['solved', 'unsolved', 'unknown'],
+            description:
+              'What the platform READ MODEL shows after the submission. A run saw correct:true while the challenge list still said 0 — the read lags the write. Say "unsolved" rather than re-submitting.'
+          },
           attempts_remaining: {
             type: 'number',
             description:
@@ -385,12 +391,22 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
             evidence: explicit === undefined ? [] : [explicit]
           })
           await rt.engine.upsertChallenge({ title: challenge.title, status: 'solved', flag })
+          // Accepted while the platform still reads unsolved is a read-model lag, not a wrong
+          // flag: the record stands, and the caller is told not to spend another attempt.
+          const lag = args.platform_reads === 'unsolved'
           return {
             ok: true,
             accepted: true,
             attempt: recorded.attempts,
             fact_id: fact.id,
             warnings,
+            ...(lag
+              ? {
+                  read_model_lag: true,
+                  lag_note:
+                    'accepted but the platform still reads unsolved: that is a read-model lag. Wait ~30s and re-read; do not submit again.'
+                }
+              : {}),
             message: 'recorded as a fact; challenge marked solved'
           }
         }
@@ -428,11 +444,25 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
         const dirs =
           scope === 'own' ? [roots.doctrine] : scope === 'kb' ? [roots.kb] : [roots.doctrine, roots.kb]
         const result = searchKb(dirs, String(args.query), { limit: typeof args.limit === 'number' ? args.limit : 40 })
+        // A corpus search that returns nothing usually means the query was wrong, not that the
+        // technique is unknown: a live run searched the competition's name and concluded "no
+        // reference exists".
+        const queryLooksLikeEvent = /(杯|赛|ctf|20\d\d|round|qual|final)/i.test(String(args.query))
         return {
           hits: result.hits,
           scanned_files: result.scanned,
           truncated: result.truncated,
           available: { own: true, kb: roots.kb !== null },
+          ...(result.hits.length === 0
+            ? {
+                no_hits_hint:
+                  'no hits — search for the TECHNIQUE (tcache, SSTI, IDAT, PKCS#1, canary, padding oracle), not the competition or challenge name; ' +
+                  'the corpus is indexed by method, and a miss is a statement about the query.'
+              }
+            : {}),
+          ...(queryLooksLikeEvent && result.hits.length === 0
+            ? { query_hint: 'that query looks like an event name; try the mechanism instead of the event' }
+            : {}),
           note:
             roots.kb === null
               ? 'the third-party writeup collection is not installed on this machine (expected at $DSH_HOME/alkaid-ctf-kb)'
@@ -653,7 +683,11 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
           exit_code: out.exit_code,
           status: out.status,
           output: out.chunk.length > 12_000 ? `…(head trimmed)\n${out.chunk.slice(-12_000)}` : out.chunk,
-          truncated: out.truncated
+          truncated: out.truncated,
+          // Absence reported from a truncated stream is not absence.
+          ...(out.truncated
+            ? { truncated_note: 'output was truncated: a "not found" here covers the visible window only. Re-run with a narrower command or write to a file and grep that.' }
+            : {})
         }
       }
     ),

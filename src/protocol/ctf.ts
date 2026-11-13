@@ -70,7 +70,8 @@ So:
   target: your whitelist, your timeout, your encoding, your sample size.
 - Cheap full coverage beats a curated list. On an internal segment that answers RST, 1–20000 takes
   seconds — take the full range instead of arguing about which ports to trust.
-- One instance is a sample, not a population. Say "instance A shows", not "the challenge is".
+- One instance is a sample, not a population. Say "instance A shows", not "the challenge is", and put
+  the size in the coverage: how many instances, nodes, paths, ports.
 - When a brief hands over a list, say in the brief that it is a starting point; a worker who
   treats your list as the target's surface reports your blind spot back to you as a finding.
 - **A wrong conclusion is superseded, not forgotten.** Facts are immutable: write the correction

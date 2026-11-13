@@ -802,6 +802,12 @@ export class AlkaidRuntime {
      * is how two hours of a live run went in the wrong direction.
      */
     coverage_gaps?: string[]
+    /**
+     * Negative facts whose coverage names no quantity. "Scanned the internal range" is a shape,
+     * not a sample: one instance is not the population, and the size is the first thing a reader
+     * needs to judge whether a negative generalises.
+     */
+    coverage_thin?: string[]
   }> {
     const assignment = await this.engine.getAssignment(input.assignment_id)
     const factIds: string[] = []
@@ -922,19 +928,27 @@ export class AlkaidRuntime {
     // Heuristic, and deliberately narrow: only a claim of absence is flagged, and only when the
     // fact brought no coverage statement.
     const NEGATIVE = /(不存在|未部署|没有|未发现|未找到|无此|不可用|not found|no such|absent|not deployed|does not exist|none)/i
-    const coverageGaps = (input.facts ?? [])
+    const negatives = (input.facts ?? []).filter((f) => NEGATIVE.test(`${f.title} ${f.summary}`))
+    const coverageGaps = negatives
       .filter((f) => typeof f.coverage !== 'string' || f.coverage.trim() === '')
-      .filter((f) => NEGATIVE.test(`${f.title} ${f.summary}`))
+      .map((f) => f.title)
+    const coverageThin = negatives
+      .filter((f) => typeof f.coverage === 'string' && f.coverage.trim() !== '')
+      .filter((f) => !/\d/.test(f.coverage ?? ''))
       .map((f) => f.title)
     const dropped: {
       docs_dropped: { existing: string; title: string }[]
       docs_dropped_hint?: string
       coverage_gaps?: string[]
+      coverage_thin?: string[]
     } = {
       docs_dropped: docsDropped
     }
     if (coverageGaps.length > 0) {
       dropped.coverage_gaps = coverageGaps
+    }
+    if (coverageThin.length > 0) {
+      dropped.coverage_thin = coverageThin
     }
     if (docsDropped.length > 0) {
       dropped.docs_dropped_hint =
@@ -1129,6 +1143,7 @@ export class AlkaidRuntime {
     status: ExecStatus
     exit_code: number | null
     truncated: boolean
+    truncated_note?: string
   }> {
     const budget = typeof input.timeout_ms === 'number' && input.timeout_ms > 0 ? input.timeout_ms : 60_000
     const handle = await this.local.start({ command: input.command, cwd: this.cwd, timeoutMs: budget })
@@ -1152,7 +1167,19 @@ export class AlkaidRuntime {
       await this.local.stop(handle.ref)
       status = 'stopped'
     }
-    return { local: true, recorded: false, chunk: redactSecrets(text), status, exit_code: exitCode, truncated }
+    return {
+      local: true,
+      recorded: false,
+      chunk: redactSecrets(text),
+      status,
+      exit_code: exitCode,
+      truncated,
+      // A truncated stream is not evidence of absence: a grep over the visible tail says nothing
+      // about what was cut off. Say it in the payload, not only in a flag nobody reads.
+      ...(truncated
+        ? { truncated_note: 'output was truncated: a "not found" from this output is a statement about the visible window, not about the command' }
+        : {})
+    }
   }
 
   async execStop(executionId: string): Promise<ExecutionRecord> {

@@ -122,3 +122,33 @@ describe('head-butting a wall is visible', () => {
     expect(loop?.dispatches).toBe(3)
   })
 })
+
+describe('the other parents of a false negative', () => {
+  it('nags when a coverage statement carries no quantity', async () => {
+    const { assignment } = await dispatch()
+    const reported = await runtime.report({
+      assignment_id: assignment,
+      kind: 'progress',
+      text: 'looked around',
+      facts: [{ title: '未发现 vault', summary: 'nothing on the internal range', coverage: '扫了内网段' }]
+    })
+    expect(reported.coverage_thin).toEqual(['未发现 vault'])
+  })
+
+  it('says nothing when the coverage has a size', async () => {
+    const { assignment } = await dispatch()
+    const reported = await runtime.report({
+      assignment_id: assignment,
+      kind: 'progress',
+      text: 'scanned',
+      facts: [
+        {
+          title: '未发现 vault',
+          summary: 'nothing on the internal range',
+          coverage: '8 个实例、2 个节点、1-20000 端口'
+        }
+      ]
+    })
+    expect(reported.coverage_thin).toBeUndefined()
+  })
+})
