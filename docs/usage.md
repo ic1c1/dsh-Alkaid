@@ -246,6 +246,15 @@ ctf_flag ch001 "flag{...}"               # 不带 verdict = 演练；带 accepte
 
 没有的（结构性）：裸 shell、`alkaid_spawn`、`ask_user`、子代理。
 
+**复核必须独立**
+
+```jsonc
+alkaid_verify({ intent_id: "i007" })   // 生成复核意图（kind: verification）
+```
+派单时强制执行两条：**不许 resume 被复核的那次尝试**；**brief 里不许出现该题 flag**。
+> 复核的 brief 应写"你自己走一条独立路径拿到 flag，报告你拿到的原串"，而不是"确认 flag 是 X"。
+> 后者只会得到同意，前者才是证据。
+
 **解题即产出 wp（CTF 模式与渗透模式不同）**
 
 ```jsonc

@@ -193,3 +193,55 @@ describe('many workers on one challenge is visible even when the intent is re-wo
     expect(board.loops.find((l) => l.challenge_id === 'ch001')).toBeUndefined()
   })
 })
+
+describe('verification has to be independent to mean anything', () => {
+  const solveOnce = async (challengeId: string): Promise<{ intentId: string; assignmentId: string }> => {
+    const [intent] = await runtime.reason([
+      { description: 'solve it', from: ['goal'], challenge_id: challengeId }
+    ])
+    const dispatched = await runtime.dispatch({ intent_id: intent!.id, mandate_id: 'md001', brief: 'go' }, ops())
+    await runtime.report({
+      assignment_id: dispatched.assignment.id,
+      kind: 'ready',
+      text: 'flag found',
+      facts: [{ title: 'flag', summary: 'flag{secret}', doc: '$ cat flag\nflag{secret}' }]
+    })
+    return { intentId: intent!.id, assignmentId: dispatched.assignment.id }
+  }
+
+  it('refuses to verify by resuming the attempt it is checking', async () => {
+    await runtime.engine.upsertChallenge({ title: 'target', points: 100 })
+    const solved = await solveOnce('ch001')
+    const verifying = await runtime.verify(solved.intentId, 'check the flag')
+    expect(verifying.kind).toBe('verification')
+    expect(verifying.verifies).toBe(solved.intentId)
+    await expect(
+      runtime.dispatch(
+        { intent_id: verifying.id, mandate_id: 'md001', brief: 're-check', resume_of: solved.assignmentId },
+        ops()
+      )
+    ).rejects.toThrow(/cannot resume the attempt it is meant to check/)
+  })
+
+  it('refuses a brief that already contains the answer', async () => {
+    await runtime.engine.upsertChallenge({ title: 'target', points: 100 })
+    const solved = await solveOnce('ch001')
+    await runtime.engine.upsertChallenge({ title: 'target', flag: 'flag{secret}' })
+    const verifying = await runtime.verify(solved.intentId, 'check the flag')
+    await expect(
+      runtime.dispatch({ intent_id: verifying.id, mandate_id: 'md001', brief: 'confirm it is flag{secret}' }, ops())
+    ).rejects.toThrow(/verifier that is handed the answer/)
+  })
+
+  it('allows an independent verification', async () => {
+    await runtime.engine.upsertChallenge({ title: 'target', points: 100 })
+    const solved = await solveOnce('ch001')
+    await runtime.engine.upsertChallenge({ title: 'target', flag: 'flag{secret}' })
+    const verifying = await runtime.verify(solved.intentId, 'check the flag')
+    const dispatched = await runtime.dispatch(
+      { intent_id: verifying.id, mandate_id: 'md001', brief: 'get the flag yourself and report the exact string' },
+      ops()
+    )
+    expect(dispatched.assignment.intent_id).toBe(verifying.id)
+  })
+})

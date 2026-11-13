@@ -44,6 +44,10 @@ export interface AddIntentInput {
   from?: string[]
   /** Challenge this intent serves; see IntentSchema.challenge_id. */
   challenge_id?: string | null
+  /** `work` or `verification`; see IntentSchema.kind. */
+  kind?: 'work' | 'verification'
+  /** For a verification intent: the intent it checks. */
+  verifies?: string | null
   to?: string | null
   confirm?: boolean
   approved?: boolean
@@ -275,6 +279,8 @@ export class GraphStore {
         claimed_by: null,
         backend: input.backend ?? 'local',
         challenge_id: input.challenge_id ?? null,
+        kind: input.kind ?? 'work',
+        verifies: input.verifies ?? null,
         stop_condition: input.stop_condition ?? null,
         doc: input.doc ?? null,
         created_at: t,

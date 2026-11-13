@@ -66,6 +66,15 @@ export const IntentSchema = z.object({
    * writeup can tell that those intents are the same piece of work.
    */
   challenge_id: z.string().nullable().default(null),
+  /**
+   * `work` produces the result; `verification` checks one. Verification is only worth anything if
+   * it is independent, so the intent type is recorded rather than implied by wording — a live run
+   * dispatched `verify` twice on an intent that had already been used to solve the same challenge,
+   * which checks nothing.
+   */
+  kind: z.enum(['work', 'verification']).default('work'),
+  /** For a verification intent: the intent whose result it checks. */
+  verifies: z.string().nullable().default(null),
   /** Optional playbook layer behind `description`; read with `alkaid_doc`. */
   doc: z.string().nullable().default(null),
   created_at: z.string().min(1),

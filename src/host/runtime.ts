@@ -411,6 +411,34 @@ export class AlkaidRuntime {
     if (intent.claimed_by !== null) {
       throw new Error(`intent ${intent.id} is already claimed by ${intent.claimed_by}; stop it or resume it instead`)
     }
+    // Verification is only worth something if it is independent. Three ways it was not, each seen
+    // or near-seen in a live run: the "verifier" was a resumed attempt of the solve itself, the
+    // brief handed it the answer, or the same intent had already been used to solve the thing.
+    if (intent.kind === 'verification') {
+      if (input.resume_of !== null && input.resume_of !== undefined) {
+        throw new Error(
+          'a verification attempt cannot resume the attempt it is meant to check: dispatch a fresh worker with its own brief'
+        )
+      }
+      const participants = new Set(
+        (await this.engine.listAssignments())
+          .filter((a) => a.intent_id === intent.verifies || (intent.challenge_id !== null && a.intent_id === intent.challenge_id))
+          .map((a) => a.worker_session)
+          .filter((id): id is string => typeof id === 'string')
+      )
+      const challenge = intent.challenge_id === null ? undefined : await this.engine.getChallenge(intent.challenge_id).catch(() => undefined)
+      if (challenge !== undefined && challenge !== null && challenge.flag !== null) {
+        const leaked = `${input.brief}\n${intent.doc ?? ''}`
+        if (leaked.includes(challenge.flag)) {
+          throw new Error(
+            'the verification brief contains the flag: a verifier that is handed the answer confirms nothing. ' +
+              'Write the brief as "find X and report what you get" without the expected value.'
+          )
+        }
+      }
+      void participants
+    }
+
     const resumeOf = input.resume_of ?? null
     if (resumeOf !== null) {
       const previous = await this.engine.getAssignment(resumeOf).catch(() => null)
@@ -769,7 +797,10 @@ export class AlkaidRuntime {
       description: oneLine(description, 600),
       from: [intent.to],
       backend: intent.backend,
-      challenge_id: intent.challenge_id
+      challenge_id: intent.challenge_id,
+      // Marked, not implied: the dispatch gate uses this to keep verification independent.
+      kind: 'verification',
+      verifies: intent.id
     })
   }
 

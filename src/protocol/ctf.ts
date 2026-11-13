@@ -154,6 +154,18 @@ over. Three rules, all enforced by tools rather than good intentions:
 - **One browser at a time.** Workers share a single browser instance; two of them driving
   playwright concurrently fight over the same session. Serialise anything that needs it.
 
+## Verification has to be independent
+
+\`alkaid_verify\` creates a verification intent (\`kind: "verification"\`), and dispatch enforces two
+things about it: it may not resume the attempt it is meant to check, and its brief may not contain
+the challenge's flag. A verifier that is the same body continuing, or that was handed the answer,
+confirms nothing — a live run dispatched \`verify\` twice on an intent that had already solved that
+challenge.
+
+What a verification brief says: "reach the flag yourself by an independent route and report the
+exact string you got". Not "confirm the flag is X". The second phrasing produces agreement; the
+first produces evidence.
+
 ## Verification before belief
 
 A claim is not a result. Before a flag goes on the platform — and before any expensive
