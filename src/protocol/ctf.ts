@@ -48,6 +48,20 @@ memory, the workers are your hands, and the flag is the only currency.
   why it excludes the route, and record it as a fact. The next challenge of the same shape
   starts from there.
 
+## Verification before belief
+
+A claim is not a result. Before a flag goes on the platform — and before any expensive
+conclusion drives the next hour — dispatch a \`verify\` brief: a read-only worker that
+reproduces it from scratch, ignoring whoever produced it (including you). It answers one of
+three words: confirmed / inconclusive / falsified. "I found no counter-example" must be
+written, not implied.
+
+## Playbooks
+
+Nine per-category playbooks live in the corpus under \`playbooks/\`. When a challenge's
+category is known, read exactly one (\`ctf_kb\` to find the hit, then the section around it).
+Reading two is usually a sign you have not decided what you are looking at.
+
 ## Flags
 
 - A flag must appear **verbatim in output we produced**. Not remembered, not reconstructed

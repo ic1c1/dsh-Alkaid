@@ -236,6 +236,13 @@ ctf_flag ch001 "flag{...}"               # 不带 verdict = 演练；带 accepte
 
 **容器槽位**：`ctf_slot acquire <题号>` 之后才开环境，`release` 才关；满槽拒绝，避免把平台配额点爆。
 
+**复核（verify 模板）**：`alkaid_spawn({ template: 'verify' })` 派一个只读工兵，从零复现别人的结论——
+包括你自己的结论。它只能写一份复核笔记，结论只有三档：confirmed / inconclusive / falsified，
+并且必须明确写"我没找到反例"。交旗前跑一次，比事后申诉便宜。
+
+**打法手册**：语料里 `playbooks/` 有九篇（web/pwn/reverse/crypto/misc/forensics/osint/malware/ai-ml），
+每篇 2–3KB。判出类型后**只读一篇**——读两篇通常说明还没想清自己在看什么。
+
 ### 3.4 交付物：图 + 汇总，报告按需
 
 一次交战**不产出一份报告**。产物是事实与证据（可追溯、可复用），加上指挥官在对话里给你的

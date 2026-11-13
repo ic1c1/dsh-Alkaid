@@ -89,7 +89,8 @@ dsh plugin --profile desktop add "D:\path\to\dsh-Alkaid"
 
 1. **赛事板**：题目是实体（标题 / 方向 / 分值 / 解出数 / 附件 / 靶机 / 状态），`alkaid_board` 每轮给出状态分布、已得分与还挂着的题——「还剩什么」是查询，不是记忆。
 2. **交旗闸**：形状检查（长度 / 字符集 / 公告前缀 / 占位符）→ 证据逐字命中 → 尝试档位 40 / 120 / 400 强制停顿 → 入账。`verdict: accepted` 才写事实并把题标记为已解；每次尝试都进台账，赛后能回答「这题为什么交了 N 次」。
-3. **语料**：`ctf_kb` 按关键词返回命中行（只读、按需、从不预读）；`ctf_dict` 给字典路径；`ctf_tool` 白名单运行自带工具（解码 / 分诊 / 批量实验 / 常驻会话 / pcap / RSA / flagcheck）。题库语料安装在本机 `~/.dsh/alkaid-ctf-kb`，不随包分发。
+3. **语料**：`ctf_kb` 按关键词返回命中行（只读、按需、从不预读）；`ctf_dict` 给字典路径；`ctf_tool` 白名单运行自带工具（解码 / 分诊 / 批量实验 / 常驻会话 / pcap / RSA / flagcheck）。自带六篇我们自己的语料 + 九篇分类型打法手册；题库语料安装在本机 `~/.dsh/alkaid-ctf-kb`，不随包分发。
+4. **复核**：`alkaid_spawn({template:'verify'})` 派只读工兵从零复现结论，三档判定 confirmed / inconclusive / falsified。
 
 ## 环境
 
@@ -117,7 +118,7 @@ dsh plugin --profile desktop add "D:\path\to\dsh-Alkaid"
 | [docs/audit-2026-11-13-before-ctf.md](docs/audit-2026-11-13-before-ctf.md) | 接入 CTF 前的自审：错误、偏离与修正 |
 | [docs/known-limits.md](docs/known-limits.md) | 已知边界、常见问题、环境要求 |
 
-测试：`npm run verify`（类型 + 构建 + 合并 patch + 432 项测试）。当前版本 **0.8.0**；schema 2，新增实体为纯附加，旧数据直接可读。
+测试：`npm run verify`（类型 + 构建 + 合并 patch + 438 项测试）。当前版本 **0.8.1**；schema 2，新增实体为纯附加，旧数据直接可读。
 
 ## License
 

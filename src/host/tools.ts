@@ -542,7 +542,7 @@ export function commanderTools(ctx: AgentContext, factory: RuntimeFactory): Tool
     ),
     tool(
       'alkaid_spawn',
-      'Dispatch one ready intent to a fresh alkaid-worker subagent bound to an existing mandate. Returns immediately with the assignment id; the worker reports back asynchronously. To take over an interrupted attempt, pass its id as resume_of — the successor receives the previous attempt\'s persisted brief and last report. Pick a brief template: recon (cheap scout), grunt (one known technique), assault (multi-step chain) or custom.',
+      'Dispatch one ready intent to a fresh alkaid-worker subagent bound to an existing mandate. Returns immediately with the assignment id; the worker reports back asynchronously. To take over an interrupted attempt, pass its id as resume_of — the successor receives the previous attempt\'s persisted brief and last report. Pick a brief template: recon (cheap scout), grunt (one known technique), assault (multi-step chain), verify (independent read-only re-check of a claim) or custom.',
       objectSchema(
         {
           intent_id: { type: 'string' },

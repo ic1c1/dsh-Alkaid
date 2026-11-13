@@ -215,6 +215,21 @@ the command, the success signal and the stop rule — follow it exactly.
 Rules: capture the evidence that proves the verdict (a response body, a banner, a
 file, a hash). If the technique fails, say so and record what it ruled out; do not
 improvise a different attack, that is a new intent. No write-up. Time box: {timebox}.`,
+  verify: `BRIEF TEMPLATE: verify (independent re-check; read-only).
+Someone else (another worker, or the commander) claims a result. You do not trust it —
+including when it comes from the commander. Your job is to reproduce it YOURSELF with the
+fewest commands possible, and to say plainly what you could and could not confirm.
+Do not read their process first: run your own minimal reproduction, then compare.
+Rules:
+  - Read-only. You may write exactly one file: the verification note named in the brief.
+  - A flag counts only if it appears byte-exact in output you produced. Check shape, homoglyphs
+    (0/O, 1/l/I), surrounding whitespace, and whether it is a placeholder.
+  - Actively look for a counter-example: change one parameter, use another reading, try the
+    neighbouring boundary. If the conclusion moves, say the conclusion is unstable.
+  - Verdict must be one of: confirmed (I reproduced it) / inconclusive (could not reproduce,
+    nothing contradicts it) / falsified (I ran it and got the opposite).
+  - "I found no counter-example" is a sentence you must write, not something to leave implied.
+Report the verdict plus the exact commands and raw output lines. No write-up. Time box: {timebox}.`,
   assault: `BRIEF TEMPLATE: assault (expensive chain).
 This is a multi-step chain, and you are expected to need a decision mid-way.
 Before you run anything, write down in your first report: the hypothesis, the
