@@ -1,75 +1,103 @@
 # dsh-Alkaid · 摇光
 
-> **把智能花在判断上，而不是花在自我约束和记账上。**
-> DSH Desktop 的双模式插件：**授权渗透编排** + **CTF 解题工作台**。
->
-> ⚠️ 仅限获得明确授权的安全测试、红队评估、CTF 与漏洞赏金。使用者须自行确认授权。
+DeepSeek Harness（DSH Desktop）的**双模式作业插件**：授权渗透编排，与 CTF 解题工作台。
+一套内核，两个模式——渗透模式面向客户授权的范围，CTF 模式面向比赛的记分板。
+
+> ⚠️ 仅限获得明确授权的安全测试、红队评估、CTF 与自有靶场。使用者自行确认授权边界。
+> 项目不对未授权使用承担任何责任。
 
 ---
 
-## 思路
+## 它是什么
 
-大多数「让 AI 更放手」的尝试，最后都变成更长的系统提示词：不许越权、记得先侦察、超时就停…… 规则越多，模型的智力越是被消耗在执行纪律上，而不是用在真正难的地方——看懂局面、决定下一步、卡住时换路。
+Alkaid 不是另一个"会跑命令的助手"，而是一个**编排层**：它把一次长期作业拆成可回溯的
+事实与意图，把执行交给可替换的工兵，把边界写进授权，把上下文留给判断。
 
-Alkaid 走相反的方向：**该由结构保证的交给结构，该由智能决定的留给模型。**
+它解决的问题很具体：当任务持续数小时、目标几十个、步骤上百步时，模型的三样东西会先耗尽——
+**记忆、注意力、以及它对自己的约束力**。Alkaid 把这三件事从模型的肩膀上卸下来：
 
-| 卸下什么 | 交给谁 | 模型因此可以专心 |
+| 模型不再负责 | 改由 | 具体机制 |
 |---|---|---|
-| 记性 | 事实—意图图（落盘 `.alkaid/`）+ 只读教条 | 判断下一步，不必背历史 |
-| 边界 | 不可变 Mandate + 执行前端点比对 | 做决策，不必自证克制 |
-| 节奏 | 事件驱动（无定时器、无轮询） | 有新事实才被唤醒 |
-| 评判 | 证据与结构化回报 | 下结论，不必自我宣称 |
+| 记住做过什么 | 落盘的事实—意图图 | 每次观测成为不可变事实，每次计划成为引用事实的意图 |
+| 约束自己不越界 | 授权凭证 + 执行前校验 | 命令先解析目标与动作类别，再逐条比对 mandate |
+| 判断何时该继续跑 | 宿主事件 | 工兵结束才唤醒指挥官，没有轮询、没有定时器 |
 
-两个模式共用同一内核，只有语料与工具面不同：渗透模式面向客户边界，CTF 模式面向记分板。**同一个事实—意图图、同一套执行审计、同一套派工与收口。**
+于是模型剩下的工作只有一件：**看局面、下判断、换路子**。
 
-## 关键设计
+## 怎么工作
 
-- **授权是前提，不是议题**：提示词第一段写死「已获授权」——不再索要授权证明、不因术语停手、不说教；范围仍由 mandate 硬约束，越界由宿主拒绝。CTF 模式则把 mandate 一次性开到「全部目标 + 全部动作」，因为比赛要求你打自己的靶机。
-- **角色结构性互斥**：指挥官没有任何执行工具，工兵没有任何控制工具。隔离靠组合关系，另有结构断言与 `tools.guard` 兜底——提示词只是说明书。
-- **授权是凭证，不是语气**：执行前从命令行解析端点、逐一比对 Mandate，越界即拒；范围只可收紧。审计链因此天然完整。
-- **判读只看 URL 路径，不扫 body**：读语义 POST 照打；路径既不读也不写的 POST 归 `probe`（只读授权即可，标注副作用未证明）；路径里写着 delete/remove/upload 或 PUT/PATCH/DELETE 才算 `write`。认证按**词元**识别——`nonlogin` 里没有 `login` 这个词，读认证页是 `fetch`，提交凭据才是 `credential`。
-- **本地处理不算动作**：解析、脚本、grep、删临时文件归 `local`，不吃授权额度。
-- **三层文档**：事实与意图分 `title / summary`（进板子）与 `doc`（不进板子，按需读）。注意力是最稀缺的资源，别用它装档案。
-- **记忆没有写端**：只读来源——本次交战的图、人类维护的只读教条、（可选）历史交战派生索引，统一由 `alkaid_recall` 召回，正文用 `alkaid_doc` / `alkaid_doctrine` 下钻。模型自己写的东西进事实并标记来源，不冒充「人类提示」。
-- **事实不去重**：同一条横幅看两次是两条事实（第二次探测本身就是信息），标题撞车也绝不吞掉第二个 payload 的正文。
-- **覆盖度是算出来的**：资产在交战内登记（去重键程序算，参数值不展开），事实锚定到资产，板子上直接给 `coverage: 31/128` 与未测清单——「我排查过了」从此有分母。
-- **约束与收尾**：操作员的「不许」用 `alkaid_constraint` 存成自包含语句，注入工兵 brief 最上方；时间盒到点用 `alkaid_wrapup` 先收尾再收摊，被掐断的尝试仍能把事实写回，每条 assignment 记 `terminal_reason`。
-- **报告按需，且需要你点一次批准**：派单或传话遇到「写报告」类内容会停下并弹宿主审批——批准就写，没人批准就只记事实。
-- **一个目标一个交战目录**：换单位就换交战，`alkaid_init({directory})` 由宿主创建并切换；CTF 一个赛事一个目录。
-- **工兵永远有命令行**：正常走 `alkaid_run` / `alkaid_exec_*`（分类 + 授权 + 记账）；万一没绑上 assignment，本地命令照样能跑（只是不记账），触及目标的命令才必须绑定。
-- **工兵钉在派发它的交战上**：子会话按自己的 cwd 找 `.alkaid`，嵌套交战会开错目录；派单时直接把子会话钉到本条派单的交战。
-- **多会话规则只有一条**：一个交战同一时刻只有一个指挥官；关掉旧会话再开新的会自动接管。
-- **个体可死，工作不断**：brief 落盘，`alkaid_handover` 写接班快照，`resume_of` 接手时连前任的 brief 与最后报告一起交给继任者。
-- **时间进入决策**：死线 + 每单时间盒，板子直接给剩余时间；watchdog 提前告警，到点请人拍板而不擅自暂停。
+### 一、事实与意图
+
+一次作业的全部状态在 `.alkaid/`：事实（不可变的观测）、意图（由事实派生的下一步）、
+工兵（执行意图的临时身体）、证据、报告、资产、约束。
+
+- 事实只增不改。两个探针看到同一行 banner，是两条事实——第二次探测本身就是信息。
+- 意图必须引用已存在的事实，因此"为什么做这一步"始终可回答。
+- 长内容分三层：`title` / `summary` 进板子，`doc`（原始输出、完整 payload、推理过程）
+  只在被点名时读取。**注意力是最贵的资源，不拿它装档案。**
+
+### 二、授权与执行
+
+授权是凭证，不是语气。每次执行前：
+
+```
+命令行 → 解析目标端点 + 判定动作类别 → 比对 mandate 的动作与范围 → 通过后记录 → 执行
+```
+
+- 动作类别由命令的实际形状判定：本地处理（解析、脚本、grep）不算动作；读语义请求按读取执行；
+  路径明确表示状态变更（销毁、上传、更新）或方法为 PUT/PATCH/DELETE 时才要求写入授权；
+  提交凭据属凭据类；认证页面的读取与认证提交是两件事。
+- 范围只可收紧。放宽由 `alkaid_tighten` 发起，且必须经过操作员在宿主里的批准。
+- 越界不是"模型自律失败"，而是宿主拒绝并且留下记录。
+
+### 三、指挥与执行分离
+
+两个角色在组合层面互斥，不靠提示词约束：
+
+| 角色 | 有 | 没有 |
+|---|---|---|
+| 指挥官 | 图、授权、派单、审批、收口 | 任何执行工具（无 shell、无浏览器、无 MCP 执行面） |
+| 工兵 | 执行、报告、证据 | 任何控制工具（不能创造意图、不能派单、不能改范围） |
+
+工兵不挂裸 shell：所有命令经 `alkaid_run` 与 `alkaid_exec_*`，因此每条命令都被分类、校验、
+记录。出问题只需要查一个地方。
+
+### 四、收口
+
+- **报告按需**：作业进行中不产出文档；需要报告时由操作员决定，指挥官只给带证据编号的结论。
+- **覆盖度是算出来的**：资产在作业内登记，事实锚定到资产，板子直接给出"已触达/已登记"与未测清单。
+  分母不会因为回忆而膨胀。
+- **个体可死，工作不断**：brief 落盘，交接快照由 `alkaid_handover` 写入，继任者按 `resume_of` 接手前一次的
+  brief 与最后一份报告。
+- **收尾而非掐断**：时间盒到点用 `alkaid_wrapup` 先暂停再要求工兵写回观察；被中断的尝试仍有产出。
 
 ## 两个模式
 
-| | `Alkaid 渗透模式` | `Alkaid CTF 工作台` |
+| | 渗透模式 | CTF 工作台 |
 |---|---|---|
-| 面向 | 授权渗透 / SRC / 红队 | CTF 竞赛 / 靶场 |
-| 编排单位 | 意图（子目标） | 题目（`ch001`，可统计状态与分值） |
-| 边界 | 客户范围（mandate，逐命令校验） | 记分板（mandate 全开） |
-| 知识 | 人类维护的只读教条 | CTF 语料（纪律 / 六步循环 / 手法库 / 死路库 / 题型索引）+ 本机题库与字典 |
-| 收口 | 事实 + 证据 + 覆盖度 | 事实 + 逐字证据 + 交旗台账 |
-| 军规 | 27 条（每条都有事故代价） | 一段（比赛纪律，其余按需检索） |
+| 面向 | 客户授权的资产与范围 | 比赛题目与记分板 |
+| 编排单位 | 意图（子目标） | 题目实体（方向、分值、解出数、附件、靶机、状态） |
+| 边界 | mandate 逐条校验客户范围 | mandate 覆盖全部目标与动作；外加平台自身的配额、场次与节流 |
+| 语料 | 人类维护的只读教条 | 比赛纪律、六步循环、手法库、死路库、九篇分类型打法、平台事实 |
+| 收口 | 事实 + 证据 + 覆盖度 | 事实 + 逐字证据 + 交旗台账 + 独立复核 |
 
-## 功能
+两个模式共用同一张图、同一套授权与执行审计、同一套派工与收口；差别只在语料、工具面与规则。
 
-**渗透模式指挥官 17 个工具**
+## 工具面
+
+**指挥官 17 个工具**
 
 | 分组 | 工具 |
 |---|---|
-| 交战控制 | `alkaid_init` `alkaid_board` `alkaid_reason` `alkaid_spawn` `alkaid_peek` `alkaid_msg` `alkaid_kill` `alkaid_wrapup` `alkaid_tighten` `alkaid_note` `alkaid_capabilities` |
-| 判断与校验 | `alkaid_verify` `alkaid_constraint` `alkaid_effect_resolve` |
-| 记忆与交接 | `alkaid_fact` `alkaid_doc` `alkaid_handover` `alkaid_recall` `alkaid_doctrine` |
+| 作业控制 | `alkaid_init` `alkaid_board` `alkaid_reason` `alkaid_spawn` `alkaid_peek` `alkaid_msg` `alkaid_kill` `alkaid_wrapup` |
+| 授权与判断 | `alkaid_tighten` `alkaid_constraint` `alkaid_verify` `alkaid_capabilities` `alkaid_effect_resolve` |
+| 记忆与交接 | `alkaid_fact` `alkaid_doc` `alkaid_handover` `alkaid_recall` `alkaid_doctrine` `alkaid_asset` `alkaid_note` |
 
-**CTF 模式追加 10 个**：`ctf_init` `ctf_clock` `ctf_challenge` `ctf_flag` `ctf_kb` `ctf_seat` `ctf_slot` `ctf_team` `ctf_tool` `ctf_dict`
+**工兵**：`alkaid_worker_report` `alkaid_evidence_add` `alkaid_asset` `alkaid_exec_start` `alkaid_exec_output`
+`alkaid_exec_stop` `alkaid_run` `alkaid_recall` `alkaid_doctrine`，外加宿主注入的文件与检索工具。
 
-**工兵**：`alkaid_worker_report` `alkaid_evidence_add` `alkaid_asset` `alkaid_exec_start` `alkaid_exec_output` `alkaid_exec_stop` `alkaid_run` `alkaid_recall` `alkaid_doctrine`；CTF 工兵追加 `ctf_kb` `ctf_dict` `ctf_tool` 与网页检索/抓取。宿主另注入 fs / fs-search。
-
-**它的边界在哪**：工兵不挂裸 shell，所有执行经 `alkaid_run` 分类、授权、记账；指挥官不执行任何东西。
-
-其它：只读五视图面板（图谱 / 前沿 / 工兵 / 证据 / 报告，路由 `/alkaid/view`，不接受客户端路径、输出脱敏、含死线倒计时）· Windows 本机异步执行 + 可选 Kali（OpenSSH，失败不伪造）· 崩溃恢复与 `unknown` 副作用禁止自动重放 · 受限 watchdog（只能暂停 / 中断 / 请人 / 写报告四种动作）。
+**CTF 模式追加 10 个**：`ctf_init` `ctf_clock` `ctf_challenge` `ctf_flag` `ctf_seat` `ctf_slot` `ctf_team` `ctf_kb`
+`ctf_tool` `ctf_dict`；CTF 工兵追加 3 个。
 
 ## 装与用
 
@@ -79,48 +107,43 @@ cd dsh-Alkaid && npm install && npm run build
 dsh plugin --profile desktop add "D:\path\to\dsh-Alkaid"
 ```
 
-重启后预设选择器出现 **「Alkaid 渗透模式」** 与 **「Alkaid CTF 工作台」**。
+重启后预设选择器出现「Alkaid 渗透模式」与「Alkaid CTF 工作台」。
 
-**渗透**：新建任务 → 选「Alkaid 渗透模式」→ 一句话说清 **目标 + 授权 + 范围**（例：`已获授权测试 192.0.2.20，先侦察再定位可利用点。`）→ 页签「Alkaid」看五视图。默认 `strength: read` 只够侦察；要利用 / 写入，一开始就说明。
+**渗透**：新建任务 → 选预设 → 一句话说清目标、授权与范围。默认 `strength: read` 只够侦察，
+需要利用或写入时在开局说明。页签「Alkaid」提供图谱、前沿、工兵、证据、报告五个只读视图。
 
-**CTF**：新建任务 → 选「Alkaid CTF 工作台」→ `把这场比赛的题都过一遍，先打简单的`。先 `ctf_init` 建赛事，再逐题 `ctf_challenge` 登记，然后一题一工兵推进，交旗走 `ctf_flag`。
+**CTF**：新建任务 → 选预设 → 给它赛事信息。开局 `ctf_init` 建赛事（可登记场次窗口），
+逐题 `ctf_challenge` 登记，然后一题一工兵推进；交旗走 `ctf_flag`，建议先演练再上平台。
 
-## CTF 模式的三个部件
+## 边界
 
-1. **赛事板**：题目是实体（标题 / 方向 / 分值 / 解出数 / 附件 / 靶机 / 状态），`alkaid_board` 每轮给出状态分布、已得分与还挂着的题——「还剩什么」是查询，不是记忆。板子默认精简（fact 只回 id+标题），`since` 只回增量：一次全量是 30–60KB。
-2. **交旗闸**：形状检查（长度 / 字符集 / 公告前缀 / 占位符）→ 证据逐字命中 → 尝试档位 40 / 120 / 400 强制停顿 → 入账。`verdict: accepted` 才写事实并把题标记为已解；每次尝试都进台账，赛后能回答「这题为什么交了 N 次」。
-3. **语料**：`ctf_kb` 按关键词返回命中行（只读、按需、从不预读）；`ctf_dict` 给字典路径；`ctf_tool` 白名单运行自带工具（解码 / 分诊 / 批量实验 / 常驻会话 / pcap / RSA / flagcheck）。自带六篇我们自己的语料 + 九篇分类型打法手册；题库语料安装在本机 `~/.dsh/alkaid-ctf-kb`，不随包分发。
-4. **复核**：`alkaid_spawn({template:'verify'})` 派只读工兵从零复现结论，三档判定 confirmed / inconclusive / falsified。
-5. **场次与时钟**：`ctf_init` 可登记 `sessions` / `session_end_mode` / `grace`；`ctf_clock` 回答"能不能开实例 / 能不能提交 / 距离实例销毁还有多久"。平台在场次边界销毁实例时，flag 的有效期短于实例 TTL——"攒着回头交"会白解。
-6. **团队护栏**：`ctf_slot observe` 把看不到的占用（队友开的、之前开的）记进账本并计入配额；销毁只许动自己开过的；浏览器同一时刻只给一个工兵。`ctf_team` 记队友在打的题（容器直接拒绝开），槽位账本可跨会话共享且每条带归属（别人的环境不许关），`ctf_seat` 按 `分值×一血÷耗时` 本地排序出脚速线与血线。
-
-## 环境
-
-- Windows：原生执行（cmd.exe），HTTP / PE / 远程目标够用。
-- ELF / pwn / 内核：用 WSL2。`wsl -d Alkaid-Ubuntu` 内有 gdb(+gef)、pwntools、z3、ROPgadget、checksec、binwalk、exiftool、seccomp-tools 等，并由 `ctf_tool` 统一调用。
+- 不替代判断：它把执行与记账从模型身上拿走，但目标选择、利用构造、结论仍由模型给出、由你拍板。
+- 不读平台网页：插件内没有浏览器客户端。需要看平台时由工兵通过环境里已有的浏览器 MCP 读取，
+  再把结果结构化登记。
+- 不做跨作业记忆：默认只读本次作业的图与人类维护的教条，历史作业需显式开启派生索引。
+- 已知限制与环境要求见 [docs/known-limits.md](docs/known-limits.md)。
 
 ## 参考项目
 
-- [dsh-prism](https://github.com/uf9n1x/dsh-prism) —— 本项目基于它改进，沿用其 MIT 许可与版权声明
-- [nvwabase · 女娲基座](https://github.com/N1nEmAn/nvwabase) —— 事实—意图图与分层记忆（本项目按其模型重做了记忆层）
-- [sapper-v2](https://github.com/N1nEmAn/sapper-v2) —— 多 Agent 编排思路（三层文档、死线、接班）
-- [dsh-pentest](https://github.com/howmp/dsh-pentest) —— DSH bundle 包结构
-- [Cairn](https://github.com/oritera/Cairn) —— 给 AI 记历史的思路
-- 镜影阁 CTF 工作台 —— CTF 解题工作台的打法、题库与工具集（本项目的 CTF 模式参照其结构）
+- [dsh-prism](https://github.com/uf9n1x/dsh-prism)
+- [nvwabase · 女娲基座](https://github.com/N1nEmAn/nvwabase)
+- [sapper-v2](https://github.com/N1nEmAn/sapper-v2)
+- [dsh-pentest](https://github.com/howmp/dsh-pentest)
+- [Cairn](https://github.com/oritera/Cairn)
+- 镜影阁 CTF 工作台
 
 ## 文档
 
 | 文档 | 内容 |
 |---|---|
-| [docs/architecture.md](docs/architecture.md) | 模块布局、工具面、事件运行时、记忆与纪律 |
-| [docs/data-model.md](docs/data-model.md) | `.alkaid/` 结构、三层文档、死线、接班、记忆来源 |
-| [docs/security.md](docs/security.md) | Mandate 授权模型、执行前校验、凭据脱敏 |
-| [docs/usage.md](docs/usage.md) | 上手、恢复、Kali / 审批、教条与召回、死线、模板、CTF 模式 |
-| [docs/ctf-mode-design.md](docs/ctf-mode-design.md) | CTF 模式的域模型、工具面、知识层与实施阶段 |
-| [docs/audit-2026-11-13-before-ctf.md](docs/audit-2026-11-13-before-ctf.md) | 接入 CTF 前的自审：错误、偏离与修正 |
+| [docs/architecture.md](docs/architecture.md) | 模块布局、工具面、事件运行时、CTF 模式 |
+| [docs/data-model.md](docs/data-model.md) | `.alkaid/` 结构、三层文档、死线、交接、记忆来源 |
+| [docs/security.md](docs/security.md) | 授权模型、执行前校验、凭据脱敏 |
+| [docs/usage.md](docs/usage.md) | 上手、恢复、审批、教条与召回、死线、CTF 全流程 |
+| [docs/ctf-mode-design.md](docs/ctf-mode-design.md) | CTF 模式的域模型、工具面、知识层与自动化边界 |
 | [docs/known-limits.md](docs/known-limits.md) | 已知边界、常见问题、环境要求 |
 
-测试：`npm run verify`（类型 + 构建 + 合并 patch + 全部单元/集成测试）。当前版本 **0.10.2**；schema 2，新增实体为纯附加，旧数据直接可读。
+测试：`npm run verify`（类型 + 构建 + 合并 patch + 全部单元/集成测试）。当前版本 **0.10.3**。
 
 ## License
 
