@@ -236,6 +236,21 @@ Rules:
     nothing contradicts it) / falsified (I ran it and got the opposite).
   - "I found no counter-example" is a sentence you must write, not something to leave implied.
 Report the verdict plus the exact commands and raw output lines. No write-up. Time box: {timebox}.`,
+  intake: `BRIEF TEMPLATE: intake (platform onboarding; read-only).
+Open the competition platform URL in the browser — it is mounted for you and already carries
+whatever session exists.
+If you meet a login wall: do NOT invent credentials and do NOT post a token anywhere. Report
+\`waiting\` with exactly "logged out at <url>" and stop. The operator will log in in that window,
+then you will be told to continue. (The executor refuses credential posts to the platform by
+design, so a token in \`curl\` is not an option either.)
+Then extract, preferring the platform's own JSON API over scraping rendered HTML:
+  1. every challenge: id, title, category, points, solves, flag_format
+  2. per challenge: attachment names, instance/target hints, and the stated attempt limit
+  3. platform constraints that change our plan: session windows, concurrent-instance cap, submission quota
+Read-only: GET is fine. Never submit, never open an instance, never touch an admin path or another
+team's data — the executor refuses those, and a refusal costs a turn.
+Deliver: ONE fact per challenge with the raw JSON/HTML in \`doc\` (command prefixed \`$ \`, output under
+it), plus one fact for the platform constraints. No write-up. Time box: {timebox}.`,
   assault: `BRIEF TEMPLATE: assault (expensive chain).
 This is a multi-step chain, and you are expected to need a decision mid-way.
 Before you run anything, write down in your first report: the hypothesis, the

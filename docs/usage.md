@@ -246,6 +246,22 @@ ctf_flag ch001 "flag{...}"               # 不带 verdict = 演练；带 accepte
 
 没有的（结构性）：裸 shell、`alkaid_spawn`、`ask_user`、子代理。
 
+**给一个网址，接入平台**
+
+```jsonc
+ctf_init({ competition: "京华杯", platform: ["ctf.example.com"] })
+// 一次派单完成盘点：模板 intake（只读，优先读平台 JSON API，不刮页面）
+alkaid_spawn({ template: "intake", brief: "https://ctf.example.com/challenges —— 我需要题单与平台限制" })
+// 工兵回来：每题一条事实（doc 里放原始 JSON/HTML）+ 一条平台限制事实
+ctf_challenge({ challenges: [ {title, category, points, solves, flag_format, attempt_limit}, … ] })  // 一次登记
+ctf_seat({})   // 排期
+```
+
+**登录流程（唯一的走法）**：工兵遇到登录墙 → 报 `waiting`（"logged out at <url>"）→ 指挥官用
+`ask_user_question` 请你登录 → **你在那个浏览器窗口登录** → `alkaid_msg` 让工兵继续。
+向平台 POST 凭据会被执行层拒绝（`credential` 类 = 平台越界），所以 `curl` 带 token 不是替代方案；
+浏览器登录既合规也最省事。
+
 **复核必须独立**
 
 ```jsonc

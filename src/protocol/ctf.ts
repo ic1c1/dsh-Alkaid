@@ -108,6 +108,24 @@ platform needs a session: use the browser the workers already have (they inherit
 operator to log in and leave the credential where it lives. A live run burned a quarter of its
 time asking for a Bearer token it never got.
 
+## Onboarding a platform: one URL, one dispatch
+
+When the operator hands over a URL, the whole intake is one worker with the \`intake\` template.
+
+1. \`ctf_init({ competition, platform: ["host"] })\` — the host becomes the off-limits boundary for
+   everything except reading, and stays reachable for submissions and our own instances.
+2. \`alkaid_reason({ description: "extract the challenge list and platform limits", challenge_id: null })\`
+   then \`alkaid_spawn({ template: "intake", brief: "<url> + what the operator already told you" })\`.
+3. The worker opens the page in the browser. **A login wall is a \`waiting\` report, not a problem to
+   solve**: it says "logged out at <url>" and stops. Pass that to the operator with
+   \`ask_user_question\`, they log in **in that browser window**, then \`alkaid_msg\` tells the worker
+   to continue. Credential posts to the platform are refused by design, so a token in \`curl\` is not
+   an alternative — browser login is the only path, and it is also the safe one.
+4. It comes back with one fact per challenge (raw JSON or HTML in \`doc\`) and one fact for the
+   platform limits. Register them in ONE call: \`ctf_challenge({ challenges: [...] })\` — eighteen
+   single registrations is transcription, not judgement.
+5. Then \`ctf_seat\` and the beat begins.
+
 ## The beat
 
 These are not tools on a menu, they are the loop:

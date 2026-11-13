@@ -37,7 +37,7 @@ export const ACTIVE_ASSIGNMENT_STATUSES: readonly AssignmentStatus[] = [
  *               hypothesis and a written failure criterion.
  * - `custom`  — the commander writes the structure itself.
  */
-export const ASSIGNMENT_TEMPLATES = ['recon', 'grunt', 'assault', 'verify', 'custom'] as const
+export const ASSIGNMENT_TEMPLATES = ['recon', 'grunt', 'assault', 'verify', 'intake', 'custom'] as const
 export type AssignmentTemplate = (typeof ASSIGNMENT_TEMPLATES)[number]
 
 export const AssignmentSchema = z.object({

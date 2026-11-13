@@ -277,10 +277,45 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
           intent_id: { type: 'string', description: 'The intent working this challenge.' },
           dropped_reason: { type: 'string', description: 'When dropping: "bad" (infrastructure) or "timeout".' }
         },
-        ['title']
+        []
       ),
       async (args: Record<string, unknown>, exec: any) => {
         const rt = factory.get(ctx, exec)
+        // A platform intake returns a list, not one title. Registering it one call at a time was
+        // 18 calls in a live run, all of them transcription.
+        if (Array.isArray(args.challenges)) {
+          const rows = (args.challenges as unknown[]).filter(
+            (row): row is Record<string, unknown> => typeof row === 'object' && row !== null
+          )
+          if (rows.length === 0) throw new Error('challenges[] was empty')
+          if (rows.length > 200) throw new Error('refusing to register more than 200 challenges in one call')
+          const created: unknown[] = []
+          const skipped: { title: string; why: string }[] = []
+          for (const row of rows) {
+            const title = typeof row.title === 'string' ? row.title.trim() : ''
+            if (title === '') {
+              skipped.push({ title: '(no title)', why: 'a challenge needs its platform title — it is the identity' })
+              continue
+            }
+            created.push(
+              await rt.engine.upsertChallenge({
+                ...(row as Parameters<typeof rt.engine.upsertChallenge>[0]),
+                title,
+                quota_source: typeof row.attempt_limit === 'number' ? 'statement' : 'unknown'
+              })
+            )
+          }
+          return {
+            ok: skipped.length === 0,
+            registered: created.length,
+            skipped,
+            challenges: created,
+            next: 'ask the commander to run ctf_seat; unrecorded attempt limits are spent as if unlimited until they surface'
+          }
+        }
+        if (typeof args.title !== 'string' || args.title.trim() === '') {
+          throw new Error('ctf_challenge needs a title (the platform title is the identity), or a challenges[] batch')
+        }
         const challenge = await rt.engine.upsertChallenge({
           ...(args as unknown as Parameters<typeof rt.engine.upsertChallenge>[0]),
           quota_source:
