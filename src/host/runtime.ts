@@ -75,6 +75,8 @@ export interface AlkaidRuntimeOptions {
   root: string
   /** Dedupe facts by title+summary. Off by default (the base model does not dedupe). */
   dedupeFacts?: boolean
+  /** Throttle for progress wakes, in ms. Default 600000; 0 disables progress wakes entirely. */
+  progressWakeMs?: number
   /** Working directory used as the cwd for local execution. */
   cwd?: string
   wake?: WakeHooks
@@ -166,6 +168,15 @@ export class AlkaidRuntime {
   private readonly preAuthorized: boolean
   /** Fact dedupe by title+summary. Off by default: the base model does not dedupe. */
   private readonly dedupeFacts: boolean
+  /**
+   * Progress reports wake the commander at most once per assignment per this window.
+   *
+   * Without it the commander polls `alkaid_peek` — a live practice run made 40 peek calls in 35
+   * minutes, each 3-5KB, because progress was pull-only. Default 10 minutes; 0 disables.
+   */
+  private readonly progressWakeMs: number
+  /** assignment id → last progress wake (ms). In-memory: a restart re-arms it, harmlessly. */
+  private readonly progressWokeAt = new Map<string, number>()
   private readonly local: ExecutionBackend
   private readonly kali: ExecutionBackend
   private readonly cwd: string
@@ -185,6 +196,13 @@ export class AlkaidRuntime {
     this.reconcileOnOpen = options.reconcileOnOpen !== false
     this.preAuthorized = options.preAuthorized !== false
     this.dedupeFacts = options.dedupeFacts ?? process.env.ALKAID_DEDUPE_FACTS === '1'
+    const envWake = Number(process.env.ALKAID_PROGRESS_WAKE_MS)
+    this.progressWakeMs =
+      typeof options.progressWakeMs === 'number' && options.progressWakeMs >= 0
+        ? options.progressWakeMs
+        : Number.isFinite(envWake) && process.env.ALKAID_PROGRESS_WAKE_MS !== undefined
+          ? Math.max(0, envWake)
+          : 600_000
     this.local = options.local ?? new LocalBackend()
     this.kali =
       options.kali ??
@@ -864,12 +882,24 @@ export class AlkaidRuntime {
       .catch((err: Error) => {
         status_note = `assignment status not advanced to ${status}: ${err.message}`
       })
-    if (status !== 'running') {
+    // Terminal reports always wake. Progress wakes are throttled: a worker that reports every
+    // minute must not turn into a wake storm, and a commander that never hears progress falls
+    // back to polling. The window is the compromise, and the nudge carries the line so the
+    // first read is usually enough.
+    const now = Date.now()
+    const lastWake = this.progressWokeAt.get(input.assignment_id) ?? 0
+    const progressDue = status === 'running' && this.progressWakeMs > 0 && now - lastWake >= this.progressWakeMs
+    if (status !== 'running' || progressDue) {
+      if (progressDue) this.progressWokeAt.set(input.assignment_id, now)
+      const nudge =
+        status === 'running'
+          ? `worker ${input.assignment_id} progress: ${oneLine(input.text, 160)} — read alkaid_board({since}) rather than peeking`
+          : `worker ${input.assignment_id} reported ${input.kind}; read alkaid_board`
       await this.engine.enqueueEffect({
         kind: 'wake-commander',
         idempotent: true,
         refs: [input.assignment_id],
-        payload: { nudge: `worker ${input.assignment_id} reported ${input.kind}; read alkaid_board` }
+        payload: { nudge }
       })
       await this.outbox.drain()
     }

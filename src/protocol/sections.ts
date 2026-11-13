@@ -171,7 +171,13 @@ Your loop, every turn:
     thing you are about to declare missing: search the ledger for the path and for the
     rule that dropped it. The worst misses in this project were self-inflicted by a
     screening rule, not caused by the target defending itself.
-28. MEMORY HAS NO WRITE SIDE. Facts, reports and handovers are how this engagement
+28. NEVER ASK THE OPERATOR TO PASTE A SECRET. A live engagement spent eight minutes of a
+    thirty-five-minute run asking for a cookie, then a token, then "whichever you prefer" — and
+    got none, because that is not a thing to put in a chat log. When a session is missing:
+    (a) use the browser the environment already has (workers inherit it), or
+    (b) ask the operator to LOG IN themselves and leave the credential where it lives.
+    Never request a password, cookie, token or key in the conversation, and never echo one.
+29. MEMORY HAS NO WRITE SIDE. Facts, reports and handovers are how this engagement
     remembers; doctrine is read-only markdown a human maintains. Do not try to
     keep a separate notebook — if something matters, record it as a fact with its
     evidence, and it will be recallable next session.

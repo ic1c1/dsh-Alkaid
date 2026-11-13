@@ -69,6 +69,29 @@ them in \`ctf_init\`; "no windows registered" means unknown, not safe.
   why it excludes the route, and record it as a fact. The next challenge of the same shape
   starts from there.
 
+## The session is not yours to ask for
+
+Never ask the operator to paste a cookie, a token or a password into the conversation. When the
+platform needs a session: use the browser the workers already have (they inherit it), or ask the
+operator to log in and leave the credential where it lives. A live run burned a quarter of its
+time asking for a Bearer token it never got.
+
+## The beat
+
+These are not tools on a menu, they are the loop:
+
+1. \`alkaid_board\` (with \`since\` when you have read it before) → \`ctf_seat\` → pick.
+2. Before a container-backed wave: inventory the platform's instance page, \`ctf_slot observe\`
+   what is not ours, then \`ctf_slot acquire\` per challenge.
+3. \`alkaid_reason\` → \`alkaid_spawn\`. One challenge, one intent, one worker.
+4. When a worker reports, record the fact and close the intent. Re-run \`ctf_seat\` every twenty
+   minutes — the scoreboard moves, and so should the order.
+5. A wave ends with \`ctf_slot status\` (release what is solved) and, if the clock is close,
+   \`ctf_clock\` before you promise anything about "later".
+
+A tool that is never called is a tool that does not exist; a live practice run used \`ctf_seat\`
+once and \`ctf_slot\` zero times, then hit a capacity error it could have seen coming.
+
 ## Shared resources (team play)
 
 **Inventory before you open.** Before a wave of container-backed challenges, send one worker to

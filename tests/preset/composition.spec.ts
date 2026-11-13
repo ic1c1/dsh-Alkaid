@@ -120,3 +120,21 @@ describe('worker execution discipline', () => {
     expect(rules).toEqual(Array.from({ length: rules.length }, (_, i) => i + 1))
   })
 })
+
+describe('two rules the practice run paid for', () => {
+  it('forbids asking for secrets, in both commander doctrines', async () => {
+    const { COMMANDER_PROTOCOL_SECTION } = await import('../../src/protocol/sections')
+    const { CTF_COMMANDER_SECTION } = await import('../../src/protocol/ctf')
+    for (const text of [COMMANDER_PROTOCOL_SECTION, CTF_COMMANDER_SECTION]) {
+      expect(text).toMatch(/never ask the operator to paste/i)
+      expect(text).toMatch(/log in/i)
+    }
+  })
+
+  it('names the tools the loop must use, instead of leaving them on a menu', async () => {
+    const { CTF_COMMANDER_SECTION } = await import('../../src/protocol/ctf')
+    for (const tool of ['alkaid_board', 'ctf_seat', 'ctf_slot', 'alkaid_reason', 'alkaid_spawn', 'ctf_clock']) {
+      expect(CTF_COMMANDER_SECTION, tool).toContain(tool)
+    }
+  })
+})
