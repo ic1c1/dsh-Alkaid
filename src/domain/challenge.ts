@@ -167,6 +167,8 @@ export const SubmissionSchema = z.object({
   attempt: z.number().int().positive(),
   /** Who sent it: `me`, or a teammate's name. Attempts are a shared budget. */
   submitted_by: z.string().default('me'),
+  /** Attempts the platform said were left after this one; null when it never said. */
+  attempts_remaining: z.number().int().nonnegative().nullable().default(null),
   at: z.string().min(1)
 })
 export type Submission = z.infer<typeof SubmissionSchema>

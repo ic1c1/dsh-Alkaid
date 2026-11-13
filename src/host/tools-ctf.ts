@@ -297,6 +297,11 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
             description: 'What the platform said. Omit when you have not submitted yet (dry run).'
           },
           evidence: { type: 'string', description: 'Fact/evidence id or path that contains the flag verbatim.' },
+          attempts_remaining: {
+            type: 'number',
+            description:
+              'Attempts the platform says are left for this challenge, read from the previous submission response. 0 means the quota is gone: the flag cannot be submitted again, so do not spend the last one on a guess.'
+          },
           submitted_by: {
             type: 'string',
             description: 'Who submitted it on the platform: "me" (default) or a teammate name. The ledger keeps it so "who burned the attempts" is answerable.'
@@ -333,6 +338,21 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
         if (!shape.ok) warnings.push(...shape.reasons)
         if (!inEvidence) warnings.push('the flag does not appear verbatim in any recorded fact or evidence')
 
+        // Platform-side quota is a different budget from our own ledger: a live run spent its last
+        // three attempts on a judge that scored every value the same, and could not see the quota
+        // until it was gone.
+        const remaining = typeof args.attempts_remaining === 'number' ? args.attempts_remaining : null
+        if (remaining !== null && remaining <= 0) {
+          return {
+            ok: false,
+            quota_exhausted: true,
+            attempts,
+            warnings,
+            message:
+              'the platform reports zero attempts left for this challenge: it cannot be submitted again. Record the finding as a fact and move on.'
+          }
+        }
+
         if (gate.stop) {
           // Do not record: this is the pause itself, not an attempt.
           return {
@@ -349,6 +369,7 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
           challenge_id: challenge.id,
           flag,
           verdict,
+          attempts_remaining: remaining,
           gate: attempts === 0 ? 'tier-0' : `attempt-${attempts + 1}`,
           submitted_by: typeof args.submitted_by === 'string' && args.submitted_by !== '' ? args.submitted_by : 'me'
         })
@@ -378,8 +399,11 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
           ok: shape.ok && inEvidence,
           accepted: false,
           attempt: recorded.attempts,
+          attempts_remaining: remaining,
           verdict,
-          warnings,
+          warnings: remaining !== null && remaining <= 1
+            ? [...warnings, 'this was the last or second-to-last attempt: a rejection now may end the challenge']
+            : warnings,
           message:
             inEvidence && shape.ok
               ? 'shape and evidence look right; submit it on the platform and record the verdict'

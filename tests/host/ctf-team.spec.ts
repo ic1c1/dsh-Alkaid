@@ -198,3 +198,34 @@ describe('external occupancy', () => {
     expect(refused.thrown).toMatch(/use action:"acquire"/)
   })
 })
+
+describe('platform attempt quota', () => {
+  it('refuses to record anything when the platform says zero attempts are left', async () => {
+    // The runtime is already initialised in beforeEach; ctf_init would try to create a second graph.
+    await call(tools, 'ctf_challenge', { title: 'judge is blind', points: 500 }, 'sess-a')
+    const result = await call(
+      tools,
+      'ctf_flag',
+      { challenge_id: 'ch001', flag: 'flag{anything}', attempts_remaining: 0 },
+      'sess-a'
+    )
+    expect(result.ok).toBe(false)
+    expect(result.quota_exhausted).toBe(true)
+    expect(result.message).toMatch(/cannot be submitted again/)
+    // Nothing was written: the ledger must not grow on a refused submission.
+    expect(await runtime.engine.listSubmissions('ch001')).toHaveLength(0)
+  })
+
+  it('warns when the next attempt is the last one', async () => {
+    await call(tools, 'ctf_challenge', { title: 'nearly out', points: 100 }, 'sess-a')
+    const result = await call(
+      tools,
+      'ctf_flag',
+      { challenge_id: 'ch001', flag: 'flag{nope}', attempts_remaining: 1 },
+      'sess-a'
+    )
+    expect(result.warnings.join(' ')).toMatch(/last or second-to-last/)
+    const rows = await runtime.engine.listSubmissions('ch001')
+    expect(rows[0]?.attempts_remaining).toBe(1)
+  })
+})

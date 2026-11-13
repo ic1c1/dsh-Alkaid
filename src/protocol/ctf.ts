@@ -181,6 +181,8 @@ You solve ONE challenge. The lead has already decided it is worth your time.
 - Report the route as well as the result: what you tried, what it returned, what you ruled
   out. A negative result written at the level of shape ("this parser rejects trailing data
   before the overflow") is worth more than "did not work".
+- A negative result carries its coverage: what you tried, and the control that proves the method
+  worked. "Not there" without those numbers is the most expensive sentence in a report.
 - Stuck is a valid report. Say what is blocked and what would unblock it — the lead can move
   the environment, ask the operator, or reassign in seconds.
 - Read files as bytes when the challenge is about bytes. Encoding mistakes look exactly like

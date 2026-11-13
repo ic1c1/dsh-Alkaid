@@ -336,6 +336,7 @@ export class AlkaidEngine {
     verdict: 'accepted' | 'rejected' | 'unknown'
     gate?: string | null
     submitted_by?: string
+    attempts_remaining?: number | null
   }): Promise<{ id: string; attempts: number }> {
     const existing = await this.store.listEntities(ENTITY_DIRS.submissions, SubmissionSchema)
     const attempts = existing.filter((s) => s.challenge_id === entry.challenge_id).length + 1
@@ -348,6 +349,7 @@ export class AlkaidEngine {
       gate: entry.gate ?? null,
       attempt: attempts,
       submitted_by: entry.submitted_by ?? 'me',
+      attempts_remaining: entry.attempts_remaining ?? null,
       at: nowIso()
     })
     await this.store.writeEntity(ENTITY_DIRS.submissions, id, row)
