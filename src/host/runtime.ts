@@ -22,7 +22,7 @@ import {
 import { renderConstraints } from '../domain/constraint.js'
 import { wrapUntrusted, oneLine, redactSecrets, block } from '../projection/untrusted.js'
 import { classifyCommand, pathsInCommand, type ExecutionBackend, type HealthStatus } from '../exec/backend.js'
-import { platformGuard } from '../domain/platform-guard.js'
+import { normaliseHost, platformGuard } from '../domain/platform-guard.js'
 import { checkGate, noteSend, readGate, writeGate } from './ctf-submit-gate.js'
 import { LocalBackend } from '../exec/local.js'
 import { createKaliBackend } from '../exec/ssh.js'
@@ -1139,10 +1139,14 @@ export class AlkaidRuntime {
       const isSubmitPost =
         /(submit|solve|flag)/i.test(submitPaths) && /\b(POST|PUT)\b|-X\s*(POST|PUT)|--data|-d\s/i.test(input.command)
       if (isSubmitPost) {
+        // Key by endpoint, not by "exec": a single global bucket would cap the whole team's
+        // submissions at forty an hour across every challenge, which is a different rule than the
+        // one we mean (forty per challenge) and would refuse legitimate work.
+        const endpoint = `${normaliseHost(targets[0] ?? '')}${(pathsInCommand(input.command)[0] ?? '').replace(/\d+/g, ':id')}`.slice(0, 120)
         const state = readGate(this.engagementDir)
-        const decision = checkGate(state, 'exec', Date.now())
+        const decision = checkGate(state, endpoint, Date.now())
         if (!decision.ok) throw new Error(`refused: ${decision.reason ?? 'submission throttled'}`)
-        await writeGate(this.engagementDir, noteSend(state, 'exec', Date.now(), null))
+        await writeGate(this.engagementDir, noteSend(state, endpoint, Date.now(), null))
       }
     }
     const decision = await this.engine.authorize({
