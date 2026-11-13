@@ -19,6 +19,10 @@ export interface FactView {
   summary: string
   evidence: string[]
   source_intent: string | null
+  /** What the observation covered, for negative findings. Empty when none was declared. */
+  coverage: string
+  /** Fact that corrected this one, if any. A superseded fact is history, not current truth. */
+  superseded_by: string | null
   /** Whether a deeper `doc` exists (read it with alkaid_doc; the body is never inlined). */
   has_doc: boolean
 }
@@ -78,6 +82,11 @@ export interface BoardView {
     done: IntentView[]
   }
   assignments: AssignmentView[]
+  /**
+   * Intents that keep getting dispatched without closing. Three attempts on the same intent with
+   * no new fact is the shape of head-butting a wall, and it costs tokens faster than anything else.
+   */
+  loops: { intent_id: string; dispatches: number; templates: string[] }[]
   facts: FactView[]
   recent_reports: ReportView[]
   /** Human hints, newest last. nvwabase injects these into the planning prompt; so do we. */
@@ -189,6 +198,30 @@ function coverageOf(
   }
 }
 
+/**
+ * Repeated dispatches on one intent.
+ *
+ * The count comes from assignments, not attempts, so a resumed attempt counts: a live run retried
+ * the same challenge ten times while its own conclusion said the challenge was broken.
+ */
+function loopReport(
+  assignments: readonly { intent_id: string; status: string; template: string }[],
+  intents: readonly { id: string; to: string | null }[]
+): { intent_id: string; dispatches: number; templates: string[] }[] {
+  const open = new Set(intents.filter((i) => i.to === null).map((i) => i.id))
+  const byIntent = new Map<string, { count: number; templates: string[] }>()
+  for (const a of assignments) {
+    if (!open.has(a.intent_id)) continue
+    const row = byIntent.get(a.intent_id) ?? { count: 0, templates: [] }
+    row.count += 1
+    if (!row.templates.includes(a.template)) row.templates.push(a.template)
+    byIntent.set(a.intent_id, row)
+  }
+  return [...byIntent.entries()]
+    .filter(([, row]) => row.count >= 3)
+    .map(([intent_id, row]) => ({ intent_id, dispatches: row.count, templates: row.templates }))
+}
+
 /** Board projection: what the commander reads at the top of every turn. */
 export interface BoardOptions {
   /** Only facts created after this ISO instant. The cheap way to re-read the board. */
@@ -212,6 +245,7 @@ export async function buildBoard(
       status: 'absent',
       schema_version: 0,
       constraints: '',
+      loops: [],
       notes: [],
       platform_limits: [],
       facts_mode: 'slim',
@@ -255,6 +289,9 @@ export async function buildBoard(
       }))
   const constraints = await engine.listConstraints()
   const factsMode: 'slim' | 'full' = options.facts === 'full' ? 'full' : 'slim'
+  // Supersession is derived, never stored twice: the correcting fact names what it replaces.
+  const supersededBy = new Map<string, string>()
+  for (const fact of facts) for (const old of fact.supersedes ?? []) supersededBy.set(old, fact.id)
   // `since` is the cheap re-read: the commander calls the board every turn, and re-sending
   // facts it already has is how a 40-challenge engagement overflows its context.
   const visibleFacts = <T extends { created_at: string }>(rows: readonly T[]): readonly T[] =>
@@ -314,6 +351,8 @@ export async function buildBoard(
         summary: factsMode === 'full' ? oneLine(f.summary, 600) : '',
         evidence: f.evidence,
         source_intent: f.source_intent,
+        coverage: f.coverage ?? '',
+        superseded_by: supersededBy.get(f.id) ?? null,
         has_doc: (f.doc ?? '').length > 0
       })),
     recent_reports: reports.slice(-10).map((r) => ({
@@ -324,6 +363,7 @@ export async function buildBoard(
       facts: r.facts
     })),
     constraints: renderConstraints(constraints),
+    loops: loopReport(assignments, intents),
     notes: hints
       .filter((h) => h.source === 'model')
       .slice(-10)

@@ -65,6 +65,9 @@ Alkaid 不是另一个"会跑命令的助手"，而是一个**编排层**：它�
 ### 四、收口
 
 - **报告按需**：作业进行中不产出文档；需要报告时由操作员决定，指挥官只给带证据编号的结论。
+- **否定结论必须带覆盖**：事实可声明 `coverage`（试过什么、对照是什么）；
+  缺覆盖的否定会在报告里被点名。错误的结论用 `supersedes` 显式取代，板子标记它；
+  同一意图反复派单未关闭会出现在 `loops` 里。
 - **覆盖度是算出来的**：资产在作业内登记，事实锚定到资产，板子直接给出"已触达/已登记"与未测清单。
   分母不会因为回忆而膨胀。
 - **个体可死，工作不断**：brief 落盘，交接快照由 `alkaid_handover` 写入，继任者按 `resume_of` 接手前一次的
@@ -145,7 +148,7 @@ dsh plugin --profile desktop add "D:\path\to\dsh-Alkaid"
 | [docs/ctf-mode-design.md](docs/ctf-mode-design.md) | CTF 模式的域模型、工具面、知识层与自动化边界 |
 | [docs/known-limits.md](docs/known-limits.md) | 已知边界、常见问题、环境要求 |
 
-测试：`npm run verify`（类型 + 构建 + 合并 patch + 全部单元/集成测试）。当前版本 **0.11.2**。
+测试：`npm run verify`（类型 + 构建 + 合并 patch + 全部单元/集成测试）。当前版本 **0.12.0**。
 
 ## License
 

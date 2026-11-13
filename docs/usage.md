@@ -246,6 +246,24 @@ ctf_flag ch001 "flag{...}"               # 不带 verdict = 演练；带 accepte
 
 没有的（结构性）：裸 shell、`alkaid_spawn`、`ask_user`、子代理。
 
+**否定结论的形状（这一条防的是"方向错了还一直撞"）**
+
+```jsonc
+// 工兵报"不存在"时，必须带覆盖与对照
+facts: [{
+  title: "vault 未部署",
+  summary: "1-20000 无监听",
+  coverage: "扫了 172.16.12.254 的 1-20000；对照端口 80 有响应，方法本身有效"
+}]
+
+// 指挥官发现结论错了：写新事实取代旧事实（事实不可改）
+facts: [{ title: "vault 在 8090", summary: "…", coverage: "…", supersedes: ["f031"] }]
+```
+
+- 缺 `coverage` 的否定事实会被 `alkaid_worker_report` 回一个 `coverage_gaps` 警告（仍入库，不隐藏观测）
+- 板子上被取代的事实带 `superseded_by`；建立在它上面的后续判断需要重看
+- 同一意图反复派单 ≥3 次仍未关闭 → 板子 `loops` 里列出（这是"撞墙"的形状）
+
 **场次（平台有窗口时必填）**
 
 ```jsonc

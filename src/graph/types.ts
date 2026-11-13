@@ -24,6 +24,18 @@ export const FactSchema = z.object({
    * "tested" stops being a claim the model makes about itself.
    */
   assets: z.array(z.string()).default([]),
+  /**
+   * What the observation actually covered, when the fact is a NEGATIVE ("not there", "not
+   * deployed", "no such path"). A negative without its coverage is a guess about our own probe
+   * wearing a finding's clothes — and negations compound faster than facts do.
+   */
+  coverage: z.string().nullable().default(null),
+  /**
+   * Facts this one corrects. Facts stay immutable, so a wrong conclusion is superseded rather
+   * than edited: the board marks the old node and the reasoning that followed from it can be
+   * seen for what it was instead of quietly disappearing.
+   */
+  supersedes: z.array(z.string()).default([]),
   creator: z.string().min(1),
   source_intent: z.string().nullable().default(null),
   created_at: z.string().min(1)

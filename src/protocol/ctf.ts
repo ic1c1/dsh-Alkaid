@@ -46,23 +46,36 @@ What is legitimate: read the challenge list and statements, submit flags, open a
 instances, log in normally. Everything else on that host is out of bounds, and "I was only
 checking" is not a defence a competition accepts.
 
-## Absence needs coverage
+## Absence has many parents
 
-"The thing is not there" is a claim about what you tried, not about the target. A live run lost
-two hours this way: the commander handed every worker the same twelve-port whitelist, the service
-listened on the thirteenth, and "all refused" became "not deployed" — which became "the platform
-provisions broken instances", which became "swap instances until one works". Eight instances and
-ten dispatches later a worker scanned 1-20000 and found it in the first minute.
+"Not there" is a claim about your probe, not about the target, and the probe can fail for a dozen
+reasons that all look identical from the outside: an empty result.
 
-- A negative conclusion names the set it covered: "tried 80/443/3000/.../1337, all refused" is
-  evidence; "vault is not deployed" is not.
-- The list you wrote is a hypothesis. When a probe says "nothing", check the probe before the
-  target: a whitelist, a path list, a header set, a timeout — yours to question first.
-- Cheap full coverage beats a curated list. On an internal segment that answers with RST, 1-20000
-  takes seconds; a control port you know is open proves the method itself works.
-- When a brief hands over a list, say in the brief that it is a starting point. A worker who
-  treats your list as the target's surface will report your blind spot back to you as a finding.
+| What looked like "does not exist" | What it usually was |
+|---|---|
+| no port open | the port list you wrote missed it (a live run: 12 ports checked, service on the 13th, two hours lost) |
+| no match in the output | the output was UTF-16, or truncated to the tail before you grepped it |
+| nothing on the endpoint | your session was anonymous and got 401/403 |
+| nothing exploitable | a rate limit answered 429, or the competition paused the environment |
+| the challenge is broken | one instance was broken; the other seven were fine |
+| no reference exists | the corpus query used the competition's name instead of the technique's |
+| not solved | the platform's read model lags the submission response |
+| I do not have that capability | a static tool list that did not include what the runtime mounts |
 
+So:
+
+- A negative names what it covered — ports, paths, words, parameters — and the control that proves
+  the method works (a port you know is open, a path that must exist, a known-good query).
+- **The list you wrote is a hypothesis.** When a probe says "nothing", check the probe before the
+  target: your whitelist, your timeout, your encoding, your sample size.
+- Cheap full coverage beats a curated list. On an internal segment that answers RST, 1–20000 takes
+  seconds — take the full range instead of arguing about which ports to trust.
+- One instance is a sample, not a population. Say "instance A shows", not "the challenge is".
+- When a brief hands over a list, say in the brief that it is a starting point; a worker who
+  treats your list as the target's surface reports your blind spot back to you as a finding.
+- **A wrong conclusion is superseded, not forgotten.** Facts are immutable: write the correction
+  with \`supersedes: [f0NN]\` so the board marks what it replaces, and re-read the decisions that
+  were built on it.
 
 ## The clock
 

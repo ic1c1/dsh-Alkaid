@@ -958,6 +958,17 @@ export function workerTools(ctx: AgentContext, factory: RuntimeFactory): ToolDef
                     description:
                       'Asset ids (asNNN) this observation was made ON. Register them with alkaid_asset first. This anchor is what makes coverage computable instead of claimed.'
                   },
+                  coverage: {
+                    type: 'string',
+                    description:
+                      'REQUIRED for a negative finding ("not there", "not deployed", "no such path"): what you actually tried — the ports/paths/words/parameters covered, and the control that proves the method works. A negative without it is a statement about your probe, not about the target.'
+                  },
+                  supersedes: {
+                    type: 'array',
+                    items: { type: 'string' },
+                    description:
+                      'Fact ids this observation corrects. Facts are immutable, so a wrong conclusion is superseded explicitly rather than quietly abandoned: the board then marks the old one.'
+                  },
                 doc: { type: 'string', description: 'Optional long-form body kept with the fact, read on demand.' }
               },
               required: ['title', 'summary']

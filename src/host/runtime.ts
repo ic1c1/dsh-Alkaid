@@ -777,7 +777,15 @@ export class AlkaidRuntime {
     assignment_id: string
     kind: ReportKind
     text: string
-    facts?: { title: string; summary: string; evidence?: string[]; doc?: string | null; assets?: string[] }[]
+    facts?: {
+      title: string
+      summary: string
+      evidence?: string[]
+      doc?: string | null
+      assets?: string[]
+      coverage?: string | null
+      supersedes?: string[]
+    }[]
     evidence?: string[]
   }): Promise<{
     report_id: string
@@ -788,6 +796,12 @@ export class AlkaidRuntime {
     docs_dropped: { existing: string; title: string }[]
     docs_dropped_hint?: string
     status_note?: string
+    /**
+     * Negative-sounding facts that arrived without a coverage statement. Not a refusal — the
+     * observation is still stored — but the report says so, because a negative with no coverage
+     * is how two hours of a live run went in the wrong direction.
+     */
+    coverage_gaps?: string[]
   }> {
     const assignment = await this.engine.getAssignment(input.assignment_id)
     const factIds: string[] = []
@@ -831,6 +845,8 @@ export class AlkaidRuntime {
         source_intent: assignment.intent_id,
         evidence: fact.evidence ?? [],
         assets: Array.isArray(fact.assets) ? fact.assets.filter((id) => typeof id === 'string') : [],
+        coverage: typeof fact.coverage === 'string' && fact.coverage.trim() !== '' ? oneLine(fact.coverage, 400) : null,
+        supersedes: Array.isArray(fact.supersedes) ? fact.supersedes.filter((id) => typeof id === 'string') : [],
         // NOT oneLine: a doc is markdown, and collapsing it destroys the layer.
         doc:
           typeof fact.doc === 'string' && fact.doc.trim() !== ''
@@ -903,8 +919,22 @@ export class AlkaidRuntime {
       })
       await this.outbox.drain()
     }
-    const dropped: { docs_dropped: { existing: string; title: string }[]; docs_dropped_hint?: string } = {
+    // Heuristic, and deliberately narrow: only a claim of absence is flagged, and only when the
+    // fact brought no coverage statement.
+    const NEGATIVE = /(不存在|未部署|没有|未发现|未找到|无此|不可用|not found|no such|absent|not deployed|does not exist|none)/i
+    const coverageGaps = (input.facts ?? [])
+      .filter((f) => typeof f.coverage !== 'string' || f.coverage.trim() === '')
+      .filter((f) => NEGATIVE.test(`${f.title} ${f.summary}`))
+      .map((f) => f.title)
+    const dropped: {
+      docs_dropped: { existing: string; title: string }[]
+      docs_dropped_hint?: string
+      coverage_gaps?: string[]
+    } = {
       docs_dropped: docsDropped
+    }
+    if (coverageGaps.length > 0) {
+      dropped.coverage_gaps = coverageGaps
     }
     if (docsDropped.length > 0) {
       dropped.docs_dropped_hint =

@@ -32,6 +32,10 @@ export interface AddFactInput {
   doc?: string | null
   /** Assets this observation was made on; see FactSchema.assets. */
   assets?: string[]
+  /** Coverage statement for a negative finding; see FactSchema.coverage. */
+  coverage?: string | null
+  /** Facts this one corrects; see FactSchema.supersedes. */
+  supersedes?: string[]
 }
 export interface AddIntentInput {
   description: string
@@ -202,6 +206,8 @@ export class GraphStore {
         doc: input.doc ?? null,
         evidence: input.evidence ?? [],
         assets: input.assets ?? [],
+        coverage: input.coverage ?? null,
+        supersedes: input.supersedes ?? [],
         creator: input.creator,
         source_intent: input.source_intent ?? null,
         created_at: nowIso()
