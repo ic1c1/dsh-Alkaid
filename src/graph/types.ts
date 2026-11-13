@@ -57,6 +57,15 @@ export const IntentSchema = z.object({
   claimed_by: z.string().nullable().default(null),
   backend: z.enum(['local', 'kali']).default('local'),
   stop_condition: z.string().nullable().default(null),
+  /**
+   * The challenge this intent serves, when there is one.
+   *
+   * A live run dispatched ten workers at the same challenge across NINE different intents — the
+   * commander re-worded the plan each time and every re-wording got a fresh id. Without this
+   * field, "ten attempts, not one solution" is invisible: neither the loop signal nor the
+   * writeup can tell that those intents are the same piece of work.
+   */
+  challenge_id: z.string().nullable().default(null),
   /** Optional playbook layer behind `description`; read with `alkaid_doc`. */
   doc: z.string().nullable().default(null),
   created_at: z.string().min(1),

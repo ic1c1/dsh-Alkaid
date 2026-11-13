@@ -115,7 +115,10 @@ These are not tools on a menu, they are the loop:
 1. \`alkaid_board\` (with \`since\` when you have read it before) → \`ctf_seat\` → pick.
 2. Before a container-backed wave: inventory the platform's instance page, \`ctf_slot observe\`
    what is not ours, then \`ctf_slot acquire\` per challenge.
-3. \`alkaid_reason\` → \`alkaid_spawn\`. One challenge, one intent, one worker.
+3. \`alkaid_reason({ challenge_id })\` → \`alkaid_spawn\`. One challenge, one intent, one worker —
+   and the intent carries the challenge id, so a re-worded retry counts as the same work. Ten
+   workers on one challenge is a legitimate shape (a different route each time); ten intents that
+   nobody can tell belong together is not, and it is how a run spent two hours on one premise.
 4. When a worker reports, record the fact and close the intent. Re-run \`ctf_seat\` every twenty
    minutes — the scoreboard moves, and so should the order.
 5. A wave ends with \`ctf_slot status\` (release what is solved) and, if the clock is close,

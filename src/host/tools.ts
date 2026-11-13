@@ -546,6 +546,11 @@ export function commanderTools(
                 doc: {
                   type: 'string',
                   description: 'Optional playbook: exact commands, expected evidence, stop rule. Read on demand, never inlined into the board.'
+                },
+                challenge_id: {
+                  type: 'string',
+                  description:
+                    'In a competition: which challenge this intent serves (chNNN). A re-worded retry of the same challenge is still the same challenge — without it, ten attempts look like ten fresh plans and the loop signal cannot see them.'
                 }
               },
               required: ['description']

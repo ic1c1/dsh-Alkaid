@@ -152,3 +152,44 @@ describe('the other parents of a false negative', () => {
     expect(reported.coverage_thin).toBeUndefined()
   })
 })
+
+describe('many workers on one challenge is visible even when the intent is re-worded', () => {
+  it('aggregates by challenge, not by intent id', async () => {
+    // The real failure: ten dispatches on SAMPLE-022 spread over nine different intents, because
+    // each re-wording of the plan got a fresh id. An intent-keyed signal saw nothing.
+    await runtime.engine.upsertChallenge({ title: 'vault 022', points: 500 })
+    const challengeId = 'ch001'
+    await runtime.engine.upsertChallenge({ title: 'vault 022', intent_id: 'i001' })
+
+    let last: string | null = null
+    for (const wording of ['look on node8', 'try node10 instead', 'scan the whole range']) {
+      const [intent] = await runtime.reason([
+        { description: wording, from: ['goal'], challenge_id: challengeId }
+      ])
+      if (last !== null) await runtime.engine.store.updateIntent(last, { claimed_by: null })
+      const dispatched = await runtime.dispatch({ intent_id: intent!.id, mandate_id: 'md001', brief: 'go' }, ops())
+      last = intent!.id
+      await runtime.engine.setAssignmentStatus(dispatched.assignment.id, 'interrupted')
+    }
+
+    const board = await runtime.board()
+    const loop = board.loops.find((l) => l.challenge_id === challengeId)
+    expect(loop?.dispatches).toBe(3)
+    expect(loop?.templates.join(' ')).toMatch(/个意图/)
+  })
+
+  it('stops counting a challenge once it is solved', async () => {
+    await runtime.engine.upsertChallenge({ title: 'solved one', points: 100 })
+    await runtime.engine.upsertChallenge({ title: 'solved one', status: 'solved', flag: 'flag{x}' })
+    const [intent] = await runtime.reason([{ description: 'work', from: ['goal'], challenge_id: 'ch001' }])
+    const dispatched = await runtime.dispatch({ intent_id: intent!.id, mandate_id: 'md001', brief: 'go' }, ops())
+    await runtime.engine.setAssignmentStatus(dispatched.assignment.id, 'interrupted')
+    for (const _ of [1, 2]) {
+      await runtime.engine.store.updateIntent(intent!.id, { claimed_by: null })
+      const again = await runtime.dispatch({ intent_id: intent!.id, mandate_id: 'md001', brief: 'go' }, ops())
+      await runtime.engine.setAssignmentStatus(again.assignment.id, 'interrupted')
+    }
+    const board = await runtime.board()
+    expect(board.loops.find((l) => l.challenge_id === 'ch001')).toBeUndefined()
+  })
+})

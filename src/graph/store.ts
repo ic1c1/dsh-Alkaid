@@ -42,6 +42,8 @@ export interface AddFactInput {
 export interface AddIntentInput {
   description: string
   from?: string[]
+  /** Challenge this intent serves; see IntentSchema.challenge_id. */
+  challenge_id?: string | null
   to?: string | null
   confirm?: boolean
   approved?: boolean
@@ -272,6 +274,7 @@ export class GraphStore {
         approved: input.approved ?? false,
         claimed_by: null,
         backend: input.backend ?? 'local',
+        challenge_id: input.challenge_id ?? null,
         stop_condition: input.stop_condition ?? null,
         doc: input.doc ?? null,
         created_at: t,

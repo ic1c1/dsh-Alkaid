@@ -88,7 +88,12 @@ export interface BoardView {
    * Intents that keep getting dispatched without closing. Three attempts on the same intent with
    * no new fact is the shape of head-butting a wall, and it costs tokens faster than anything else.
    */
-  loops: { intent_id: string; dispatches: number; templates: string[] }[]
+  /**
+   * Repeated attempts at the same piece of work. Keyed by CHALLENGE when the intents declare one,
+   * because a live run dispatched ten workers at one challenge across nine different intents —
+   * each re-wording got a fresh intent id, so an intent-keyed signal saw nothing.
+   */
+  loops: { challenge_id: string | null; intent_id: string | null; dispatches: number; templates: string[] }[]
   /**
    * Writeup coverage per solved challenge. In CTF mode a solve without a writeup is unfinished
    * work, so this belongs on the board where it is read, not in a rule someone has to remember.
@@ -213,20 +218,55 @@ function coverageOf(
  */
 function loopReport(
   assignments: readonly { intent_id: string; status: string; template: string }[],
-  intents: readonly { id: string; to: string | null }[]
-): { intent_id: string; dispatches: number; templates: string[] }[] {
-  const open = new Set(intents.filter((i) => i.to === null).map((i) => i.id))
+  intents: readonly { id: string; to: string | null; challenge_id?: string | null }[],
+  challenges: readonly { id: string; status: string; intent_id: string | null }[]
+): { challenge_id: string | null; intent_id: string | null; dispatches: number; templates: string[] }[] {
+  // A challenge is "open" while it is unsolved; only those can be looped on.
+  const openChallenges = new Map(
+    challenges.filter((c) => c.status !== 'solved').map((c) => [c.id, c] as const)
+  )
+  const intentToChallenge = new Map<string, string>()
+  for (const challenge of challenges) {
+    if (challenge.intent_id !== null) intentToChallenge.set(challenge.intent_id, challenge.id)
+  }
+  const challengeOfIntent = (intentId: string): string | null => {
+    const declared = intents.find((i) => i.id === intentId)?.challenge_id ?? null
+    return declared ?? intentToChallenge.get(intentId) ?? null
+  }
+  const openIntents = new Set(intents.filter((i) => i.to === null).map((i) => i.id))
+
+  const byChallenge = new Map<string, { count: number; templates: string[]; intents: Set<string> }>()
   const byIntent = new Map<string, { count: number; templates: string[] }>()
   for (const a of assignments) {
-    if (!open.has(a.intent_id)) continue
-    const row = byIntent.get(a.intent_id) ?? { count: 0, templates: [] }
-    row.count += 1
-    if (!row.templates.includes(a.template)) row.templates.push(a.template)
-    byIntent.set(a.intent_id, row)
+    const challenge = challengeOfIntent(a.intent_id)
+    const stillOpen = challenge !== null ? openChallenges.has(challenge) : openIntents.has(a.intent_id)
+    if (!stillOpen) continue
+    if (challenge !== null) {
+      const row = byChallenge.get(challenge) ?? { count: 0, templates: [], intents: new Set<string>() }
+      row.count += 1
+      row.intents.add(a.intent_id)
+      if (!row.templates.includes(a.template)) row.templates.push(a.template)
+      byChallenge.set(challenge, row)
+    } else {
+      const row = byIntent.get(a.intent_id) ?? { count: 0, templates: [] }
+      row.count += 1
+      if (!row.templates.includes(a.template)) row.templates.push(a.template)
+      byIntent.set(a.intent_id, row)
+    }
   }
-  return [...byIntent.entries()]
-    .filter(([, row]) => row.count >= 3)
-    .map(([intent_id, row]) => ({ intent_id, dispatches: row.count, templates: row.templates }))
+  return [
+    ...[...byChallenge.entries()]
+      .filter(([, row]) => row.count >= 3)
+      .map(([challenge_id, row]) => ({
+        challenge_id,
+        intent_id: null,
+        dispatches: row.count,
+        templates: [...row.templates, `(${String(row.intents.size)} 个意图)`]
+      })),
+    ...[...byIntent.entries()]
+      .filter(([, row]) => row.count >= 3)
+      .map(([intent_id, row]) => ({ challenge_id: null as string | null, intent_id, dispatches: row.count, templates: row.templates }))
+  ]
 }
 
 /**
@@ -396,7 +436,7 @@ export async function buildBoard(
       facts: r.facts
     })),
     constraints: renderConstraints(constraints),
-    loops: loopReport(assignments, intents),
+    loops: loopReport(assignments, intents, challengeRows),
     writeups: await writeupCoverage(engine),
     notes: hints
       .filter((h) => h.source === 'model')

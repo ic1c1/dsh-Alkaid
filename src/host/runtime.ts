@@ -321,6 +321,7 @@ export class AlkaidRuntime {
       to?: string | null
       confirm?: boolean
       backend?: 'local' | 'kali'
+      challenge_id?: string | null
       doc?: string | null
     }[]
   ): Promise<Intent[]> {
@@ -340,6 +341,10 @@ export class AlkaidRuntime {
           to: item.to ?? null,
           confirm: item.confirm ?? false,
           backend: item.backend ?? 'local',
+          // In a competition, an intent almost always serves a challenge; carrying the id is what
+          // lets a re-worded retry be seen as the same piece of work.
+          challenge_id:
+            typeof item.challenge_id === 'string' && item.challenge_id !== '' ? item.challenge_id : null,
           doc:
             typeof item.doc === 'string' && item.doc.trim() !== ''
               ? block(redactSecrets(item.doc), INTENT_DOC_MAX_CHARS)
@@ -763,7 +768,8 @@ export class AlkaidRuntime {
     return this.engine.store.addIntent({
       description: oneLine(description, 600),
       from: [intent.to],
-      backend: intent.backend
+      backend: intent.backend,
+      challenge_id: intent.challenge_id
     })
   }
 
@@ -822,6 +828,10 @@ export class AlkaidRuntime {
     for (const challenge of await this.engine.listChallenges().catch(() => [])) {
       if (challenge.intent_id !== null) challengeByIntent.set(challenge.intent_id, challenge.id)
     }
+    const intentChallenge = new Map<string, string>()
+    for (const intent of await this.engine.store.listIntents().catch(() => [])) {
+      if (intent.challenge_id !== null) intentChallenge.set(intent.id, intent.challenge_id)
+    }
     const factIds: string[] = []
     // Facts are immutable observations, but the same observation is routinely
     // made twice (a re-run, two probes of the same banner). A real engagement
@@ -870,7 +880,7 @@ export class AlkaidRuntime {
         challenge_id:
           typeof fact.challenge_id === 'string' && fact.challenge_id !== ''
             ? fact.challenge_id
-            : (challengeByIntent.get(assignment.intent_id) ?? null),
+            : (intentChallenge.get(assignment.intent_id) ?? challengeByIntent.get(assignment.intent_id) ?? null),
         // NOT oneLine: a doc is markdown, and collapsing it destroys the layer.
         doc:
           typeof fact.doc === 'string' && fact.doc.trim() !== ''
