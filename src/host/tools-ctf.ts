@@ -280,8 +280,25 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
       ),
       async (args: Record<string, unknown>, exec: any) => {
         const rt = factory.get(ctx, exec)
-        const challenge = await rt.engine.upsertChallenge(args as never)
-        return { ok: true, challenge }
+        const challenge = await rt.engine.upsertChallenge({
+          ...(args as unknown as Parameters<typeof rt.engine.upsertChallenge>[0]),
+          quota_source:
+            typeof args.attempts_remaining === 'number'
+              ? 'response'
+              : typeof args.attempt_limit === 'number'
+                ? 'statement'
+                : 'unknown'
+        })
+        return {
+          ok: true,
+          challenge,
+          ...(typeof args.attempt_limit !== 'number' && typeof args.attempts_remaining !== 'number'
+            ? {
+                quota_unknown_note:
+                  'submission budget not recorded: until it is, every attempt is treated as the last one. Look for `attempts`/`max_attempts` in the statement or challenge JSON, or read it from a submission response.'
+              }
+            : {})
+        }
       }
     ),
     tool(
@@ -297,6 +314,24 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
             description: 'What the platform said. Omit when you have not submitted yet (dry run).'
           },
           evidence: { type: 'string', description: 'Fact/evidence id or path that contains the flag verbatim.' },
+          dry_run: {
+            type: 'boolean',
+            description:
+              'Rehearse the gate without spending an attempt: the submission is recorded as not sent, so it does not count against the stated budget.'
+          },
+          attempt_limit: {
+            type: 'number',
+            description: 'Attempts the statement allows for this challenge, when you are reading it fresh.'
+          },
+          quota_unlimited: {
+            type: 'boolean',
+            description: 'The statement states no limit on submissions for this challenge.'
+          },
+          reproduced: {
+            type: 'boolean',
+            description:
+              'True only when the flag was obtained twice by independent means (two routes, or a verify pass that regenerates it). Required when this is the last attempt or when the budget is unknown.'
+          },
           platform_reads: {
             type: 'string',
             enum: ['solved', 'unsolved', 'unknown'],
@@ -321,7 +356,21 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
         if (challenge === undefined) throw new Error(`unknown challenge ${String(args.challenge_id)}`)
         const flag = String(args.flag).trim()
         const shape = checkFlagShape(flag, challenge.flag_format)
-        const attempts = (await rt.engine.listSubmissions(challenge.id)).length
+
+        const history = await rt.engine.listSubmissions(challenge.id)
+        const attempts = history.length
+        // Only attempts that actually reached the platform spend the statement's budget. A dry run
+        // is our own gate; counting it meant a three-attempt challenge could be spent on two
+        // rehearsals and one guess, which is what happened in a live run.
+        const sentBefore = history.filter((row) => row.sent !== false).length
+        const dryRun = args.dry_run === true
+
+        const declaredLimit =
+          typeof args.attempt_limit === 'number' && args.attempt_limit > 0 ? args.attempt_limit : null
+        const limit = declaredLimit ?? challenge.attempt_limit ?? null
+        const unlimited = args.quota_unlimited === true
+        const remaining = unlimited || limit === null ? null : Math.max(0, limit - sentBefore)
+        const reproduced = args.reproduced === true
 
         // Does our own evidence actually contain this string? A flag that only exists in the
         // conversation is a flag somebody typed, not one a tool produced.
@@ -332,31 +381,58 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
           ...evidences.flatMap((e: { title: string; summary: string }) => [e.title, e.summary])
         ].join('\n')
         const inEvidence = haystack.includes(flag)
-        const explicit =
-          typeof args.evidence === 'string' && args.evidence !== ''
-            ? args.evidence
-            : facts.find((f) => `${f.summary}\n${f.doc ?? ''}`.includes(flag))?.id
 
-        const gate = submissionStop(attempts + 1)
-        const verdict = args.verdict === 'accepted' || args.verdict === 'rejected' ? args.verdict : 'unknown'
-
-        const warnings: string[] = []
-        if (!shape.ok) warnings.push(...shape.reasons)
-        if (!inEvidence) warnings.push('the flag does not appear verbatim in any recorded fact or evidence')
-
-        // Platform-side quota is a different budget from our own ledger: a live run spent its last
-        // three attempts on a judge that scored every value the same, and could not see the quota
-        // until it was gone.
-        const remaining = typeof args.attempts_remaining === 'number' ? args.attempts_remaining : null
         if (remaining !== null && remaining <= 0) {
           return {
             ok: false,
             quota_exhausted: true,
             attempts,
-            warnings,
-            message:
-              'the platform reports zero attempts left for this challenge: it cannot be submitted again. Record the finding as a fact and move on.'
+            sent: sentBefore,
+            attempt_limit: limit,
+            message: `the stated budget of ${limit} attempt(s) is spent: this challenge cannot be submitted again. Record the finding as a fact and move on.`
           }
+        }
+        if (!dryRun && remaining === 1 && !reproduced) {
+          return {
+            ok: false,
+            needs_reproduction: true,
+            attempts,
+            sent: sentBefore,
+            attempt_limit: limit,
+            attempts_remaining: remaining,
+            message:
+              `this is the last of ${limit} attempt(s): a last attempt is for a flag that was reproduced, not for our best ` +
+              'reading of the statement. Reproduce it independently first — a second route yielding the same string, or a verify ' +
+              'pass that regenerates it — then submit with reproduced:true. If the answer is an interpretation (a counter value, ' +
+              'a timestamp, a derived number), say which alternative readings you ruled out and why.'
+          }
+        }
+        if (!dryRun && !unlimited && limit === null && sentBefore >= 1) {
+          return {
+            ok: false,
+            budget_unknown: true,
+            attempts,
+            sent: sentBefore,
+            message:
+              'one attempt has already gone out and the budget stated in the statement was never recorded, so the gate ' +
+              'cannot tell what is left. Read it out of the statement or challenge JSON and record it, or pass ' +
+              'quota_unlimited:true if the statement really states no limit.',
+            how_to_record: [
+              'ctf_challenge({ challenge_id, attempt_limit: N })',
+              'ctf_flag({ …, attempt_limit: N }) or quota_unlimited: true'
+            ]
+          }
+        }
+
+        const gate = submissionStop(attempts + 1)
+        const verdict = args.verdict === 'accepted' || args.verdict === 'rejected' ? args.verdict : 'unknown'
+        const warnings: string[] = []
+        if (!shape.ok) warnings.push(...shape.reasons)
+        if (!inEvidence) warnings.push('the flag does not appear verbatim in any recorded fact or evidence')
+        if (limit === null && !unlimited) {
+          warnings.push(
+            'attempt budget unknown: the statement usually states it — record it with ctf_challenge so the next submission knows what is left'
+          )
         }
 
         if (gate.stop) {
@@ -371,34 +447,38 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
           }
         }
 
+        const nextRemaining = remaining !== null && !dryRun ? Math.max(0, remaining - 1) : remaining
+        await rt.engine.upsertChallenge({
+          title: challenge.title,
+          ...(declaredLimit !== null ? { attempt_limit: declaredLimit } : {}),
+          ...(nextRemaining !== null ? { attempts_remaining: nextRemaining } : {}),
+          ...(declaredLimit !== null ? { quota_source: 'statement' as const } : {})
+        })
         const recorded = await rt.engine.recordSubmission({
           challenge_id: challenge.id,
           flag,
           verdict,
-          attempts_remaining: remaining,
-          gate: attempts === 0 ? 'tier-0' : `attempt-${attempts + 1}`,
-          submitted_by: typeof args.submitted_by === 'string' && args.submitted_by !== '' ? args.submitted_by : 'me'
+          attempts_remaining: nextRemaining,
+          sent: !dryRun,
+          gate: `tier-0${dryRun ? ', dry-run' : ''}`
         })
 
         if (verdict === 'accepted') {
           const fact = await rt.engine.store.addFact({
             title: `flag accepted: ${challenge.title}`,
-            summary: `Verified flag for ${challenge.id} (${challenge.category}, ${challenge.points} pts): ${flag}`,
-            doc:
-              `Submitted and accepted by the platform on attempt ${recorded.attempts}.` +
-              (explicit === undefined ? '' : `\nEvidence: ${explicit}`),
-            creator: 'commander',
-            evidence: explicit === undefined ? [] : [explicit]
+            summary: `platform accepted ${flag} (attempt ${recorded.attempts})`,
+            doc: `${flag}\n${JSON.stringify({ challenge: challenge.id, attempt: recorded.attempts, sent: !dryRun })}`,
+            creator: 'ctf_flag',
+            assets: []
           })
           await rt.engine.upsertChallenge({ title: challenge.title, status: 'solved', flag })
-          // Accepted while the platform still reads unsolved is a read-model lag, not a wrong
-          // flag: the record stands, and the caller is told not to spend another attempt.
           const lag = args.platform_reads === 'unsolved'
           return {
             ok: true,
             accepted: true,
             attempt: recorded.attempts,
             fact_id: fact.id,
+            sent: !dryRun,
             warnings,
             ...(lag
               ? {
@@ -407,7 +487,7 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
                     'accepted but the platform still reads unsolved: that is a read-model lag. Wait ~30s and re-read; do not submit again.'
                 }
               : {}),
-            message: 'recorded as a fact; challenge marked solved'
+            message: dryRun ? 'dry run: recorded as not sent, marked solved' : 'recorded as a fact; challenge marked solved'
           }
         }
 
@@ -415,13 +495,18 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
           ok: shape.ok && inEvidence,
           accepted: false,
           attempt: recorded.attempts,
-          attempts_remaining: remaining,
+          attempts_remaining: nextRemaining,
+          attempt_limit: limit,
+          budget_unknown: limit === null && !unlimited,
+          sent: !dryRun,
+          dry_run: dryRun,
           verdict,
-          warnings: remaining !== null && remaining <= 1
-            ? [...warnings, 'this was the last or second-to-last attempt: a rejection now may end the challenge']
+          warnings: remaining !== null && remaining <= 2
+            ? [...warnings, `only ${remaining} of ${limit} attempts were left before this one`]
             : warnings,
-          message:
-            inEvidence && shape.ok
+          message: dryRun
+            ? 'dry run: the gate is satisfied and no attempt was spent; submit on the platform and record the verdict'
+            : inEvidence && shape.ok
               ? 'shape and evidence look right; submit it on the platform and record the verdict'
               : 'fix the warnings before submitting — a rejected attempt costs a try'
         }

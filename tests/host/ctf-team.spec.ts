@@ -199,33 +199,37 @@ describe('external occupancy', () => {
   })
 })
 
-describe('platform attempt quota', () => {
-  it('refuses to record anything when the platform says zero attempts are left', async () => {
-    // The runtime is already initialised in beforeEach; ctf_init would try to create a second graph.
-    await call(tools, 'ctf_challenge', { title: 'judge is blind', points: 500 }, 'sess-a')
-    const result = await call(
-      tools,
-      'ctf_flag',
-      { challenge_id: 'ch001', flag: 'flag{anything}', attempts_remaining: 0 },
-      'sess-a'
-    )
-    expect(result.ok).toBe(false)
-    expect(result.quota_exhausted).toBe(true)
-    expect(result.message).toMatch(/cannot be submitted again/)
-    // Nothing was written: the ledger must not grow on a refused submission.
-    expect(await runtime.engine.listSubmissions('ch001')).toHaveLength(0)
+describe('the attempt budget the statement states', () => {
+  it('spends it and then refuses, without ever counting a dry run', async () => {
+    await call(tools, 'ctf_challenge', { title: 'one shot', points: 500, attempt_limit: 1 }, 'sess-a')
+
+    // A dry run is our own gate: it must not consume the single attempt.
+    const dry = await call(tools, 'ctf_flag', { challenge_id: 'ch001', flag: 'flag{x}', dry_run: true }, 'sess-a')
+    expect(dry.ok).toBe(false) // still warns: the flag is not in our evidence
+    expect(dry.sent).toBe(false)
+
+    // The real one needs to be reproduced, because it is the last of one.
+    const needs = await call(tools, 'ctf_flag', { challenge_id: 'ch001', flag: 'flag{x}' }, 'sess-a')
+    expect(needs.needs_reproduction).toBe(true)
+
+    const spent = await call(tools, 'ctf_flag', { challenge_id: 'ch001', flag: 'flag{x}', reproduced: true }, 'sess-a')
+    expect(spent.attempts_remaining).toBe(0)
+
+    const exhausted = await call(tools, 'ctf_flag', { challenge_id: 'ch001', flag: 'flag{x}', reproduced: true }, 'sess-a')
+    expect(exhausted.quota_exhausted).toBe(true)
+    expect(exhausted.message).toMatch(/stated budget of 1 attempt/)
   })
 
-  it('warns when the next attempt is the last one', async () => {
-    await call(tools, 'ctf_challenge', { title: 'nearly out', points: 100 }, 'sess-a')
-    const result = await call(
-      tools,
-      'ctf_flag',
-      { challenge_id: 'ch001', flag: 'flag{nope}', attempts_remaining: 1 },
-      'sess-a'
-    )
-    expect(result.warnings.join(' ')).toMatch(/last or second-to-last/)
-    const rows = await runtime.engine.listSubmissions('ch001')
-    expect(rows[0]?.attempts_remaining).toBe(1)
+  it('refuses a second attempt while the stated budget was never recorded', async () => {
+    await call(tools, 'ctf_challenge', { title: 'unrecorded', points: 100 }, 'sess-a')
+    const first = await call(tools, 'ctf_flag', { challenge_id: 'ch001', flag: 'flag{y}' }, 'sess-a')
+    // The first one is allowed, with a warning that the budget is still unknown.
+    expect(first.budget_unknown).toBe(true)
+    expect(first.warnings.join(' ')).toMatch(/attempt budget unknown/)
+
+    const second = await call(tools, 'ctf_flag', { challenge_id: 'ch001', flag: 'flag{y}' }, 'sess-a')
+    expect(second.budget_unknown).toBe(true)
+    expect(second.ok).toBe(false)
+    expect(second.message).toMatch(/budget stated in the statement was never recorded/)
   })
 })

@@ -860,7 +860,12 @@ describe('the CTF loop end to end', () => {
     })
 
     // Dry run: shape OK, verbatim in our own evidence → do not submit yet.
-    const dry = await ctfCall(ctfCommander, 'ctf_flag', { challenge_id: 'ch001', flag: 'flag{ez_p4th_tr4v3rs4l}' }, exec)
+    const dry = await ctfCall(
+      ctfCommander,
+      'ctf_flag',
+      { challenge_id: 'ch001', flag: 'flag{ez_p4th_tr4v3rs4l}', dry_run: true },
+      exec
+    )
     expect(dry.ok).toBe(true)
     expect(dry.accepted).toBe(false)
     expect(dry.attempt).toBe(1)

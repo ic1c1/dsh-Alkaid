@@ -267,6 +267,9 @@ export class AlkaidEngine {
     target?: string | null
     intent_id?: string | null
     owner?: string | null
+    attempt_limit?: number | null
+    attempts_remaining?: number | null
+    quota_source?: 'statement' | 'response' | 'unknown'
     flag?: string | null
     dropped_reason?: string | null
   }): Promise<Challenge> {
@@ -288,6 +291,9 @@ export class AlkaidEngine {
         ...(input.target !== undefined ? { target: input.target } : {}),
         ...(input.intent_id !== undefined ? { intent_id: input.intent_id } : {}),
         ...(input.owner !== undefined ? { owner: input.owner } : {}),
+        ...(input.attempt_limit !== undefined ? { attempt_limit: input.attempt_limit } : {}),
+        ...(input.attempts_remaining !== undefined ? { attempts_remaining: input.attempts_remaining } : {}),
+        ...(input.quota_source !== undefined ? { quota_source: input.quota_source } : {}),
         ...(input.flag !== undefined ? { flag: input.flag } : {}),
         ...(input.dropped_reason !== undefined ? { dropped_reason: input.dropped_reason } : {}),
         updated_at: now
@@ -308,6 +314,9 @@ export class AlkaidEngine {
       target: input.target ?? null,
       intent_id: input.intent_id ?? null,
       owner: input.owner ?? null,
+      attempt_limit: input.attempt_limit ?? null,
+      attempts_remaining: input.attempts_remaining ?? null,
+      quota_source: input.quota_source ?? 'unknown',
       flag: input.flag ?? null,
       dropped_reason: input.dropped_reason ?? null,
       created_at: now,
@@ -337,6 +346,7 @@ export class AlkaidEngine {
     gate?: string | null
     submitted_by?: string
     attempts_remaining?: number | null
+    sent?: boolean
   }): Promise<{ id: string; attempts: number }> {
     const existing = await this.store.listEntities(ENTITY_DIRS.submissions, SubmissionSchema)
     const attempts = existing.filter((s) => s.challenge_id === entry.challenge_id).length + 1
@@ -350,6 +360,7 @@ export class AlkaidEngine {
       attempt: attempts,
       submitted_by: entry.submitted_by ?? 'me',
       attempts_remaining: entry.attempts_remaining ?? null,
+      sent: entry.sent ?? true,
       at: nowIso()
     })
     await this.store.writeEntity(ENTITY_DIRS.submissions, id, row)

@@ -246,6 +246,19 @@ ctf_flag ch001 "flag{...}"               # 不带 verdict = 演练；带 accepte
 
 没有的（结构性）：裸 shell、`alkaid_spawn`、`ask_user`、子代理。
 
+**提交次数（题面写了就必须登记）**
+
+```jsonc
+ctf_challenge({ title: "…", attempt_limit: 3 })     // 题面的"可提交 3 次"
+ctf_flag({ challenge_id: "ch001", flag: "…", dry_run: true })   // 演练：记为未发送，不耗次数
+ctf_flag({ challenge_id: "ch001", flag: "…", verdict: "rejected" })  // 真交一次，剩 2
+```
+
+- 只有"真的发出去"的提交才消耗次数；`dry_run` 不算
+- 只剩一次时闸门要求 `reproduced: true`（两个独立途径得到同一串）
+- **第二次真交之前额度仍然是未知的 → 拒绝**：先去题面/题面 JSON 把那句数字读出来
+- 判分器对任何值都给同样结果的题：记录下来、停手、换题，不要用剩余次数去试探
+
 **否定结论的形状（这一条防的是"方向错了还一直撞"）**
 
 ```jsonc

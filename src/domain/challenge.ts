@@ -52,6 +52,14 @@ export const ChallengeSchema = z.object({
    * worked on, because the container it needs is exclusive — see the roster in ctf_team.
    */
   owner: z.string().nullable().default(null),
+  /**
+   * Submission budget. `attempt_limit` is what the platform allows (statement or challenge
+   * JSON), `attempts_remaining` what its last response said was left, and `quota_source` where
+   * that came from. `unknown` means we are guessing — and a guess is spent as if it were one.
+   */
+  attempt_limit: z.number().int().positive().nullable().default(null),
+  attempts_remaining: z.number().int().nonnegative().nullable().default(null),
+  quota_source: z.enum(['statement', 'response', 'unknown']).default('unknown'),
   /** Verified flag, copied from the fact that proves it. Never the primary copy. */
   flag: z.string().nullable().default(null),
   /** Why it was dropped, when it was: `bad` (infrastructure) or `timeout`. */
@@ -169,6 +177,12 @@ export const SubmissionSchema = z.object({
   submitted_by: z.string().default('me'),
   /** Attempts the platform said were left after this one; null when it never said. */
   attempts_remaining: z.number().int().nonnegative().nullable().default(null),
+  /**
+   * Whether this attempt actually reached the platform. A dry run is our own gate deciding the
+   * shape is right — it spends no quota, and counting it against the statement's stated limit is
+   * how a three-attempt challenge gets spent on two rehearsals and one guess.
+   */
+  sent: z.boolean().default(true),
   at: z.string().min(1)
 })
 export type Submission = z.infer<typeof SubmissionSchema>
