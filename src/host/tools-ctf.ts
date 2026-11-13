@@ -10,6 +10,7 @@ import {
 import { atomicWriteJson } from '../graph/lock.js'
 import { normaliseHost } from '../domain/platform-guard.js'
 import { renderWriteup, writeWriteup } from './ctf-wp.js'
+import { checkGate, noteSend, readGate, writeGate } from './ctf-submit-gate.js'
 import { ENTITY_DIRS, EvidenceSchema } from '../graph/types.js'
 import { CTF_TOOLS, ctfCorpora, ctfToolCommand, listDicts, searchKb } from './ctf.js'
 import { objectSchema, tool, type AgentContext, type RuntimeFactory } from './tools.js'
@@ -68,6 +69,8 @@ export interface CtfToolOptions {
   teamFile?: string
   /** Who this installation is, when more than one person shares a competition. */
   operator?: string
+  /** Submission throttle limits; defaults are one hour / 1.5s / 40 per challenge. */
+  submitLimits?: { windowMs?: number; minIntervalMs?: number; perChallengeCap?: number }
 }
 
 function slotPath(root: string, options: CtfToolOptions): string {
@@ -363,6 +366,11 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
             type: 'boolean',
             description: 'The statement states no limit on submissions for this challenge.'
           },
+          platform_response: {
+            type: 'string',
+            description:
+              'What the platform returned for this submission (status line, code, body). Pass it verbatim: the throttle reads it for 429/5xx/limit wording and stops the whole run when the platform pushes back.'
+          },
           reproduced: {
             type: 'boolean',
             description:
@@ -460,6 +468,33 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
               'pass that regenerates it — then submit with reproduced:true. If the answer is an interpretation (a counter value, ' +
               'a timestamp, a derived number), say which alternative readings you ruled out and why.'
           }
+        }
+        // Rate/throttle gate: submission is automatic, so the brake has to be mechanical. A run
+        // once fired ~1800 submissions at a challenge whose answer was already right.
+        if (!dryRun) {
+          const state = readGate(rt.engagementDir)
+          const decision = checkGate(state, challenge.id, Date.now(), options.submitLimits ?? {})
+          if (!decision.ok) {
+            return {
+              ok: false,
+              throttled: true,
+              tripped: decision.tripped,
+              retry_after_ms: decision.retry_after_ms,
+              attempts,
+              sent: sentBefore,
+              message: decision.reason,
+              escalate:
+                decision.tripped
+                  ? {
+                      ask:
+                        `submissions on ${challenge.id} are stopped by the throttle (${decision.retry_after_ms ?? 0}ms left). ` +
+                        'Ask the operator whether to wait it out, drop the challenge, or spend attempts on another one.',
+                      why: 'a platform pushback is counted against the team, not the challenge — the operator decides'
+                    }
+                  : undefined
+            }
+          }
+          await writeGate(rt.engagementDir, noteSend(state, challenge.id, Date.now(), String(args.platform_response ?? '') || null, options.submitLimits ?? {}))
         }
         const gate = submissionStop(attempts + 1)
         const verdict = args.verdict === 'accepted' || args.verdict === 'rejected' ? args.verdict : 'unknown'

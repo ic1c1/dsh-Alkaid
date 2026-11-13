@@ -236,6 +236,18 @@ Rules:
     nothing contradicts it) / falsified (I ran it and got the opposite).
   - "I found no counter-example" is a sentence you must write, not something to leave implied.
 Report the verdict plus the exact commands and raw output lines. No write-up. Time box: {timebox}.`,
+  submit: `BRIEF TEMPLATE: submit (hand the flag to the platform).
+You submit ONE flag and report what the platform said. Nothing else.
+The flag is in your brief; the session to use is in your brief. Rules:
+  - POST it exactly as the platform's own form does. Do not "fix" the value, do not trim it,
+    do not retry with variants.
+  - Report the response verbatim (status, code, body) and whether the platform said solved.
+  - If the response says solved is null or pending, wait ~1s and query once more; "no verdict yet"
+    is not "wrong".
+  - If you see 429 / 5xx / any rate-limit or quota wording: STOP. Do not retry. Report it as the
+    finding — the throttle trips on your response text and the run pauses.
+  - If the platform says the flag is already submitted by a teammate, say so and stop.
+Never submit a second value in the same attempt. Time box: {timebox}.`,
   intake: `BRIEF TEMPLATE: intake (platform onboarding; read-only).
 Open the competition platform URL in the browser — it is mounted for you and already carries
 whatever session exists.

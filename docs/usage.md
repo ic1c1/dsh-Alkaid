@@ -246,6 +246,25 @@ ctf_flag ch001 "flag{...}"               # 不带 verdict = 演练；带 accepte
 
 没有的（结构性）：裸 shell、`alkaid_spawn`、`ask_user`、子代理。
 
+**交旗是自动的，刹车是机械的**
+
+```jsonc
+// 指挥官决定交，交旗兵执行，ctf_flag 记账
+alkaid_spawn({ template: "submit", brief: "ch001 flag=FLAG{…}  会话见 D:\\…\\cookie.txt" })
+ctf_flag({ challenge_id:"ch001", flag:"FLAG{…}", verdict:"accepted", platform_response:"{...correct:true...}" })
+```
+
+执行层有一道限速闸（状态落在 `.alkaid/ctf-submit-gate.json`）：
+
+| 规则 | 默认 |
+|---|---|
+| 两次提交最小间隔 | 1.5 秒 |
+| 单题一小时内提交上限 | 40 次 |
+| `platform_response` 含 429/5xx/限流/提交受限 | **整场熔断 5 分钟**，并返回 `escalate` 让你决定 |
+
+> 人工介入只剩三种情形：额度有限、判分完全不可用、触发熔断。其余情况"要不要提交"不该问人——
+> 那正是把两个 flag 拖过场次边界的做法。
+
 **给一个网址，接入平台**
 
 ```jsonc

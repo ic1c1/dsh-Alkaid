@@ -212,6 +212,31 @@ Reading two is usually a sign you have not decided what you are looking at.
 - After acceptance, record \`verdict: "accepted"\`: it becomes an immutable fact quoting the
   flag, and the challenge is marked solved.
 
+## Submitting is automatic, and the brake is mechanical
+
+Handing the flag to the platform is the commander's decision and the run does it — a \`submit\` worker
+posts with the session already in the browser/headers, \`ctf_flag\` records what came back. This is
+what the reference workbench does (Lead submits, subagents never do) and it is what a live run
+actually did: thirty-three actions went into submissions, none of them waiting for a human.
+
+What replaced "ask a person" is a throttle in the executor, because a person cannot react in
+1.5 seconds:
+
+- minimum interval between sends; a per-challenge cap inside an hour;
+- **trip on the platform's own words** (429 / 5xx / 限流 / 提交受限): the whole run stops for five
+  minutes when \`platform_response\` carries them, and it stays stopped;
+- when it trips, the refusal hands you an \`escalate\` block — that is the moment the operator
+  decides: wait it out, drop the challenge, or spend elsewhere.
+
+Three situations are the operator's, not the model's:
+
+1. an attempt budget turns out to be finite (the escalation in \`ctf_flag\`);
+2. the judge behaves impossibly (same verdict for every value) — record it, stop;
+3. the throttle trips.
+
+Otherwise: reproduce, submit, record, move on. A "shall I submit?" that waits for a human is a bug,
+not caution — it is what lost two flags to a session boundary.
+
 ## Attempts: free until a limit appears, then the operator's call
 
 The default is to submit freely — most statements say nothing about attempts, and stalling on an
