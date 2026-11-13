@@ -450,6 +450,32 @@ export class AlkaidRuntime {
         throw new Error(`assignment ${resumeOf} is ${previous.status}; only an interrupted attempt can be resumed`)
       }
     }
+    // One submit worker per challenge at a time. The attempt budget is checked against the ledger
+    // at call time, so two runners that both read "1 attempt left" will both spend it — and the
+    // platform counts what reached it, not what we intended. Cheaper to block at dispatch.
+    if (input.template === 'submit') {
+      const challengeOf = async (intentId: string): Promise<string | null> => {
+        const declared = (await this.engine.store.getIntent(intentId).catch(() => null))?.challenge_id ?? null
+        if (declared !== null) return declared
+        const owner = (await this.engine.listChallenges().catch(() => [])).find((c) => c.intent_id === intentId)
+        return owner?.id ?? null
+      }
+      const target = await challengeOf(intent.id)
+      if (target !== null) {
+        const assignments = await this.engine.listAssignments()
+        for (const other of assignments) {
+          if (other.template !== 'submit') continue
+          if (!['spawned', 'running', 'waiting'].includes(other.status)) continue
+          if (await challengeOf(other.intent_id) === target) {
+            throw new Error(
+              `${target} already has a submit worker in flight (${other.id}, ${other.status}). ` +
+                'One submit at a time per challenge: the attempt budget is a shared ledger and two runners ' +
+                'both read the same "attempts left". Wait for its report, or stop it first.'
+            )
+          }
+        }
+      }
+    }
     const live = (await this.engine.listAssignments()).find(
       (a) => a.intent_id === intent.id && ['spawned', 'running', 'waiting', 'ready'].includes(a.status)
     )

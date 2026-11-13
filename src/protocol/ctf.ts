@@ -222,6 +222,9 @@ actually did: thirty-three actions went into submissions, none of them waiting f
 What replaced "ask a person" is a throttle in the executor, because a person cannot react in
 1.5 seconds:
 
+- **one submit worker per challenge at a time** — dispatch refuses a second in-flight \`submit\` for
+  the same challenge, because the attempt budget is a ledger read at call time and two runners both
+  see the same "1 attempt left";
 - minimum interval between sends; a per-challenge cap inside an hour;
 - **trip on the platform's own words** (429 / 5xx / 限流 / 提交受限): the whole run stops for five
   minutes when \`platform_response\` carries them, and it stays stopped;

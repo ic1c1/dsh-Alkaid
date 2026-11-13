@@ -1,4 +1,11 @@
 import { describe, it, expect } from 'vitest'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { AlkaidRuntime, rootFor } from '../../src/host/runtime'
+import type { NativeOps } from '../../src/host/runtime'
+import { seatPlan, summariseChallenges } from '../../src/domain/challenge'
+import { renderBriefTemplate } from '../../src/protocol/sections'
 import { checkGate, noteSend, type SubmitGateState } from '../../src/host/ctf-submit-gate'
 
 // The reference package carries both a rate gate and a tiered submit gate, and both exist because
@@ -71,7 +78,6 @@ describe('platform pushback', () => {
 
 describe('the budget stays visible where decisions are made', () => {
   it('seat rows carry the remaining attempts, and say it in words', async () => {
-    const { seatPlan } = await import('../../src/domain/challenge')
     const row = (id: string, limit: number | null, remaining: number | null) => ({
       id,
       title: id,
@@ -100,7 +106,6 @@ describe('the budget stays visible where decisions are made', () => {
   })
 
   it('the board lists tight and unknown budgets separately', async () => {
-    const { summariseChallenges } = await import('../../src/domain/challenge')
     const base = {
       title: 'x',
       category: 'misc' as const,
@@ -128,7 +133,52 @@ describe('the budget stays visible where decisions are made', () => {
   })
 
   it('the submit brief asks for the remaining count', async () => {
-    const { renderBriefTemplate } = await import('../../src/protocol/sections')
     expect(renderBriefTemplate('submit', '10 minutes')).toMatch(/how many attempts are left/)
+  })
+})
+
+describe('one submit worker per challenge at a time', () => {
+  it('refuses a second in-flight submit for the same challenge', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'alkaid-submit-once-'))
+    const runtime = new AlkaidRuntime({ root: rootFor(dir), cwd: dir })
+    const ops = (): NativeOps => ({
+      spawn: async () => ({ sessionId: 'w' }),
+      send: async () => undefined,
+      interrupt: async () => undefined
+    })
+    try {
+      await runtime.init('cup', 'solve', 'CTF: cup')
+      await runtime.engine.createMandate({
+        policy_version: 'v1',
+        scope: { targets: ['*'], actions: ['read', 'run', 'submit', 'write'], backends: ['local'] },
+        strength: 'read',
+        source: 'user',
+        basis: 'ctf'
+      })
+      await runtime.engine.upsertChallenge({ title: 'one shot', points: 100, attempt_limit: 3 })
+      const [a] = await runtime.reason([{ description: 'submit ch001', from: ['goal'], challenge_id: 'ch001' }])
+      const first = await runtime.dispatch(
+        { intent_id: a!.id, mandate_id: 'md001', brief: 'submit FLAG{x}', template: 'submit' },
+        ops()
+      )
+      expect(first.assignment.template).toBe('submit')
+
+      // A second, separately reasoned intent for the same challenge must not start another runner.
+      const [b] = await runtime.reason([{ description: 'submit it again, differently', from: ['goal'], challenge_id: 'ch001' }])
+      await expect(
+        runtime.dispatch({ intent_id: b!.id, mandate_id: 'md001', brief: 'submit FLAG{y}', template: 'submit' }, ops())
+      ).rejects.toThrow(/already has a submit worker in flight/)
+
+      // Another challenge is unaffected.
+      await runtime.engine.upsertChallenge({ title: 'other', points: 100 })
+      const [c] = await runtime.reason([{ description: 'submit ch002', from: ['goal'], challenge_id: 'ch002' }])
+      const second = await runtime.dispatch(
+        { intent_id: c!.id, mandate_id: 'md001', brief: 'submit FLAG{z}', template: 'submit' },
+        ops()
+      )
+      expect(second.assignment.intent_id).toBe(c!.id)
+    } finally {
+      await rm(dir, { recursive: true, force: true, maxRetries: 8 })
+    }
   })
 })

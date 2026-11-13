@@ -266,7 +266,8 @@ alkaid_spawn({ template: "submit", brief: "ch001 flag=FLAG{…}  会话见 D:\\�
 ctf_flag({ challenge_id:"ch001", flag:"FLAG{…}", verdict:"accepted", platform_response:"{...correct:true...}" })
 ```
 
-执行层有一道限速闸（状态落在 `.alkaid/ctf-submit-gate.json`）：
+执行层有两道互相独立的闸。**一题同时只许一个交旗兵**（派单时拦，防止两个跑者看到同一个"还剩 1 次"），
+以及限速闸（状态落在 `.alkaid/ctf-submit-gate.json`）：
 
 | 规则 | 默认 |
 |---|---|
