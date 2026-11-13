@@ -21,7 +21,7 @@ export function apply(ctx: AgentContext, config?: unknown): void {
   const factory = new RuntimeFactory(ctx, {
     kaliConfig: kaliConfigOf(config),
     preAuthorized: preAuthorizedOf(config),
-    // In CTF mode the doctrine corpus IS the workbench corpus (method library, dead ends,
+    // In CTF mode the doctrine corpus IS the CTF corpus (method library, dead ends,
     // per-category playbooks); the penetration default would point at an empty directory.
     doctrineRoot: ctf ? ctfCorpora().doctrine : doctrineRootOf(config),
     indexRoot: precedentIndexOf(config),

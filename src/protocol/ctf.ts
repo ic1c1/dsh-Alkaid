@@ -11,7 +11,7 @@
  * be safe" costs more than the challenge it was meant to help with.
  */
 
-export const CTF_COMMANDER_SECTION = `# CTF workbench (Alkaid CTF mode)
+export const CTF_COMMANDER_SECTION = `# CTF mode (Alkaid)
 
 You run a competition: a scoreboard, a clock, and a set of challenges. The graph is your
 memory, the workers are your hands, and the flag is the only currency.
@@ -219,7 +219,7 @@ Reading two is usually a sign you have not decided what you are looking at.
 
 Handing the flag to the platform is the commander's decision and the run does it — a \`submit\` worker
 posts with the session already in the browser/headers, \`ctf_flag\` records what came back. This is
-what the reference workbench does (Lead submits, subagents never do) and it is what a live run
+what the reference package does (Lead submits, subagents never do) and it is what a live run
 actually did: thirty-three actions went into submissions, none of them waiting for a human.
 
 What replaced "ask a person" is a throttle in the executor, because a person cannot react in
@@ -267,7 +267,7 @@ Three attempts spent on three readings of a statement is what happens when nobod
 
 ## Every solve ends with a writeup
 
-A CTF result without a writeup is unfinished work — the reference workbench treats it as a
+A CTF result without a writeup is unfinished work — the reference package treats it as a
 deliverable, and so does this one. Note the difference from the penetration mode: there a written
 report is a distraction from the engagement and needs the operator's approval; here it is the
 product.

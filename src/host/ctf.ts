@@ -3,7 +3,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 /**
- * CTF mode: the workbench half of the plugin.
+ * CTF mode: the competition half of the plugin.
  *
  * What came from the reference (and why it is mechanism, not content):
  *

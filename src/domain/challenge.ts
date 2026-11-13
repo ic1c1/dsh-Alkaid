@@ -3,7 +3,7 @@ import { z } from 'zod'
 /**
  * A CTF challenge, as an engagement entity.
  *
- * The reference workbench keeps this in files (`exp/<qid>/{BRIEF,STATUS,RESULT}.json`) and
+ * The reference package keeps this in files (`exp/<qid>/{BRIEF,STATUS,RESULT}.json`) and
  * the discipline that made it work is one sentence: **file-as-state, so a killed process
  * loses nothing**. Alkaid already has durable state; what it lacked was the *shape* of a
  * challenge — a thing with a category, a point value, attachments, a container, and a

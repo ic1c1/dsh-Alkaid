@@ -129,7 +129,7 @@ export function assertWorkerCapable(names: readonly string[]): void {
   }
 }
 
-/** CTF surface, mounted on top of the base one when the row is a competition workbench. */
+/** CTF surface, mounted on top of the base one when the row is a competition mode. */
 export const CTF_COMMANDER_TOOL_NAMES = [
   'ctf_init',
   'ctf_challenge',

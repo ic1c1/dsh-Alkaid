@@ -201,7 +201,7 @@ alkaid_worker_report({ kind: "progress", facts: [{ title, summary, assets: ["as0
 
 ### 3.5 CTF 模式（另一个预设，同一个内核）
 
-预设选择器里选 **「Alkaid CTF 工作台」**。它不挂 mandate 审批与报告闸——比赛没有客户边界，
+预设选择器里选 **「Alkaid CTF 模式」**。它不挂 mandate 审批与报告闸——比赛没有客户边界，
 也不产出报告——但共用同一张事实—意图图、同一套执行审计与同一套派工收口。
 
 ```

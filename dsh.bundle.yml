@@ -185,7 +185,7 @@
             #     connectTimeoutSec: 8
 
 # ── layer: ./presets/alkaid-ctf.patch.yml ──────────────────────────
-# Agent preset: Alkaid CTF 工作台（commander）.
+# Agent preset: Alkaid CTF 模式（commander）.
 #
 # 与 alkaid 渗透模式**同一个内核**：事实—意图图、执行审计、派工收口、收尾。
 # 差别只有三处：语料换成 CTF 语料、工具面加上赛事板/交旗闸/题库、军规换成比赛纪律。
@@ -195,7 +195,7 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: alkaid-ctf
-        name: Alkaid CTF 工作台
+        name: Alkaid CTF 模式
         description: CTF 竞赛解题：赛事板 + 一题一工兵 + 交旗闸 + 题库/字典/工具桥。
         order: 6
         plugins:

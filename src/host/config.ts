@@ -141,7 +141,7 @@ export function precedentIndexOf(config: unknown): string | null {
 }
 
 /**
- * Is this row the CTF workbench?
+ * Is this row the CTF mode?
  *
  * CTF is a MODE, not a second plugin: same core, plus the challenge board, the flag gate and
  * the corpora. Its preset sets `ctf.enabled: true`; the penetration presets leave it off, so

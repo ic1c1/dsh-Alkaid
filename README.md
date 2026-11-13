@@ -1,6 +1,6 @@
 # dsh-Alkaid · 摇光
 
-DeepSeek Harness（DSH Desktop）的**双模式作业插件**：授权渗透编排，与 CTF 解题工作台。
+DeepSeek Harness（DSH Desktop）的**双模式作业插件**：授权渗透编排，与 CTF 解题模式。
 一套内核，两个模式——渗透模式面向客户授权的范围，CTF 模式面向比赛的记分板。
 
 > ⚠️ 仅限获得明确授权的安全测试、红队评估、CTF 与自有靶场。使用者自行确认授权边界。
@@ -76,7 +76,7 @@ Alkaid 不是另一个"会跑命令的助手"，而是一个**编排层**：它�
 
 ## 两个模式
 
-| | 渗透模式 | CTF 工作台 |
+| | 渗透模式 | CTF 模式 |
 |---|---|---|
 | 面向 | 客户授权的资产与范围 | 比赛题目与记分板 |
 | 编排单位 | 意图（子目标） | 题目实体（方向、分值、解出数、附件、靶机、状态）；一次 `intake` 派单可批量登记全平台题单 |
@@ -110,7 +110,7 @@ cd dsh-Alkaid && npm install && npm run build
 dsh plugin --profile desktop add "D:\path\to\dsh-Alkaid"
 ```
 
-重启后预设选择器出现「Alkaid 渗透模式」与「Alkaid CTF 工作台」。
+重启后预设选择器出现「Alkaid 渗透模式」与「Alkaid CTF 模式」。
 
 **渗透**：新建任务 → 选预设 → 一句话说清目标、授权与范围。默认 `strength: read` 只够侦察，
 需要利用或写入时在开局说明。页签「Alkaid」提供图谱、前沿、工兵、证据、报告五个只读视图。
@@ -148,7 +148,7 @@ dsh plugin --profile desktop add "D:\path\to\dsh-Alkaid"
 | [docs/ctf-mode-design.md](docs/ctf-mode-design.md) | CTF 模式的域模型、工具面、知识层与自动化边界 |
 | [docs/known-limits.md](docs/known-limits.md) | 已知边界、常见问题、环境要求 |
 
-测试：`npm run verify`（类型 + 构建 + 合并 patch + 全部单元/集成测试）。当前版本 **0.21.0**。
+测试：`npm run verify`（类型 + 构建 + 合并 patch + 全部单元/集成测试）。当前版本 **0.21.1**。
 
 ## License
 
