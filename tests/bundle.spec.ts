@@ -113,3 +113,30 @@ describe('bundle manifest', () => {
     }
   })
 })
+
+// The README is the first thing anyone reads, and it drifted: the package said 0.10.1 while the
+// README still advertised 0.8.1, because the version line was updated by string replacement that
+// silently matched nothing. A number nobody checks is a number that lies.
+describe('README claims match the package', () => {
+  it('advertises the version in package.json', () => {
+    const pkg = JSON.parse(read('package.json')) as { version: string }
+    const readme = read('README.md')
+    expect(readme).toContain(`当前版本 **${pkg.version}**`)
+  })
+
+  it('counts the CTF tools it adds on top', () => {
+    const readme = read('README.md')
+    const catalog = read('src/orchestrator/catalog.ts')
+    const block = /CTF_COMMANDER_TOOL_NAMES = \[([\s\S]*?)\]/.exec(catalog)?.[1] ?? ''
+    const count = block.split('\n').filter((line) => line.includes("'ctf_")).length
+    expect(readme).toContain(`追加 ${count} 个`)
+  })
+
+  it('counts the commander tools it actually registers', () => {
+    const readme = read('README.md')
+    const catalog = read('src/orchestrator/catalog.ts')
+    const block = /COMMANDER_TOOL_NAMES = \[([\s\S]*?)\]/.exec(catalog)?.[1] ?? ''
+    const count = block.split('\n').filter((line) => line.includes("'alkaid_")).length
+    expect(readme).toContain(`指挥官 ${count} 个工具`)
+  })
+})

@@ -120,7 +120,7 @@ dsh plugin --profile desktop add "D:\path\to\dsh-Alkaid"
 | [docs/audit-2026-11-13-before-ctf.md](docs/audit-2026-11-13-before-ctf.md) | 接入 CTF 前的自审：错误、偏离与修正 |
 | [docs/known-limits.md](docs/known-limits.md) | 已知边界、常见问题、环境要求 |
 
-测试：`npm run verify`（类型 + 构建 + 合并 patch + 438 项测试）。当前版本 **0.8.1**；schema 2，新增实体为纯附加，旧数据直接可读。
+测试：`npm run verify`（类型 + 构建 + 合并 patch + 全部单元/集成测试）。当前版本 **0.10.2**；schema 2，新增实体为纯附加，旧数据直接可读。
 
 ## License
 
