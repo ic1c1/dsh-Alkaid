@@ -65,6 +65,13 @@ export interface ToolHostOptions {
   doctrineRoot?: string
   /** Derived precedent index; omit to disable precedent recall entirely. */
   indexRoot?: string | null
+  /**
+   * Which agent preset a dispatched worker runs under. In CTF mode this must be
+   * `alkaid-ctf-worker`: that preset is what mounts `ctf_kb` / `ctf_dict` / `ctf_tool` and the web
+   * tools. It was hard-coded to the penetration worker, so competition workers never had the CTF
+   * surface at all — the preset existed, was mounted, and was never spawned.
+   */
+  workerPreset?: string
 }
 
 const textOutput = () => ({
@@ -137,7 +144,8 @@ export class RuntimeFactory {
       reconcileOnOpen: this.options.reconcileOnOpen,
       preAuthorized: this.options.preAuthorized,
       doctrineRoot: this.options.doctrineRoot,
-      indexRoot: this.options.indexRoot
+      indexRoot: this.options.indexRoot,
+      workerPreset: this.options.workerPreset
     })
     this.runtimes.set(root, created)
     return created

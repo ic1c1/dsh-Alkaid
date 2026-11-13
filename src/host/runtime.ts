@@ -79,6 +79,8 @@ export interface AlkaidRuntimeOptions {
   progressWakeMs?: number
   /** Working directory used as the cwd for local execution. */
   cwd?: string
+  /** Agent preset for dispatched workers. Default `alkaid-worker`; CTF mode uses `alkaid-ctf-worker`. */
+  workerPreset?: string
   wake?: WakeHooks
   approval?: ApprovalBroker
   local?: ExecutionBackend
@@ -177,6 +179,8 @@ export class AlkaidRuntime {
   private readonly progressWakeMs: number
   /** assignment id → last progress wake (ms). In-memory: a restart re-arms it, harmlessly. */
   private readonly progressWokeAt = new Map<string, number>()
+  /** Preset a dispatched worker runs under; see AlkaidRuntimeOptions.workerPreset. */
+  private readonly workerPreset: string
   private readonly local: ExecutionBackend
   private readonly kali: ExecutionBackend
   private readonly cwd: string
@@ -197,6 +201,8 @@ export class AlkaidRuntime {
     this.preAuthorized = options.preAuthorized !== false
     this.dedupeFacts = options.dedupeFacts ?? process.env.ALKAID_DEDUPE_FACTS === '1'
     const envWake = Number(process.env.ALKAID_PROGRESS_WAKE_MS)
+    this.workerPreset =
+      typeof options.workerPreset === 'string' && options.workerPreset !== '' ? options.workerPreset : 'alkaid-worker'
     this.progressWakeMs =
       typeof options.progressWakeMs === 'number' && options.progressWakeMs >= 0
         ? options.progressWakeMs
@@ -515,7 +521,7 @@ export class AlkaidRuntime {
       deadlineAt: assignment.deadline_at
     })
     const { sessionId } = await ops.spawn({
-      preset: 'alkaid-worker',
+      preset: this.workerPreset,
       prompt,
       label: `alkaid ${assignment.id} · ${oneLine(intent.description, 60)}`,
       cwd: input.cwd ?? this.cwd

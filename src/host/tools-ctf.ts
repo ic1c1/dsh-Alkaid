@@ -177,8 +177,25 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
         if (competition === '') throw new Error('competition label is required')
         const goal = typeof args.goal === 'string' && args.goal.trim() !== '' ? args.goal.trim() : 'solve the challenges'
         const deadline = typeof args.deadline === 'string' && args.deadline.trim() !== '' ? args.deadline.trim() : null
-        await rt.init(competition, goal, `CTF: ${competition}`, deadline)
+        // Idempotent on purpose. An engagement outlives a session: resuming after a crash, retrying
+        // a call that timed out, or attaching to a directory an earlier run created all used to
+        // fail here with "graph already exists" — which reads like a broken tool at the worst
+        // possible moment (ten minutes into a competition).
+        let attached = false
+        try {
+          await rt.init(competition, goal, `CTF: ${competition}`, deadline)
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error)
+          if (!/already exists/i.test(message)) throw error
+          attached = true
+        }
         const project = await rt.engine.store.loadProject()
+        if (attached && project.origin !== competition) {
+          throw new Error(
+            `this directory already holds the engagement "${project.origin}", not "${competition}". ` +
+              'Pass the existing label, or give a different `directory` so the two competitions stay apart.'
+          )
+        }
         const sessions = Array.isArray(args.sessions)
           ? (args.sessions as { start?: unknown; end?: unknown }[])
               .filter((row) => typeof row?.start === 'string' && typeof row?.end === 'string')
@@ -208,6 +225,7 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
         })
         return {
           ok: true,
+          attached,
           root: rt.root,
           engagement: rt.engagementDir,
           mandate: mandate.id,

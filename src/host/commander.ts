@@ -24,7 +24,10 @@ export function apply(ctx: AgentContext, config?: unknown): void {
     // In CTF mode the doctrine corpus IS the workbench corpus (method library, dead ends,
     // per-category playbooks); the penetration default would point at an empty directory.
     doctrineRoot: ctf ? ctfCorpora().doctrine : doctrineRootOf(config),
-    indexRoot: precedentIndexOf(config)
+    indexRoot: precedentIndexOf(config),
+    // The CTF worker preset is where ctf_kb / ctf_dict / ctf_tool and the web tools live; spawning
+    // the penetration worker in CTF mode silently denied every one of them.
+    workerPreset: ctf ? 'alkaid-ctf-worker' : 'alkaid-worker'
   })
   const definitions = ctfEnabledOf(config)
     ? [...commanderTools(ctx, factory, { ctf: true }), ...ctfCommanderTools(ctx, factory, ctfToolOptionsOf(config))]

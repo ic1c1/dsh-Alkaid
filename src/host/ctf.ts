@@ -213,6 +213,12 @@ export function listDicts(dictRoot: string): { name: string; path: string; bytes
 export const CTF_TOOLS: Record<string, { file: string; kind: 'node' | 'python'; purpose: string }> = {
   decode: { file: 'decode.mjs', kind: 'node', purpose: 'multi-layer decoding with the chain shown' },
   triage: { file: 'triage.py', kind: 'python', purpose: 'attachment fingerprint / entropy / suggested route' },
+  scan: {
+    file: 'portscan.py',
+    kind: 'python',
+    purpose:
+      'full-range TCP connect scan with a control port — the answer to "the service is not there" when the real problem was a whitelist (2s for 65k ports on an RST-fast segment)'
+  },
   flagcheck: { file: 'flagcheck_runner.py', kind: 'python', purpose: 'flag shape checks against raw evidence' },
   exp: { file: 'exp.mjs', kind: 'node', purpose: 'run a batch of hypotheses and return a table' },
   lab: { file: 'lab.mjs', kind: 'node', purpose: 'persistent session (gdb/nc/REPL) — start/send/tail/stop' },

@@ -82,3 +82,23 @@ describe('platform intake in one dispatch', () => {
     expect(verdict.reason).toMatch(/out of bounds/)
   })
 })
+
+describe('ctf_init is attach-or-create, not create-or-die', () => {
+  it('attaches to an existing engagement instead of failing', async () => {
+    // The harness pre-creates the graph in beforeEach, which is itself the realistic case: the
+    // session's engagement may already exist when ctf_init is called.
+    const first = await call('ctf_init', { competition: 'cup', platform: ['ctf.example.com'] })
+    expect(first.ok).toBe(true)
+    // A retry, a resume after a crash, or a second call in the same session must not throw.
+    const again = await call('ctf_init', { competition: 'cup' })
+    expect(again.ok).toBe(true)
+    expect(again.attached).toBe(true)
+    // And the earlier data is still there.
+    expect(await runtime.engine.listChallenges()).toHaveLength(0)
+  })
+
+  it('refuses to attach under a different event name', async () => {
+    await call('ctf_init', { competition: 'cup' })
+    await expect(call('ctf_init', { competition: 'other cup' })).rejects.toThrow(/already holds the engagement/)
+  })
+})

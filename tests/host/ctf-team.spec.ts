@@ -248,3 +248,14 @@ describe('the attempt budget', () => {
     expect(challenge?.attempts_remaining).toBe(2)
   })
 })
+
+describe('the tools that answer a false negative', () => {
+  it('ships a full-range scanner, because a whitelist is a hypothesis', async () => {
+    const { CTF_TOOLS } = await import('../../src/host/ctf')
+    expect(CTF_TOOLS.scan?.file).toBe('portscan.py')
+    const { readFile } = await import('node:fs/promises')
+    const source = await readFile('ctf/bin/portscan.py', 'utf8')
+    expect(source).toMatch(/--control/)
+    expect(source).toMatch(/不要据此断定目标没有服务/)
+  })
+})

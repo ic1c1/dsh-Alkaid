@@ -132,3 +132,50 @@ describe('a worker cannot delegate further', () => {
     expect(brief).toMatch(/Do not spawn further subagents/)
   })
 })
+
+describe('the CTF worker preset is actually spawned in CTF mode', () => {
+  it('passes a preset through to the host spawn', async () => {
+    // The bug this pins: `spawn({ preset: 'alkaid-worker' })` was hard-coded, so competition
+    // workers never got ctf_kb / ctf_dict / ctf_tool / web — the preset was mounted and unused.
+    const source = await readFile('src/host/runtime.ts', 'utf8')
+    expect(source).not.toMatch(/preset:\s*'alkaid-worker'/)
+    expect(source).toMatch(/preset:\s*this\.workerPreset/)
+    const commander = await readFile('src/host/commander.ts', 'utf8')
+    expect(commander).toMatch(/ctf \? 'alkaid-ctf-worker' : 'alkaid-worker'/)
+  })
+
+  it('uses the requested preset end to end', async () => {
+    const { mkdtemp, rm } = await import('node:fs/promises')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const dir = await mkdtemp(join(tmpdir(), 'alkaid-preset-'))
+    const seen: string[] = []
+    const runtime = new AlkaidRuntime({
+      root: rootFor(dir),
+      cwd: dir,
+      workerPreset: 'alkaid-ctf-worker'
+    })
+    try {
+      await runtime.init('cup', 'solve', 'CTF: cup')
+      await runtime.engine.createMandate({
+        policy_version: 'v1',
+        scope: { targets: ['*'], actions: ['read', 'run', 'scan'], backends: ['local'] },
+        strength: 'read',
+        source: 'user',
+        basis: 'ctf'
+      })
+      const [intent] = await runtime.reason([{ description: 'probe', from: ['goal'] }])
+      await runtime.dispatch({ intent_id: intent!.id, mandate_id: 'md001', brief: 'go' }, {
+        spawn: async (request) => {
+          seen.push(request.preset)
+          return { sessionId: 'w' }
+        },
+        send: async () => undefined,
+        interrupt: async () => undefined
+      })
+      expect(seen).toEqual(['alkaid-ctf-worker'])
+    } finally {
+      await rm(dir, { recursive: true, force: true, maxRetries: 8 })
+    }
+  })
+})
