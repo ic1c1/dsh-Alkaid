@@ -1020,13 +1020,21 @@ export function workerTools(ctx: AgentContext, factory: RuntimeFactory): ToolDef
       'alkaid_exec_output',
       'Read output from an execution starting at a cursor. Returns the next chunk plus the new cursor.',
       objectSchema({ execution_id: { type: 'string' }, cursor: { type: 'number' } }, ['execution_id']),
-      async (args, exec) => factory.get(ctx, exec).execOutput(String(args.execution_id), args.cursor)
+      async (args, exec) => {
+        const rt = factory.get(ctx, exec)
+        // The clock rides along: a worker with a 40-minute box otherwise has no idea it is nearly
+        // out until the host cuts it mid-command.
+        return { ...(await rt.execOutput(String(args.execution_id), args.cursor)), ...(await rt.clockOf(String(args.execution_id))) }
+      }
     ),
     tool(
       'alkaid_exec_stop',
       'Stop a running execution and record it as stopped.',
       objectSchema({ execution_id: { type: 'string' } }, ['execution_id']),
-      async (args, exec) => factory.get(ctx, exec).execStop(String(args.execution_id))
+      async (args, exec) => {
+        const rt = factory.get(ctx, exec)
+        return { ...(await rt.execStop(String(args.execution_id))), ...(await rt.clockOf(String(args.execution_id))) }
+      }
     ),
     tool(
       'alkaid_run',

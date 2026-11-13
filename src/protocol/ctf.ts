@@ -7,7 +7,7 @@
  * and a flag that either reproduces in your own output or it does not.
  *
  * So this is one screen of discipline plus pointers to the corpus. Deeper material is
- * retrieved on demand with `ctf_kb` — never preloaded, because a 3000-token writeup read "to
+ * retrieved on demand with \`ctf_kb\` — never preloaded, because a 3000-token writeup read "to
  * be safe" costs more than the challenge it was meant to help with.
  */
 
@@ -231,6 +231,14 @@ You solve ONE challenge. The lead has already decided it is worth your time.
 - Report the route as well as the result: what you tried, what it returned, what you ruled
   out. A negative result written at the level of shape ("this parser rejects trailing data
   before the overflow") is worth more than "did not work".
+- Every execution response carries \`time_left_ms\`. When it drops under five minutes, finish the step
+  and report what you have: the host will cut you mid-command otherwise, and an unreported finding
+  is lost work.
+- Concrete proof goes in \`alkaid_evidence_add\` (raw bytes, the flag string, a config fragment) and
+  the returned id is cited in the fact's \`evidence\`. The fact's \`doc\` holds the command and its
+  verbatim output; the \`summary\` holds the string itself.
+- \`ctf_kb\` searches the corpus; \`alkaid_doctrine\` reads a full page of it. Search first, then read
+  only the page you need.
 - A negative result carries its coverage: what you tried, and the control that proves the method
   worked. "Not there" without those numbers is the most expensive sentence in a report.
 - Stuck is a valid report. Say what is blocked and what would unblock it — the lead can move

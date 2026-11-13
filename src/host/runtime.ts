@@ -973,6 +973,25 @@ export class AlkaidRuntime {
    * prompt; it records `confirmed_by: 'standing'` instead, so an auditor can
    * still tell a pre-authorized action from one a human clicked through.
    */
+  /**
+   * What is left of an attempt's time box.
+   *
+   * The brief states the budget once, at spawn, and then the worker has no clock at all — a live
+   * run overran its window by two and a half minutes and was cut mid-command. Every execution
+   * response carries the number instead, so "am I nearly out" is visible without counting.
+   */
+  private timeLeftOf(assignment: { deadline_at: string | null; timebox_ms: number | null; created_at?: string }): number | null {
+    if (assignment.deadline_at !== null) {
+      const at = Date.parse(assignment.deadline_at)
+      return Number.isFinite(at) ? at - Date.now() : null
+    }
+    if (assignment.timebox_ms !== null && typeof assignment.created_at === 'string') {
+      const started = Date.parse(assignment.created_at)
+      return Number.isFinite(started) ? started + assignment.timebox_ms - Date.now() : null
+    }
+    return null
+  }
+
   async execStart(input: {
     assignment_id: string
     command: string
@@ -980,6 +999,9 @@ export class AlkaidRuntime {
     /** The calling agent, forwarded to the host approval service when a confirm is needed. */
     agent?: unknown
   }): Promise<{
+    /** Milliseconds left in this attempt; null when it has no time box. */
+    time_left_ms: number | null
+    wrap_up_hint?: string
     execution_id: string
     ref: string
     classification: ReturnType<typeof classifyCommand>
@@ -1048,7 +1070,12 @@ export class AlkaidRuntime {
       command: redactSecrets(input.command)
     })
     const first = await backend.output(handle.ref, 0)
+    const timeLeft = this.timeLeftOf(assignment)
     return {
+      time_left_ms: timeLeft,
+      ...(timeLeft !== null && timeLeft < 5 * 60_000
+        ? { wrap_up_hint: 'under five minutes left in this attempt: finish the current step and report what you have' }
+        : {}),
       execution_id: execution.id,
       ref: handle.ref,
       classification,
@@ -1178,6 +1205,21 @@ export class AlkaidRuntime {
       // about what was cut off. Say it in the payload, not only in a flag nobody reads.
       ...(truncated
         ? { truncated_note: 'output was truncated: a "not found" from this output is a statement about the visible window, not about the command' }
+        : {})
+    }
+  }
+
+  /** The clock for whichever assignment owns this execution; null when untracked. */
+  async clockOf(executionId: string): Promise<{ time_left_ms: number | null; wrap_up_hint?: string }> {
+    const execution = (await this.engine.listExecutions()).find((x) => x.id === executionId)
+    if (execution === undefined) return { time_left_ms: null }
+    const assignment = await this.engine.getAssignment(execution.assignment_id).catch(() => null)
+    if (assignment === null) return { time_left_ms: null }
+    const timeLeft = this.timeLeftOf(assignment)
+    return {
+      time_left_ms: timeLeft,
+      ...(timeLeft !== null && timeLeft < 5 * 60_000
+        ? { wrap_up_hint: 'under five minutes left in this attempt: finish the current step and report what you have' }
         : {})
     }
   }

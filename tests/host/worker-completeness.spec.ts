@@ -1,0 +1,101 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { readFile } from 'node:fs/promises'
+import { AlkaidRuntime, rootFor, type NativeOps } from '../../src/host/runtime'
+import { WORKER_ALL_TOOLS, CTF_WORKER_TOOL_NAMES } from '../../src/orchestrator/catalog'
+import { CTF_WORKER_SECTION } from '../../src/protocol/ctf'
+
+// "Complete tools" is not the roster — it is whether a worker can do what it is told to do and see
+// what it needs to see. The roster was right; two things were missing around it.
+
+let dir: string
+let runtime: AlkaidRuntime
+const ops = (): NativeOps => ({
+  spawn: async () => ({ sessionId: 'w' }),
+  send: async () => undefined,
+  interrupt: async () => undefined
+})
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'alkaid-wtools-'))
+  runtime = new AlkaidRuntime({ root: rootFor(dir), cwd: dir })
+  await runtime.init('cup', 'solve', 'CTF: cup')
+  await runtime.engine.createMandate({
+    policy_version: 'v1',
+    scope: { targets: ['*'], actions: ['scan', 'read', 'fetch', 'probe', 'write', 'credential', 'exploit', 'submit', 'run', 'local'], backends: ['local'] },
+    strength: 'read',
+    source: 'user',
+    basis: 'ctf'
+  })
+})
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true, maxRetries: 8 })
+})
+
+describe('the worker contains the tools its own doctrine names', () => {
+  it('registers execution, reporting, memory and corpus tools', () => {
+    for (const name of [
+      'alkaid_run',
+      'alkaid_exec_start',
+      'alkaid_exec_output',
+      'alkaid_exec_stop',
+      'alkaid_worker_report',
+      'alkaid_evidence_add',
+      'alkaid_asset',
+      'alkaid_recall',
+      'alkaid_doctrine'
+    ]) {
+      expect(WORKER_ALL_TOOLS, name).toContain(name)
+    }
+    expect(CTF_WORKER_TOOL_NAMES).toEqual(['ctf_kb', 'ctf_dict', 'ctf_tool'])
+  })
+
+  it('names only tools it owns, and the ones it needs most', () => {
+    // The worker charter mentions evidence, the corpus and the clock; all three must be real.
+    expect(CTF_WORKER_SECTION).toMatch(/alkaid_evidence_add/)
+    expect(CTF_WORKER_SECTION).toMatch(/alkaid_doctrine/)
+    expect(CTF_WORKER_SECTION).toMatch(/time_left_ms/)
+  })
+})
+
+describe('the worker can see its own clock', () => {
+  it('reports time_left_ms on a start, and warns under five minutes', async () => {
+    const [intent] = await runtime.reason([{ description: 'probe', from: ['goal'] }])
+    const dispatched = await runtime.dispatch(
+      { intent_id: intent!.id, mandate_id: 'md001', brief: 'echo hi', timebox_ms: 60_000 },
+      ops()
+    )
+    const started = await runtime.execStart({ assignment_id: dispatched.assignment.id, command: 'echo hi' })
+    expect(started.time_left_ms).toBeGreaterThan(0)
+    expect(started.time_left_ms).toBeLessThanOrEqual(60_000)
+    expect(started.wrap_up_hint).toMatch(/five minutes/)
+    const clock = await runtime.clockOf(started.execution_id)
+    expect(clock.time_left_ms).toBeGreaterThan(0)
+  })
+})
+
+describe('the presets mount what the roster needs', () => {
+  const blockOf = (bundle: string, id: string): string => {
+    const start = bundle.indexOf(`id: ${id}`)
+    if (start < 0) return ''
+    const next = bundle.indexOf('- id: preset-', start + 10)
+    return bundle.slice(start, next < 0 ? start + 2600 : next)
+  }
+
+  it('gives both workers fs, search and the plugin row; only CTF adds web', async () => {
+    const bundle = await readFile('dsh.bundle.yml', 'utf8').catch(() => '')
+    if (bundle === '') return // bundle not built in this checkout; the composition test covers it
+    for (const preset of ['preset-alkaid-worker', 'preset-alkaid-ctf-worker']) {
+      const block = blockOf(bundle, preset)
+      expect(block, preset).toMatch(/tool-fs/)
+      expect(block, preset).toMatch(/tool-fs-search/)
+      expect(block, preset).toMatch(/alkaid-worker/)
+    }
+    // A penetration worker deliberately has no web MCP: egress goes through alkaid_run so every
+    // request is classified and recorded. The CTF worker has no client boundary to protect.
+    expect(blockOf(bundle, 'preset-alkaid-worker')).not.toMatch(/tool-web/)
+    expect(blockOf(bundle, 'preset-alkaid-ctf-worker')).toMatch(/tool-web/)
+  })
+})

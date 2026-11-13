@@ -96,7 +96,7 @@ Alkaid 不是另一个"会跑命令的助手"，而是一个**编排层**：它�
 | 授权与判断 | `alkaid_tighten` `alkaid_constraint` `alkaid_verify` `alkaid_capabilities` `alkaid_effect_resolve` |
 | 记忆与交接 | `alkaid_fact` `alkaid_doc` `alkaid_handover` `alkaid_recall` `alkaid_doctrine` `alkaid_asset` `alkaid_note` |
 
-**工兵**：`alkaid_worker_report` `alkaid_evidence_add` `alkaid_asset` `alkaid_exec_start` `alkaid_exec_output`
+**工兵**（12 个，含时钟）：`alkaid_worker_report` `alkaid_evidence_add` `alkaid_asset` `alkaid_exec_start` `alkaid_exec_output`
 `alkaid_exec_stop` `alkaid_run` `alkaid_recall` `alkaid_doctrine`，外加宿主注入的文件与检索工具。
 
 **CTF 模式追加 10 个**：`ctf_init` `ctf_clock` `ctf_challenge` `ctf_flag` `ctf_seat` `ctf_slot` `ctf_team` `ctf_kb`
@@ -148,7 +148,7 @@ dsh plugin --profile desktop add "D:\path\to\dsh-Alkaid"
 | [docs/ctf-mode-design.md](docs/ctf-mode-design.md) | CTF 模式的域模型、工具面、知识层与自动化边界 |
 | [docs/known-limits.md](docs/known-limits.md) | 已知边界、常见问题、环境要求 |
 
-测试：`npm run verify`（类型 + 构建 + 合并 patch + 全部单元/集成测试）。当前版本 **0.13.1**。
+测试：`npm run verify`（类型 + 构建 + 合并 patch + 全部单元/集成测试）。当前版本 **0.14.0**。
 
 ## License
 
