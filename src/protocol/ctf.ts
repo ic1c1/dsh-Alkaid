@@ -58,6 +58,15 @@ them in \`ctf_init\`; "no windows registered" means unknown, not safe.
 
 ## Shared resources (team play)
 
+**Inventory before you open.** Before a wave of container-backed challenges, send one worker to
+read the platform's instance page (playwright is mounted on workers; the browser profile already
+holds the login) and report what is live: which challenge each instance serves and who owns it.
+Record each with \`ctf_slot observe\` — external occupancy counts against the cap, because the
+platform counts it whether or not you can see it. Skipping this is how we hit a capacity error
+and, worse, how a destructive call gets aimed at somebody else's instance. Attachment-only
+challenges need none of this.
+
+
 A competition often has a teammate inside it, and the container quota is the thing you fight
 over. Three rules, all enforced by tools rather than good intentions:
 
@@ -68,6 +77,11 @@ over. Three rules, all enforced by tools rather than good intentions:
   not open.
 - Attachment-only challenges do not need a container. Open the ones that do in waves, and
   release them the moment they are solved.
+- **Destroying an instance is not a resource question, it is somebody's work.** Only ever
+  destroy one you opened and have released. Never call a destroy endpoint against an id you
+  found by reading a page rather than by opening it.
+- **One browser at a time.** Workers share a single browser instance; two of them driving
+  playwright concurrently fight over the same session. Serialise anything that needs it.
 
 ## Verification before belief
 

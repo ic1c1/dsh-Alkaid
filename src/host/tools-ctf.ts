@@ -50,6 +50,13 @@ interface SlotLease {
 interface SlotState {
   cap: number
   leases: Record<string, SlotLease>
+  /**
+   * Occupancy we did not create and cannot see: a teammate's instance, or one opened before
+   * this session. Filled by `ctf_slot observe` from whatever a worker read off the platform
+   * (playwright, the API, a screenshot). They count against the cap, because the platform
+   * counts them — that is the whole point of writing them down.
+   */
+  observed: Record<string, { challenge_id: string; owner: string; source: string; at: string }>
 }
 
 export interface CtfToolOptions {
@@ -67,7 +74,7 @@ function slotPath(root: string, options: CtfToolOptions): string {
 
 function readSlots(root: string, options: CtfToolOptions): SlotState {
   const path = slotPath(root, options)
-  if (!existsSync(path)) return { cap: 3, leases: {} }
+  if (!existsSync(path)) return { cap: 3, leases: {}, observed: {} }
   try {
     const raw = JSON.parse(readFileSync(path, 'utf8')) as Partial<SlotState>
     const leases: Record<string, SlotLease> = {}
@@ -84,9 +91,13 @@ function readSlots(root: string, options: CtfToolOptions): SlotState {
         acquired_at: typeof row.acquired_at === 'string' ? row.acquired_at : ''
       }
     }
-    return { cap: typeof raw.cap === 'number' && raw.cap > 0 ? raw.cap : 3, leases }
+    return {
+      cap: typeof raw.cap === 'number' && raw.cap > 0 ? raw.cap : 3,
+      leases,
+      observed: (raw.observed ?? {}) as SlotState['observed']
+    }
   } catch {
-    return { cap: 3, leases: {} }
+    return { cap: 3, leases: {}, observed: {} }
   }
 }
 
@@ -406,12 +417,17 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
     ),
     tool(
       'ctf_slot',
-      'Container slot lease. Competition platforms allow only a few live instances at a time, so opening one is an exclusive resource: acquire before opening, release only your own, and never release one somebody else is working in. Every lease records its owner, its engagement and its session, so a shared ledger across sessions cannot hand the same container to two people. Challenges claimed by a teammate in the roster are refused outright.',
+      'Container slot lease. Competition platforms allow only a few live instances at a time, so opening one is an exclusive resource: acquire before opening, release only your own, and never release one somebody else is working in. Every lease records its owner, engagement and session, so a shared ledger across sessions cannot hand the same container to two people. Challenges claimed by a teammate in the roster are refused outright. Use `observe` to record instances you did NOT open (a teammate\'s, or ones from before this session) — they count against the cap, because the platform counts them.',
       objectSchema(
         {
-          action: { type: 'string', enum: ['status', 'acquire', 'release', 'set-cap'] },
+          action: { type: 'string', enum: ['status', 'acquire', 'release', 'set-cap', 'observe', 'forget'] },
           challenge_id: { type: 'string' },
-          cap: { type: 'number' }
+          cap: { type: 'number' },
+          owner: {
+            type: 'string',
+            description: 'For observe: who holds it — "teammate:<name>" or "unknown" (an instance opened before this session).'
+          },
+          source: { type: 'string', description: 'For observe: where you read it (platform page, API, screenshot).' }
         },
         ['action']
       ),
@@ -424,6 +440,36 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
         const rid = (lease: SlotLease): string =>
           `${lease.challenge_id}${lease.owner === me ? '' : `（${lease.owner}）`}${lease.session === sessionId ? '' : ' ← 另一个会话'}`
 
+        if (action === 'observe') {
+          const id = String(args.challenge_id ?? '')
+          if (id === '') throw new Error('observe needs a challenge_id (which challenge is that instance serving)')
+          const owner = String(args.owner ?? 'unknown')
+          const source = String(args.source ?? 'unstated')
+          if (owner === me) {
+            // Observing our own instance is a lease, not an observation — say so instead of
+            // silently double-counting it.
+            throw new Error('that instance is ours: use action:"acquire" for our own leases')
+          }
+          const observed: SlotState['observed'] = {
+            ...state.observed,
+            [id]: { challenge_id: id, owner, source, at: new Date().toISOString() }
+          }
+          await writeSlots(rt.root, options, { ...state, observed })
+          return {
+            ok: true,
+            observed,
+            counted: Object.keys(state.leases).length + Object.keys(observed).length,
+            cap: state.cap,
+            note: 'external occupancy counts against the cap: the platform counts it whether or not we can see it'
+          }
+        }
+        if (action === 'forget') {
+          const id = String(args.challenge_id ?? '')
+          const observed: SlotState['observed'] = { ...state.observed }
+          delete observed[id]
+          await writeSlots(rt.root, options, { ...state, observed })
+          return { ok: true, observed }
+        }
         if (action === 'set-cap') {
           const cap = Number(args.cap)
           if (!Number.isFinite(cap) || cap < 1) throw new Error('cap must be a positive number')
@@ -446,13 +492,20 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
           }
           const mine = held.find(([, lease]) => lease.challenge_id === id)
           if (mine !== undefined) return { ok: true, already: true, slot: mine[0], cap: state.cap, leases: state.leases }
-          if (held.length >= state.cap) {
+          // External occupancy counts: a teammate's instance is invisible to us but not to the
+          // platform, and opening a fourth one just burns a request against the wrong error.
+          const used = held.length + Object.keys(state.observed).length
+          if (used >= state.cap) {
             return {
               ok: false,
               full: true,
               cap: state.cap,
+              ours: held.length,
+              observed_external: Object.keys(state.observed).length,
               held: held.map(([slot, lease]) => ({ slot, holder: rid(lease), ...lease })),
-              message: 'all slots are leased — release one, or finish what is in them before opening another'
+              observed: state.observed,
+              message:
+                'all slots are accounted for (ours + observed external). Release ours, or `observe` again if a teammate freed theirs.'
             }
           }
           const slot = `s${held.length + 1}`
@@ -493,7 +546,10 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
         return {
           cap: state.cap,
           ledger: slotPath(rt.root, options),
-          held: Object.entries(state.leases).map(([slot, lease]) => ({ slot, holder: rid(lease), ...lease }))
+          ours: Object.keys(state.leases).length,
+          observed_external: Object.keys(state.observed).length,
+          held: Object.entries(state.leases).map(([slot, lease]) => ({ slot, holder: rid(lease), ...lease })),
+          observed: state.observed
         }
       }
     ),

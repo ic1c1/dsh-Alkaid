@@ -92,7 +92,7 @@ dsh plugin --profile desktop add "D:\path\to\dsh-Alkaid"
 3. **语料**：`ctf_kb` 按关键词返回命中行（只读、按需、从不预读）；`ctf_dict` 给字典路径；`ctf_tool` 白名单运行自带工具（解码 / 分诊 / 批量实验 / 常驻会话 / pcap / RSA / flagcheck）。自带六篇我们自己的语料 + 九篇分类型打法手册；题库语料安装在本机 `~/.dsh/alkaid-ctf-kb`，不随包分发。
 4. **复核**：`alkaid_spawn({template:'verify'})` 派只读工兵从零复现结论，三档判定 confirmed / inconclusive / falsified。
 5. **场次与时钟**：`ctf_init` 可登记 `sessions` / `session_end_mode` / `grace`；`ctf_clock` 回答"能不能开实例 / 能不能提交 / 距离实例销毁还有多久"。平台在场次边界销毁实例时，flag 的有效期短于实例 TTL——"攒着回头交"会白解。
-6. **团队护栏**：`ctf_team` 记队友在打的题（容器直接拒绝开），槽位账本可跨会话共享且每条带归属（别人的环境不许关），`ctf_seat` 按 `分值×一血÷耗时` 本地排序出脚速线与血线。
+6. **团队护栏**：`ctf_slot observe` 把看不到的占用（队友开的、之前开的）记进账本并计入配额；销毁只许动自己开过的；浏览器同一时刻只给一个工兵。`ctf_team` 记队友在打的题（容器直接拒绝开），槽位账本可跨会话共享且每条带归属（别人的环境不许关），`ctf_seat` 按 `分值×一血÷耗时` 本地排序出脚速线与血线。
 
 ## 环境
 

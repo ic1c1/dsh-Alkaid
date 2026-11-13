@@ -170,3 +170,31 @@ describe('session windows', () => {
     )
   })
 })
+
+describe('external occupancy', () => {
+  it('counts what we did not open against the cap', async () => {
+    await call(tools, 'ctf_slot', { action: 'set-cap', cap: 2 }, 'sess-a')
+    await call(tools, 'ctf_slot', { action: 'observe', challenge_id: 'ch003', owner: 'teammate:alice', source: 'page' }, 'sess-a')
+    await call(tools, 'ctf_challenge', { title: 'ours', points: 100 }, 'sess-a')
+    const first = await call(tools, 'ctf_slot', { action: 'acquire', challenge_id: 'ch001' }, 'sess-a')
+    expect(first.ok).toBe(true)
+
+    await call(tools, 'ctf_challenge', { title: 'second', points: 100 }, 'sess-a')
+    const blocked = await call(tools, 'ctf_slot', { action: 'acquire', challenge_id: 'ch002' }, 'sess-a')
+    expect(blocked.ok).toBe(false)
+    expect(blocked.observed_external).toBe(1)
+    expect(blocked.ours).toBe(1)
+
+    // When the teammate frees theirs, the observation is withdrawn by hand.
+    await call(tools, 'ctf_slot', { action: 'forget', challenge_id: 'ch003' }, 'sess-a')
+    const ok = await call(tools, 'ctf_slot', { action: 'acquire', challenge_id: 'ch002' }, 'sess-a')
+    expect(ok.ok).toBe(true)
+  })
+
+  it('refuses to observe our own instance (that is a lease, not an observation)', async () => {
+    const refused = await call(tools, 'ctf_slot', { action: 'observe', challenge_id: 'ch001', owner: 'me' }, 'sess-a').catch(
+      (error: Error) => ({ thrown: error.message })
+    )
+    expect(refused.thrown).toMatch(/use action:"acquire"/)
+  })
+})
