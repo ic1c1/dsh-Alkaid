@@ -1,0 +1,150 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { mkdtemp, rm, writeFile, mkdir } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { AlkaidRuntime, rootFor } from '../../src/host/runtime'
+import { ctfCommanderTools, type CtfToolOptions } from '../../src/host/tools-ctf'
+import { RuntimeFactory, type AgentContext, type ToolDefinition } from '../../src/host/tools'
+import { seatPlan, EFFORT_MINUTES, firstBloodWeight, type Challenge } from '../../src/domain/challenge'
+
+// Team play is where an automation mistake is expensive: a container is exclusive, and two
+// sessions that cannot see each other's leases will both take it. These tests are the guard.
+
+let dir: string
+let shared: string
+let runtime: AlkaidRuntime
+let tools: ToolDefinition[]
+
+const challenge = (over: Partial<Challenge> = {}): Challenge => ({
+  id: 'ch001',
+  title: 'ez',
+  category: 'web',
+  points: 500,
+  solves: 0,
+  flag_format: null,
+  status: 'open',
+  attachments: [],
+  target: null,
+  intent_id: null,
+  owner: null,
+  flag: null,
+  dropped_reason: null,
+  created_at: '2026-11-13T00:00:00.000Z',
+  updated_at: '2026-11-13T00:00:00.000Z',
+  ...over
+})
+
+const build = (session: string, options: CtfToolOptions): ToolDefinition[] => {
+  const ctx = { get: () => undefined } as unknown as AgentContext
+  return ctfCommanderTools(ctx, new RuntimeFactory(ctx), options)
+}
+
+const call = async (list: ToolDefinition[], name: string, args: Record<string, unknown>, session: string) => {
+  const found = list.find((t) => t.name === name)
+  if (found === undefined) throw new Error(`missing tool ${name}`)
+  return JSON.parse(await found.execute(args, { agent: { session: { id: session } }, cwd: dir }))
+}
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'alkaid-ctf-team-'))
+  shared = join(dir, 'shared')
+  await mkdir(shared, { recursive: true })
+  runtime = new AlkaidRuntime({ root: rootFor(dir), cwd: dir })
+  await runtime.init('cup', 'solve', 'CTF: cup')
+  tools = build('sess-a', { slotsFile: join(shared, 'slots.json'), teamFile: join(shared, 'team.json') })
+})
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true, maxRetries: 8 })
+})
+
+describe('one ledger for the whole competition', () => {
+  it('a second session sees the first session’s lease instead of believing the slot is free', async () => {
+    await call(tools, 'ctf_challenge', { title: 'a', points: 100 }, 'sess-a')
+    const first = await call(tools, 'ctf_slot', { action: 'acquire', challenge_id: 'ch001' }, 'sess-a')
+    expect(first.ok).toBe(true)
+
+    // A different session, on the same shared ledger.
+    const other = build('sess-b', { slotsFile: join(shared, 'slots.json'), teamFile: join(shared, 'team.json') })
+    const status = await call(other, 'ctf_slot', { action: 'status' }, 'sess-b')
+    expect(status.held).toHaveLength(1)
+    expect(status.held[0].challenge_id).toBe('ch001')
+
+    await call(other, 'ctf_slot', { action: 'set-cap', cap: 1 }, 'sess-b')
+    await call(other, 'ctf_challenge', { title: 'b', points: 100 }, 'sess-b')
+    const blocked = await call(other, 'ctf_slot', { action: 'acquire', challenge_id: 'ch002' }, 'sess-b')
+    expect(blocked.ok).toBe(false)
+    expect(blocked.full).toBe(true)
+  })
+
+  it('refuses to release a slot that is not ours', async () => {
+    await call(tools, 'ctf_challenge', { title: 'a', points: 100 }, 'sess-a')
+    await call(tools, 'ctf_slot', { action: 'acquire', challenge_id: 'ch001' }, 'sess-a')
+
+    // A second installation that identifies itself as a different person.
+    const teammate = build('sess-b', {
+      slotsFile: join(shared, 'slots.json'),
+      teamFile: join(shared, 'team.json'),
+      operator: 'alice'
+    })
+    const refused = await call(teammate, 'ctf_slot', { action: 'release', challenge_id: 'ch001' }, 'sess-b')
+    expect(refused.ok).toBe(false)
+    expect(refused.refused).toBe(true)
+    expect(refused.message).toMatch(/someone may be working/i)
+
+    // The owner can.
+    const released = await call(tools, 'ctf_slot', { action: 'release', challenge_id: 'ch001' }, 'sess-a')
+    expect(released.ok).toBe(true)
+  })
+})
+
+describe('roster', () => {
+  it('stamps the owner on the challenge and refuses to lease it', async () => {
+    await call(tools, 'ctf_challenge', { title: 'hard one', points: 800 }, 'sess-a')
+    const claim = await call(tools, 'ctf_team', { action: 'claim', challenge_id: 'ch001', who: 'alice' }, 'sess-a')
+    expect(claim.roster).toEqual({ ch001: 'alice' })
+    expect((await runtime.engine.getChallenge('ch001'))?.owner).toBe('alice')
+
+    const refused = await call(tools, 'ctf_slot', { action: 'acquire', challenge_id: 'ch001' }, 'sess-a')
+    expect(refused.ok).toBe(false)
+    expect(refused.teammate).toBe('alice')
+
+    await call(tools, 'ctf_team', { action: 'release', challenge_id: 'ch001' }, 'sess-a')
+    expect((await runtime.engine.getChallenge('ch001'))?.owner).toBeNull()
+    const ok = await call(tools, 'ctf_slot', { action: 'acquire', challenge_id: 'ch001' }, 'sess-a')
+    expect(ok.ok).toBe(true)
+  })
+
+  it('writes the roster where a second session can read it', async () => {
+    await call(tools, 'ctf_team', { action: 'claim', challenge_id: 'ch001', who: 'bob' }, 'sess-a')
+    expect(existsSync(join(shared, 'team.json'))).toBe(true)
+    const other = build('sess-b', { slotsFile: join(shared, 'slots.json'), teamFile: join(shared, 'team.json') })
+    const listed = await call(other, 'ctf_team', { action: 'list' }, 'sess-b')
+    expect(listed.roster).toEqual({ ch001: 'bob' })
+  })
+})
+
+describe('seat ranking', () => {
+  it('is deterministic and puts cheap high-value challenges first', () => {
+    const plan = seatPlan([
+      challenge({ id: 'ch001', title: 'warmup', category: 'misc', points: 100, solves: 40 }),
+      challenge({ id: 'ch002', title: 'zero-solve misc', category: 'misc', points: 500, solves: 0 }),
+      challenge({ id: 'ch003', title: 'pwn monster', category: 'pwn', points: 1000, solves: 0 }),
+      challenge({ id: 'ch004', title: 'done', status: 'solved', points: 300 }),
+      challenge({ id: 'ch005', title: 'alice', owner: 'alice', points: 900 })
+    ])
+    expect(plan.fast.map((r) => r.id)).toEqual(['ch002', 'ch001'])
+    expect(plan.blood.map((r) => r.id)).toEqual(['ch003'])
+    expect(plan.skipped.map((s) => s.reason)).toEqual(['solved', 'teammate: alice'])
+    // Same input twice, same plan — that is the whole reason it is code and not a hunch.
+    expect(seatPlan([challenge({ id: 'ch002', title: 'x', category: 'misc', points: 500, solves: 0 })])).toEqual(
+      seatPlan([challenge({ id: 'ch002', title: 'x', category: 'misc', points: 500, solves: 0 })])
+    )
+    expect(plan.formula).toMatch(/firstBloodWeight/)
+  })
+
+  it('weights a zero-solve challenge above a widely-solved one', () => {
+    expect(firstBloodWeight(0)).toBeGreaterThan(firstBloodWeight(40))
+    expect(EFFORT_MINUTES.misc).toBeLessThan(EFFORT_MINUTES.pwn ?? 999)
+  })
+})

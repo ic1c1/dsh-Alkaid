@@ -9,7 +9,7 @@ import { ctfWorkerTools } from './tools-ctf.js'
 import { ctfCorpora } from './ctf.js'
 import { WORKER_PROTOCOL_SECTION } from '../protocol/sections.js'
 import { CTF_WORKER_SECTION } from '../protocol/ctf.js'
-import { ctfEnabledOf, doctrineRootOf, kaliConfigOf, precedentIndexOf, preAuthorizedOf } from './config.js'
+import { ctfEnabledOf, ctfToolOptionsOf, doctrineRootOf, kaliConfigOf, precedentIndexOf, preAuthorizedOf } from './config.js'
 import { SHARED_BOOKKEEPING_TOOLS, SHARED_READ_TOOLS, WORKER_TOOL_NAMES } from '../orchestrator/catalog.js'
 
 export const name = 'alkaid-worker'
@@ -34,7 +34,7 @@ export function apply(ctx: AgentContext, config?: unknown): void {
     doctrineRoot: ctfEnabledOf(config) ? ctfCorpora().doctrine : doctrineRootOf(config),
     indexRoot: precedentIndexOf(config)
   })
-  const definitions = ctfEnabledOf(config) ? [...workerTools(ctx, factory), ...ctfWorkerTools(ctx, factory)] : workerTools(ctx, factory)
+  const definitions = ctfEnabledOf(config) ? [...workerTools(ctx, factory), ...ctfWorkerTools(ctx, factory, ctfToolOptionsOf(config))] : workerTools(ctx, factory)
   for (const definition of definitions) {
     ctx.tools.register(definition)
   }

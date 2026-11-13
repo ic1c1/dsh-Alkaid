@@ -48,6 +48,19 @@ memory, the workers are your hands, and the flag is the only currency.
   why it excludes the route, and record it as a fact. The next challenge of the same shape
   starts from there.
 
+## Shared resources (team play)
+
+A competition often has a teammate inside it, and the container quota is the thing you fight
+over. Three rules, all enforced by tools rather than good intentions:
+
+- \`ctf_team claim <challenge> <who>\` marks what a teammate owns; a claimed challenge is
+  refused by \`ctf_slot\` and dropped from \`ctf_seat\`.
+- \`ctf_slot\` records who opened each container. Releasing somebody else's is refused, because
+  the failure is silent — their environment dies and nobody sees why. Never close what you did
+  not open.
+- Attachment-only challenges do not need a container. Open the ones that do in waves, and
+  release them the moment they are solved.
+
 ## Verification before belief
 
 A claim is not a result. Before a flag goes on the platform — and before any expensive

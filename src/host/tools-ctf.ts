@@ -4,6 +4,7 @@ import {
   CHALLENGE_CATEGORIES,
   CHALLENGE_STATUSES,
   checkFlagShape,
+  seatPlan,
   submissionStop
 } from '../domain/challenge.js'
 import { atomicWriteJson } from '../graph/lock.js'
@@ -24,32 +25,105 @@ async function corpora() {
   return ctfCorpora()
 }
 
-/** Container leases live beside the graph, not in it: they expire and are not knowledge. */
+/**
+ * Container leases live beside the graph, not in it: they expire and are not knowledge.
+ *
+ * Two properties matter more than anything else here, because the failure is silent:
+ *
+ * 1. **One ledger per competition, not per engagement.** A second session that keeps its own
+ *    file believes every slot is free and takes one that is in use. `ctf.slotsFile` points
+ *    every engagement at the same file when a competition runs across sessions.
+ * 2. **Every lease says whose it is.** A human being careful cannot see another session's
+ *    containers; the ledger can, so `release` refuses anything that is not ours.
+ */
+interface SlotLease {
+  challenge_id: string
+  /** `me` for us; a name for a teammate. Names come from the roster. */
+  owner: string
+  /** Engagement directory that opened it, so a foreign lease is recognisable. */
+  engagement: string
+  /** Session that opened it, for the "who is in there" question. */
+  session: string
+  acquired_at: string
+}
+
 interface SlotState {
   cap: number
-  leases: Record<string, { challenge_id: string; acquired_at: string }>
+  leases: Record<string, SlotLease>
 }
 
-function slotPath(root: string): string {
-  return join(root, 'ctf-slots.json')
+export interface CtfToolOptions {
+  /** Shared slot ledger: absolute path, or omitted for `<engagement>/ctf-slots.json`. */
+  slotsFile?: string
+  /** Roster of what teammates are working on: absolute path, or omitted for the engagement. */
+  teamFile?: string
+  /** Who this installation is, when more than one person shares a competition. */
+  operator?: string
 }
 
-function readSlots(root: string): SlotState {
-  const path = slotPath(root)
+function slotPath(root: string, options: CtfToolOptions): string {
+  return options.slotsFile ?? join(root, 'ctf-slots.json')
+}
+
+function readSlots(root: string, options: CtfToolOptions): SlotState {
+  const path = slotPath(root, options)
   if (!existsSync(path)) return { cap: 3, leases: {} }
   try {
     const raw = JSON.parse(readFileSync(path, 'utf8')) as Partial<SlotState>
-    return { cap: typeof raw.cap === 'number' && raw.cap > 0 ? raw.cap : 3, leases: raw.leases ?? {} }
+    const leases: Record<string, SlotLease> = {}
+    for (const [slot, lease] of Object.entries(raw.leases ?? {})) {
+      const row = lease as Partial<SlotLease>
+      if (typeof row.challenge_id !== 'string') continue
+      leases[slot] = {
+        challenge_id: row.challenge_id,
+        // A lease from before this field existed is ours by definition: nobody else could
+        // have written it.
+        owner: typeof row.owner === 'string' ? row.owner : 'me',
+        engagement: typeof row.engagement === 'string' ? row.engagement : '',
+        session: typeof row.session === 'string' ? row.session : '',
+        acquired_at: typeof row.acquired_at === 'string' ? row.acquired_at : ''
+      }
+    }
+    return { cap: typeof raw.cap === 'number' && raw.cap > 0 ? raw.cap : 3, leases }
   } catch {
     return { cap: 3, leases: {} }
   }
 }
 
-async function writeSlots(root: string, state: SlotState): Promise<void> {
-  await atomicWriteJson(slotPath(root), state)
+async function writeSlots(root: string, options: CtfToolOptions, state: SlotState): Promise<void> {
+  await atomicWriteJson(slotPath(root, options), state)
 }
 
-export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory) {
+/** The roster: who on the team is working on what. Absent file = solo play, no filtering. */
+export interface TeamRoster {
+  challenges: Record<string, string>
+  updated_at?: string
+}
+
+function teamPath(root: string, options: CtfToolOptions): string {
+  return options.teamFile ?? join(root, 'teammates.json')
+}
+
+function readTeam(root: string, options: CtfToolOptions): TeamRoster {
+  const path = teamPath(root, options)
+  if (!existsSync(path)) return { challenges: {} }
+  try {
+    const raw = JSON.parse(readFileSync(path, 'utf8')) as Partial<TeamRoster>
+    const challenges: Record<string, string> = {}
+    for (const [id, who] of Object.entries(raw.challenges ?? {})) {
+      if (typeof who === 'string' && who !== '') challenges[id] = who
+    }
+    return raw.updated_at === undefined ? { challenges } : { challenges, updated_at: raw.updated_at }
+  } catch {
+    return { challenges: {} }
+  }
+}
+
+async function writeTeam(root: string, options: CtfToolOptions, roster: TeamRoster): Promise<void> {
+  await atomicWriteJson(teamPath(root, options), roster)
+}
+
+export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, options: CtfToolOptions = {}) {
   return [
     tool(
       'ctf_init',
@@ -126,7 +200,11 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory) {
             enum: ['accepted', 'rejected', 'unknown'],
             description: 'What the platform said. Omit when you have not submitted yet (dry run).'
           },
-          evidence: { type: 'string', description: 'Fact/evidence id or path that contains the flag verbatim.' }
+          evidence: { type: 'string', description: 'Fact/evidence id or path that contains the flag verbatim.' },
+          submitted_by: {
+            type: 'string',
+            description: 'Who submitted it on the platform: "me" (default) or a teammate name. The ledger keeps it so "who burned the attempts" is answerable.'
+          }
         },
         ['challenge_id', 'flag']
       ),
@@ -175,7 +253,8 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory) {
           challenge_id: challenge.id,
           flag,
           verdict,
-          gate: attempts === 0 ? 'tier-0' : `attempt-${attempts + 1}`
+          gate: attempts === 0 ? 'tier-0' : `attempt-${attempts + 1}`,
+          submitted_by: typeof args.submitted_by === 'string' && args.submitted_by !== '' ? args.submitted_by : 'me'
         })
 
         if (verdict === 'accepted') {
@@ -242,8 +321,18 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory) {
       }
     ),
     tool(
+      'ctf_seat',
+      'Rank what to attack next — pure local arithmetic over the challenges you have registered, no platform access. Score = points × first-blood weight ÷ estimated effort; `fast` is the footrace line (open now, cheap), `blood` is the unsolved-and-not-cheap line worth a time box. Solved, dropped and teammate-owned challenges are listed in `skipped` with the reason. Re-run it every twenty minutes: the weight moves as solve counts come in.',
+      objectSchema({}),
+      async (_args: Record<string, unknown>, exec: any) => {
+        const rt = factory.get(ctx, exec)
+        const challenges = await rt.engine.listChallenges()
+        return seatPlan(challenges, { me: options.operator ?? 'me' })
+      }
+    ),
+    tool(
       'ctf_slot',
-      'Container slot lease. Competition platforms allow only a few live instances at a time, so opening one is an exclusive resource: acquire before opening, release only when solved or abandoned, and never release a slot somebody is still working in. `status` shows leases and the cap.',
+      'Container slot lease. Competition platforms allow only a few live instances at a time, so opening one is an exclusive resource: acquire before opening, release only your own, and never release one somebody else is working in. Every lease records its owner, its engagement and its session, so a shared ledger across sessions cannot hand the same container to two people. Challenges claimed by a teammate in the roster are refused outright.',
       objectSchema(
         {
           action: { type: 'string', enum: ['status', 'acquire', 'release', 'set-cap'] },
@@ -254,43 +343,122 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory) {
       ),
       async (args: Record<string, unknown>, exec: any) => {
         const rt = factory.get(ctx, exec)
-        const state = readSlots(rt.root)
+        const state = readSlots(rt.root, options)
+        const me = options.operator ?? 'me'
+        const sessionId = String(exec?.agent?.session?.id ?? '')
         const action = String(args.action)
+        const rid = (lease: SlotLease): string =>
+          `${lease.challenge_id}${lease.owner === me ? '' : `（${lease.owner}）`}${lease.session === sessionId ? '' : ' ← 另一个会话'}`
+
         if (action === 'set-cap') {
           const cap = Number(args.cap)
           if (!Number.isFinite(cap) || cap < 1) throw new Error('cap must be a positive number')
-          await writeSlots(rt.root, { ...state, cap })
+          await writeSlots(rt.root, options, { ...state, cap })
           return { ok: true, cap }
         }
         if (action === 'acquire') {
           const id = String(args.challenge_id ?? '')
           if (id === '') throw new Error('acquire needs a challenge_id')
           const held = Object.entries(state.leases)
-          if (held.some(([, lease]) => lease.challenge_id === id)) return { ok: true, already: true, ...state }
+          // A teammate's challenge is theirs: taking the slot fights them for a resource the
+          // platform will not give us twice.
+          const owner = readTeam(rt.root, options).challenges[id]
+          if (owner !== undefined && owner !== me) {
+            return {
+              ok: false,
+              teammate: owner,
+              message: `${id} is on the roster under ${owner}; do not open it. Pick a different challenge or ask them to release it.`
+            }
+          }
+          const mine = held.find(([, lease]) => lease.challenge_id === id)
+          if (mine !== undefined) return { ok: true, already: true, slot: mine[0], cap: state.cap, leases: state.leases }
           if (held.length >= state.cap) {
             return {
               ok: false,
               full: true,
               cap: state.cap,
-              held: held.map(([slot, lease]) => ({ slot, ...lease })),
+              held: held.map(([slot, lease]) => ({ slot, holder: rid(lease), ...lease })),
               message: 'all slots are leased — release one, or finish what is in them before opening another'
             }
           }
           const slot = `s${held.length + 1}`
-          const leases = { ...state.leases, [slot]: { challenge_id: id, acquired_at: new Date().toISOString() } }
-          await writeSlots(rt.root, { ...state, leases })
-          return { ok: true, slot, leases }
+          const leases: SlotState['leases'] = {
+            ...state.leases,
+            [slot]: {
+              challenge_id: id,
+              owner: me,
+              engagement: rt.engagementDir,
+              session: sessionId,
+              acquired_at: new Date().toISOString()
+            }
+          }
+          await writeSlots(rt.root, options, { ...state, leases })
+          return { ok: true, slot, cap: state.cap, leases }
         }
         if (action === 'release') {
           const id = String(args.challenge_id ?? '')
-          const leases: SlotState['leases'] = {}
-          for (const [slot, lease] of Object.entries(state.leases)) {
-            if (lease.challenge_id !== id) leases[slot] = lease
+          const target = Object.entries(state.leases).find(([, lease]) => lease.challenge_id === id)
+          if (target === undefined) return { ok: true, nothing_to_release: id, leases: state.leases }
+          const [, lease] = target
+          if (lease.owner !== me) {
+            // The one mistake worth a hard stop: closing a container somebody is inside.
+            return {
+              ok: false,
+              refused: true,
+              holder: rid(lease),
+              message: `slot ${target[0]} belongs to ${lease.owner}; releasing it would close a container someone may be working in. Ask them to release it.`
+            }
           }
-          await writeSlots(rt.root, { ...state, leases })
-          return { ok: true, leases }
+          const leases: SlotState['leases'] = {}
+          for (const [slot, row] of Object.entries(state.leases)) {
+            if (row.challenge_id !== id) leases[slot] = row
+          }
+          await writeSlots(rt.root, options, { ...state, leases })
+          return { ok: true, released: id, cap: state.cap, leases }
         }
-        return { ...state, held: Object.entries(state.leases).map(([slot, lease]) => ({ slot, ...lease })) }
+        return {
+          cap: state.cap,
+          ledger: slotPath(rt.root, options),
+          held: Object.entries(state.leases).map(([slot, lease]) => ({ slot, holder: rid(lease), ...lease }))
+        }
+      }
+    ),
+    tool(
+      'ctf_team',
+      'Roster of what the team is working on, so nobody opens a container or submits a flag somebody else already owns. `claim <challenge> <who>` marks it (it also stamps the challenge owner and makes ctf_slot refuse it); `release <challenge>` gives it back; `list` shows the roster. Solo play needs none of this — an absent roster filters nothing.',
+      objectSchema(
+        {
+          action: { type: 'string', enum: ['list', 'claim', 'release'] },
+          challenge_id: { type: 'string' },
+          who: { type: 'string' }
+        },
+        ['action']
+      ),
+      async (args: Record<string, unknown>, exec: any) => {
+        const rt = factory.get(ctx, exec)
+        const roster = readTeam(rt.root, options)
+        const action = String(args.action)
+        if (action === 'claim') {
+          const id = String(args.challenge_id ?? '')
+          const who = String(args.who ?? '').trim()
+          if (id === '' || who === '') throw new Error('claim needs a challenge_id and who')
+          const challenges = { ...roster.challenges, [id]: who }
+          await writeTeam(rt.root, options, { challenges, updated_at: new Date().toISOString() })
+          const challenge = await rt.engine.getChallenge(id)
+          // Stamp the owner on the challenge too, so the board shows it without reading the file.
+          if (challenge !== undefined) await rt.engine.upsertChallenge({ title: challenge.title, owner: who })
+          return { ok: true, roster: challenges, file: teamPath(rt.root, options) }
+        }
+        if (action === 'release') {
+          const id = String(args.challenge_id ?? '')
+          const challenges = { ...roster.challenges }
+          delete challenges[id]
+          await writeTeam(rt.root, options, { challenges, updated_at: new Date().toISOString() })
+          const challenge = await rt.engine.getChallenge(id)
+          if (challenge !== undefined) await rt.engine.upsertChallenge({ title: challenge.title, owner: null })
+          return { ok: true, roster: challenges }
+        }
+        return { roster: roster.challenges, file: teamPath(rt.root, options), me: options.operator ?? 'me' }
       }
     ),
     tool(
@@ -347,8 +515,8 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory) {
 }
 
 /** The worker's slice: read-only corpora and the whitelisted tool bridge. */
-export function ctfWorkerTools(ctx: AgentContext, factory: RuntimeFactory) {
-  return ctfCommanderTools(ctx, factory).filter((t) =>
+export function ctfWorkerTools(ctx: AgentContext, factory: RuntimeFactory, options: CtfToolOptions = {}) {
+  return ctfCommanderTools(ctx, factory, options).filter((t) =>
     ['ctf_kb', 'ctf_dict', 'ctf_tool'].includes(t.name)
   )
 }

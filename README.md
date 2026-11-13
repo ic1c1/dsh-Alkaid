@@ -63,7 +63,7 @@ Alkaid 走相反的方向：**该由结构保证的交给结构，该由智能�
 | 判断与校验 | `alkaid_verify` `alkaid_constraint` `alkaid_effect_resolve` |
 | 记忆与交接 | `alkaid_fact` `alkaid_doc` `alkaid_handover` `alkaid_recall` `alkaid_doctrine` |
 
-**CTF 模式追加 7 个**：`ctf_init` `ctf_challenge` `ctf_flag` `ctf_kb` `ctf_slot` `ctf_tool` `ctf_dict`
+**CTF 模式追加 9 个**：`ctf_init` `ctf_challenge` `ctf_flag` `ctf_kb` `ctf_seat` `ctf_slot` `ctf_team` `ctf_tool` `ctf_dict`
 
 **工兵**：`alkaid_worker_report` `alkaid_evidence_add` `alkaid_asset` `alkaid_exec_start` `alkaid_exec_output` `alkaid_exec_stop` `alkaid_run` `alkaid_recall` `alkaid_doctrine`；CTF 工兵追加 `ctf_kb` `ctf_dict` `ctf_tool`。宿主另注入 fs / fs-search。
 
@@ -91,6 +91,7 @@ dsh plugin --profile desktop add "D:\path\to\dsh-Alkaid"
 2. **交旗闸**：形状检查（长度 / 字符集 / 公告前缀 / 占位符）→ 证据逐字命中 → 尝试档位 40 / 120 / 400 强制停顿 → 入账。`verdict: accepted` 才写事实并把题标记为已解；每次尝试都进台账，赛后能回答「这题为什么交了 N 次」。
 3. **语料**：`ctf_kb` 按关键词返回命中行（只读、按需、从不预读）；`ctf_dict` 给字典路径；`ctf_tool` 白名单运行自带工具（解码 / 分诊 / 批量实验 / 常驻会话 / pcap / RSA / flagcheck）。自带六篇我们自己的语料 + 九篇分类型打法手册；题库语料安装在本机 `~/.dsh/alkaid-ctf-kb`，不随包分发。
 4. **复核**：`alkaid_spawn({template:'verify'})` 派只读工兵从零复现结论，三档判定 confirmed / inconclusive / falsified。
+5. **团队护栏**：`ctf_team` 记队友在打的题（容器直接拒绝开），槽位账本可跨会话共享且每条带归属（别人的环境不许关），`ctf_seat` 按 `分值×一血÷耗时` 本地排序出脚速线与血线。
 
 ## 环境
 

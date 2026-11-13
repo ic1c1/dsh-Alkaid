@@ -266,6 +266,7 @@ export class AlkaidEngine {
     attachments?: string[]
     target?: string | null
     intent_id?: string | null
+    owner?: string | null
     flag?: string | null
     dropped_reason?: string | null
   }): Promise<Challenge> {
@@ -286,6 +287,7 @@ export class AlkaidEngine {
           : {}),
         ...(input.target !== undefined ? { target: input.target } : {}),
         ...(input.intent_id !== undefined ? { intent_id: input.intent_id } : {}),
+        ...(input.owner !== undefined ? { owner: input.owner } : {}),
         ...(input.flag !== undefined ? { flag: input.flag } : {}),
         ...(input.dropped_reason !== undefined ? { dropped_reason: input.dropped_reason } : {}),
         updated_at: now
@@ -305,6 +307,7 @@ export class AlkaidEngine {
       attachments: input.attachments ?? [],
       target: input.target ?? null,
       intent_id: input.intent_id ?? null,
+      owner: input.owner ?? null,
       flag: input.flag ?? null,
       dropped_reason: input.dropped_reason ?? null,
       created_at: now,
@@ -332,6 +335,7 @@ export class AlkaidEngine {
     flag: string
     verdict: 'accepted' | 'rejected' | 'unknown'
     gate?: string | null
+    submitted_by?: string
   }): Promise<{ id: string; attempts: number }> {
     const existing = await this.store.listEntities(ENTITY_DIRS.submissions, SubmissionSchema)
     const attempts = existing.filter((s) => s.challenge_id === entry.challenge_id).length + 1
@@ -343,6 +347,7 @@ export class AlkaidEngine {
       verdict: entry.verdict,
       gate: entry.gate ?? null,
       attempt: attempts,
+      submitted_by: entry.submitted_by ?? 'me',
       at: nowIso()
     })
     await this.store.writeEntity(ENTITY_DIRS.submissions, id, row)

@@ -47,6 +47,11 @@ export const ChallengeSchema = z.object({
   target: z.string().nullable().default(null),
   /** The intent currently working this challenge, if any. */
   intent_id: z.string().nullable().default(null),
+  /**
+   * Who on the team owns it (`alice`, or `me`). A challenge owned by somebody else must not be
+   * worked on, because the container it needs is exclusive — see the roster in ctf_team.
+   */
+  owner: z.string().nullable().default(null),
   /** Verified flag, copied from the fact that proves it. Never the primary copy. */
   flag: z.string().nullable().default(null),
   /** Why it was dropped, when it was: `bad` (infrastructure) or `timeout`. */
@@ -160,6 +165,104 @@ export const SubmissionSchema = z.object({
   gate: z.string().nullable().default(null),
   /** 1-based attempt number within this challenge. */
   attempt: z.number().int().positive(),
+  /** Who sent it: `me`, or a teammate's name. Attempts are a shared budget. */
+  submitted_by: z.string().default('me'),
   at: z.string().min(1)
 })
 export type Submission = z.infer<typeof SubmissionSchema>
+
+/**
+ * Effort estimate per category, in minutes, for the seat ranking.
+ *
+ * Deliberately crude and fixed: the point is a stable ordering that does not wobble with mood,
+ * not a prediction. If it is wrong, the challenge gets wrapped up and the estimate is revised
+ * by editing this table — one number, one place, visible in the tests.
+ */
+export const EFFORT_MINUTES: Record<string, number> = {
+  misc: 8,
+  osint: 8,
+  crypto: 12,
+  web: 15,
+  forensics: 15,
+  reverse: 20,
+  'ai-ml': 20,
+  pwn: 25,
+  malware: 25,
+  unknown: 15
+}
+
+/** First-blood weight: an unsolved challenge is worth more than the scoreboard suggests. */
+export function firstBloodWeight(solves: number | null): number {
+  if (solves === null) return 1.1 // unknown reads as "probably untouched"; not a reason to chase
+  if (solves === 0) return 1.5
+  if (solves <= 2) return 1.2
+  if (solves <= 10) return 1
+  return 0.6
+}
+
+export interface SeatRow {
+  id: string
+  title: string
+  category: string
+  points: number
+  solves: number | null
+  effort_minutes: number
+  score: number
+}
+
+export interface SeatPlan {
+  /** Fast, cheap challenges: the first blood window. */
+  fast: SeatRow[]
+  /** Unsolved and not fast: worth a time box, not the first ten minutes. */
+  blood: SeatRow[]
+  /** Left out, with the reason, so "why is this not on the list" is answerable. */
+  skipped: { id: string; title: string; reason: string }[]
+  formula: string
+}
+
+/**
+ * Rank what to work on next.
+ *
+ * `score = points × firstBloodWeight ÷ effort`. Deterministic input, deterministic output —
+ * this is the part a human does badly across forty challenges at 02:00, and the part that has
+ * to be re-done every twenty minutes as the scoreboard moves.
+ *
+ * Excluded: solved, dropped, and anything owned by a teammate (their container is exclusive).
+ */
+export function seatPlan(challenges: readonly Challenge[], options: { me?: string } = {}): SeatPlan {
+  const me = options.me ?? 'me'
+  const skipped: SeatPlan['skipped'] = []
+  const rows: SeatRow[] = []
+  for (const challenge of challenges) {
+    if (challenge.status === 'solved') {
+      skipped.push({ id: challenge.id, title: challenge.title, reason: 'solved' })
+      continue
+    }
+    if (challenge.status === 'dropped') {
+      skipped.push({ id: challenge.id, title: challenge.title, reason: 'dropped' })
+      continue
+    }
+    if (challenge.owner !== null && challenge.owner !== me) {
+      skipped.push({ id: challenge.id, title: challenge.title, reason: `teammate: ${challenge.owner}` })
+      continue
+    }
+    const effort = EFFORT_MINUTES[challenge.category] ?? EFFORT_MINUTES.unknown ?? 15
+    rows.push({
+      id: challenge.id,
+      title: challenge.title,
+      category: challenge.category,
+      points: challenge.points,
+      solves: challenge.solves,
+      effort_minutes: effort,
+      score: Math.round(((challenge.points * firstBloodWeight(challenge.solves)) / effort) * 100) / 100
+    })
+  }
+  rows.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
+  return {
+    // <=10 minutes of estimated effort counts as a footrace: it costs nothing to open now.
+    fast: rows.filter((r) => r.effort_minutes <= 10),
+    blood: rows.filter((r) => r.effort_minutes > 10 && (r.solves === 0 || r.solves === null)),
+    skipped,
+    formula: 'score = points × firstBloodWeight ÷ estimated_minutes; firstBloodWeight: 0 solves=1.5, ≤2=1.2, ≤10=1.0, else 0.6'
+  }
+}

@@ -151,6 +151,26 @@ export function ctfEnabledOf(config: unknown): boolean {
   return isObject(config) && isObject(config.ctf) && config.ctf.enabled === true
 }
 
+/**
+ * Options for the CTF tool surface.
+ *
+ * `slotsFile` and `teamFile` point several sessions at ONE ledger and ONE roster, which is the
+ * whole point in a team: a per-engagement file makes every session believe the containers are
+ * free. `operator` names this installation so the ledger can tell "mine" from "theirs".
+ */
+export function ctfToolOptionsOf(config: unknown): { slotsFile?: string; teamFile?: string; operator?: string } {
+  const ctf = isObject(config) && isObject(config.ctf) ? config.ctf : undefined
+  if (ctf === undefined) return {}
+  const out: { slotsFile?: string; teamFile?: string; operator?: string } = {}
+  const slots = asString(ctf.slotsFile)
+  if (slots !== undefined) out.slotsFile = resolve(slots)
+  const team = asString(ctf.teamFile)
+  if (team !== undefined) out.teamFile = resolve(team)
+  const operator = asString(ctf.operator)
+  if (operator !== undefined) out.operator = operator
+  return out
+}
+
 /** Doctrine root from the row config, or the shared default. */
 export function doctrineRootOf(config: unknown): string {
   if (isObject(config) && isObject(config.doctrine)) {

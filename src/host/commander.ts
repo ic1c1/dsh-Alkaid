@@ -10,7 +10,7 @@ import { ctfCorpora } from './ctf.js'
 import { COMMANDER_PROTOCOL_SECTION } from '../protocol/sections.js'
 import { CTF_COMMANDER_SECTION } from '../protocol/ctf.js'
 import { isExecutionTool } from '../orchestrator/catalog.js'
-import { ctfEnabledOf, doctrineRootOf, kaliConfigOf, precedentIndexOf, preAuthorizedOf } from './config.js'
+import { ctfEnabledOf, ctfToolOptionsOf, doctrineRootOf, kaliConfigOf, precedentIndexOf, preAuthorizedOf } from './config.js'
 
 export const name = 'alkaid-commander'
 export const inject = ['tools', 'systemPrompt']
@@ -26,7 +26,9 @@ export function apply(ctx: AgentContext, config?: unknown): void {
     doctrineRoot: ctf ? ctfCorpora().doctrine : doctrineRootOf(config),
     indexRoot: precedentIndexOf(config)
   })
-  const definitions = ctfEnabledOf(config) ? [...commanderTools(ctx, factory), ...ctfCommanderTools(ctx, factory)] : commanderTools(ctx, factory)
+  const definitions = ctfEnabledOf(config)
+    ? [...commanderTools(ctx, factory, { ctf: true }), ...ctfCommanderTools(ctx, factory, ctfToolOptionsOf(config))]
+    : commanderTools(ctx, factory)
   for (const definition of definitions) {
     ctx.tools.register(definition)
   }

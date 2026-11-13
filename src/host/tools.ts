@@ -15,7 +15,12 @@ import { constraintSelfContained } from '../domain/constraint.js'
 import { classifyCommand } from '../exec/backend.js'
 import { engagementBaseDir, liveSessionCwd, pinSessionEngagement, withinDir } from './cwd.js'
 import { REPORT_APPROVAL_ACTION, looksLikeReportRequest, reportRefusalMessage } from '../runtime/report-guard.js'
-import { COMMANDER_ALL_TOOLS, WORKER_ALL_TOOLS } from '../orchestrator/catalog.js'
+import {
+  COMMANDER_ALL_TOOLS,
+  CTF_COMMANDER_TOOL_NAMES,
+  CTF_WORKER_TOOL_NAMES,
+  WORKER_ALL_TOOLS
+} from '../orchestrator/catalog.js'
 import { ASSIGNMENT_TEMPLATES } from '../domain/assignment.js'
 import type { ExecutionBackend } from '../exec/backend.js'
 import type { KaliConfig } from '../exec/kali.js'
@@ -369,7 +374,11 @@ export function recallTools(ctx: AgentContext, factory: RuntimeFactory): ToolDef
 }
 
 /** Commander tool surface: read the board, write intents, dispatch, read back. */
-export function commanderTools(ctx: AgentContext, factory: RuntimeFactory): ToolDefinition[] {
+export function commanderTools(
+  ctx: AgentContext,
+  factory: RuntimeFactory,
+  options: { ctf?: boolean } = {}
+): ToolDefinition[] {
   return [
     tool(
       'alkaid_board',
@@ -779,9 +788,12 @@ export function commanderTools(ctx: AgentContext, factory: RuntimeFactory): Tool
         const backends = await rt.health()
         const integrity = await rt.engine.audit()
         return {
-          commander_tools: COMMANDER_ALL_TOOLS,
-          worker_tools: WORKER_ALL_TOOLS,
-          presets: ['alkaid', 'alkaid-worker'],
+          commander_tools:
+            options.ctf === true ? [...COMMANDER_ALL_TOOLS, ...CTF_COMMANDER_TOOL_NAMES] : COMMANDER_ALL_TOOLS,
+          worker_tools: options.ctf === true ? [...WORKER_ALL_TOOLS, ...CTF_WORKER_TOOL_NAMES] : WORKER_ALL_TOOLS,
+          // A CTF row must not advertise the penetration presets as its only options: the model
+          // uses this list to answer "can I spawn something else".
+          presets: options.ctf === true ? ['alkaid-ctf', 'alkaid-ctf-worker'] : ['alkaid', 'alkaid-worker'],
           backends,
           version: rt.version,
           root: rt.root,

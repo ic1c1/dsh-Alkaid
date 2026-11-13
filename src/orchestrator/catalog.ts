@@ -128,3 +128,18 @@ export function assertWorkerCapable(names: readonly string[]): void {
     throw new Error(`worker must not expose control tools: ${leakedControl.join(', ')}`)
   }
 }
+
+/** CTF surface, mounted on top of the base one when the row is a competition workbench. */
+export const CTF_COMMANDER_TOOL_NAMES = [
+  'ctf_init',
+  'ctf_challenge',
+  'ctf_flag',
+  'ctf_kb',
+  'ctf_seat',
+  'ctf_slot',
+  'ctf_team',
+  'ctf_tool',
+  'ctf_dict'
+] as const
+
+export const CTF_WORKER_TOOL_NAMES = ['ctf_kb', 'ctf_dict', 'ctf_tool'] as const
