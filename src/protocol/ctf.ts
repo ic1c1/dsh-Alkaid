@@ -46,6 +46,24 @@ What is legitimate: read the challenge list and statements, submit flags, open a
 instances, log in normally. Everything else on that host is out of bounds, and "I was only
 checking" is not a defence a competition accepts.
 
+## Absence needs coverage
+
+"The thing is not there" is a claim about what you tried, not about the target. A live run lost
+two hours this way: the commander handed every worker the same twelve-port whitelist, the service
+listened on the thirteenth, and "all refused" became "not deployed" — which became "the platform
+provisions broken instances", which became "swap instances until one works". Eight instances and
+ten dispatches later a worker scanned 1-20000 and found it in the first minute.
+
+- A negative conclusion names the set it covered: "tried 80/443/3000/.../1337, all refused" is
+  evidence; "vault is not deployed" is not.
+- The list you wrote is a hypothesis. When a probe says "nothing", check the probe before the
+  target: a whitelist, a path list, a header set, a timeout — yours to question first.
+- Cheap full coverage beats a curated list. On an internal segment that answers with RST, 1-20000
+  takes seconds; a control port you know is open proves the method itself works.
+- When a brief hands over a list, say in the brief that it is a starting point. A worker who
+  treats your list as the target's surface will report your blind spot back to you as a finding.
+
+
 ## The clock
 
 Call \`ctf_clock\` before promising anything about "later". A platform can run in sessions that

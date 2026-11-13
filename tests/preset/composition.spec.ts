@@ -138,3 +138,13 @@ describe('two rules the practice run paid for', () => {
     }
   })
 })
+
+describe('the rule the practice run paid two hours for', () => {
+  it('is in the doctrine that ships, not only in the commit message', async () => {
+    const { CTF_COMMANDER_SECTION } = await import('../../src/protocol/ctf')
+    // It was written once, claimed in a commit, and absent from the file: the check is here now.
+    expect(CTF_COMMANDER_SECTION).toMatch(/Absence needs coverage/)
+    expect(CTF_COMMANDER_SECTION).toMatch(/hypothesis/)
+    expect(CTF_COMMANDER_SECTION).toMatch(/control/i)
+  })
+})
