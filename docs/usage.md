@@ -246,6 +246,21 @@ ctf_flag ch001 "flag{...}"               # 不带 verdict = 演练；带 accepte
 
 没有的（结构性）：裸 shell、`alkaid_spawn`、`ask_user`、子代理。
 
+**解题即产出 wp（CTF 模式与渗透模式不同）**
+
+```jsonc
+ctf_writeup({ challenge_id: "ch001" })   // 解出来就写，趁上下文还在
+ctf_writeup({ all: true })               // 赛后补齐
+```
+
+生成的是**从图里确定性抽取**的 wp：元信息 / 时间线 / 路线（带 coverage）/ 死路与修正（supersedes 链）/
+提交台账 / flag，落盘 `<engagement>/wp/chNNN.md`。不花 token，也不会记错。
+返回的 `gaps` 是"图里没记到"的清单——那些才是要补的事实。
+
+板子给 `writeups: { solved, written, missing }`：**哪些题解了还没写 wp 是查询，不是记忆。**
+
+> 渗透模式的"报告按需"规则不适用于 CTF：那边写报告会挤占测试时间，这里 wp 就是交付物。
+
 **提交次数（默认允许；一旦发现有限就问你）**
 
 ```jsonc

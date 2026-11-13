@@ -31,6 +31,11 @@ export const FactSchema = z.object({
    */
   coverage: z.string().nullable().default(null),
   /**
+   * The challenge this observation belongs to (chNNN), when it belongs to one. Anchoring at write
+   * time is what lets a writeup be assembled from the graph instead of from memory.
+   */
+  challenge_id: z.string().nullable().default(null),
+  /**
    * Facts this one corrects. Facts stay immutable, so a wrong conclusion is superseded rather
    * than edited: the board marks the old node and the reasoning that followed from it can be
    * seen for what it was instead of quietly disappearing.

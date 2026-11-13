@@ -325,8 +325,13 @@ async function allowReportWork(
   agent: unknown,
   toolName: string,
   text: string,
-  what: 'brief' | 'message'
+  what: 'brief' | 'message',
+  ctfMode = false
 ): Promise<void> {
+  // The rule this enforces — "do not spend the engagement writing documents instead of doing the
+  // work" — is a penetration-mode rule. A CTF result without a writeup is unfinished work, so the
+  // guard does not apply there; refusing it was the wrong rule in the wrong mode.
+  if (ctfMode) return
   const verdict = looksLikeReportRequest(text)
   if (!verdict.refused) return
   const gate = await requestHostApproval(
@@ -593,7 +598,7 @@ export function commanderTools(
         // Structural guard, not a prompt: a live engagement with the doctrine in its
         // system prompt still spent 611K tokens dispatching report writers. Every
         // document-shaped task has to pass through here to become work.
-        await allowReportWork(ctx, exec?.agent, 'alkaid_spawn', String(args.brief ?? ''), 'brief')
+        await allowReportWork(ctx, exec?.agent, 'alkaid_spawn', String(args.brief ?? ''), 'brief', options.ctf === true)
         const rt = factory.get(ctx, exec)
         // Anchor the worker to the engagement, never to the session's cwd: a nested
         // engagement puts the graph one level below the cwd.
@@ -699,7 +704,7 @@ export function commanderTools(
       async (args, exec) => {
         // Same guard as spawn: a report task can arrive as a steering message after a
         // clean dispatch, so the check has to hold on this path too.
-        await allowReportWork(ctx, exec?.agent, 'alkaid_msg', String(args.text ?? ''), 'message')
+        await allowReportWork(ctx, exec?.agent, 'alkaid_msg', String(args.text ?? ''), 'message', options.ctf === true)
         await factory.get(ctx, exec).steer(String(args.assignment_id), String(args.text), nativeOps(ctx, exec))
         return { ok: true, assignment_id: args.assignment_id }
       }

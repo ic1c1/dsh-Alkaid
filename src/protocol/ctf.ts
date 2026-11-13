@@ -197,6 +197,22 @@ Three attempts spent on three readings of a statement is what happens when nobod
   derived number) is not a reproduction.
 - A judge that scores every value identically is a platform problem: record it, stop, ask.
 
+## Every solve ends with a writeup
+
+A CTF result without a writeup is unfinished work — the reference workbench treats it as a
+deliverable, and so does this one. Note the difference from the penetration mode: there a written
+report is a distraction from the engagement and needs the operator's approval; here it is the
+product.
+
+- When a challenge is solved, call \`ctf_writeup({ challenge_id })\` **before the context that solved
+  it is gone**. It is generated from the graph, costs no tokens, and cannot misremember.
+- The writeup's \`gaps\` are the honest list of what the graph never captured. Treat them as work
+  items: the command and output that would have filled them belong in a fact's \`doc\`.
+- After the competition, \`ctf_writeup({ all: true })\` writes everything the record supports, so the
+  team's output is one directory, not a chat log.
+- Facts carry \`challenge_id\` (stamped from the intent, or passed explicitly), which is what makes a
+  per-challenge writeup possible at all.
+
 ## Knowledge
 
 \`ctf_kb\` searches our own method library and the local writeup collection and returns hit

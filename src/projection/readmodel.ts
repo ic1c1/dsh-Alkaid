@@ -1,5 +1,7 @@
 // Read-only projections of `.alkaid/`. The commander board, the worker briefing
 // and the five Remote views all read these shapes; nothing here writes state.
+import { readdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import { existsPath } from '../graph/lock.js'
 import { classify } from '../graph/frontier.js'
 import { EvidenceSchema, HintSchema } from '../graph/types.js'
@@ -87,6 +89,11 @@ export interface BoardView {
    * no new fact is the shape of head-butting a wall, and it costs tokens faster than anything else.
    */
   loops: { intent_id: string; dispatches: number; templates: string[] }[]
+  /**
+   * Writeup coverage per solved challenge. In CTF mode a solve without a writeup is unfinished
+   * work, so this belongs on the board where it is read, not in a rule someone has to remember.
+   */
+  writeups: { solved: number; written: string[]; missing: string[] }
   facts: FactView[]
   recent_reports: ReportView[]
   /** Human hints, newest last. nvwabase injects these into the planning prompt; so do we. */
@@ -222,6 +229,31 @@ function loopReport(
     .map(([intent_id, row]) => ({ intent_id, dispatches: row.count, templates: row.templates }))
 }
 
+/**
+ * Which solved challenges have a writeup on disk.
+ *
+ * A file check, not a claim: the board says what exists in `wp/`, so "no writeup yet" is a fact
+ * about the directory rather than about somebody's memory.
+ */
+async function writeupCoverage(engine: AlkaidEngine): Promise<{ solved: number; written: string[]; missing: string[] }> {
+  const challenges = await engine.listChallenges().catch(() => [])
+  const solved = (challenges as { id: string; status: string }[])
+    .filter((c) => c.status === 'solved')
+    .map((c) => c.id)
+  const dir = join(engine.store.root, '..', 'wp')
+  let present: string[] = []
+  try {
+    present = (await readdir(dir)).filter((f) => f.endsWith('.md')).map((f) => f.replace(/\.md$/, ''))
+  } catch {
+    present = []
+  }
+  return {
+    solved: solved.length,
+    written: solved.filter((id) => present.includes(id)),
+    missing: solved.filter((id) => !present.includes(id))
+  }
+}
+
 /** Board projection: what the commander reads at the top of every turn. */
 export interface BoardOptions {
   /** Only facts created after this ISO instant. The cheap way to re-read the board. */
@@ -246,6 +278,7 @@ export async function buildBoard(
       schema_version: 0,
       constraints: '',
       loops: [],
+      writeups: { solved: 0, written: [], missing: [] },
       notes: [],
       platform_limits: [],
       facts_mode: 'slim',
@@ -364,6 +397,7 @@ export async function buildBoard(
     })),
     constraints: renderConstraints(constraints),
     loops: loopReport(assignments, intents),
+    writeups: await writeupCoverage(engine),
     notes: hints
       .filter((h) => h.source === 'model')
       .slice(-10)

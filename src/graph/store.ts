@@ -36,6 +36,8 @@ export interface AddFactInput {
   coverage?: string | null
   /** Facts this one corrects; see FactSchema.supersedes. */
   supersedes?: string[]
+  /** Challenge this observation belongs to; see FactSchema.challenge_id. */
+  challenge_id?: string | null
 }
 export interface AddIntentInput {
   description: string
@@ -207,6 +209,7 @@ export class GraphStore {
         evidence: input.evidence ?? [],
         assets: input.assets ?? [],
         coverage: input.coverage ?? null,
+        challenge_id: input.challenge_id ?? null,
         supersedes: input.supersedes ?? [],
         creator: input.creator,
         source_intent: input.source_intent ?? null,

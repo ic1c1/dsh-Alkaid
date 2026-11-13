@@ -135,6 +135,7 @@ export const CTF_COMMANDER_TOOL_NAMES = [
   'ctf_challenge',
   'ctf_flag',
   'ctf_clock',
+  'ctf_writeup',
   'ctf_kb',
   'ctf_seat',
   'ctf_slot',

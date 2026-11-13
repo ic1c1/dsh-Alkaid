@@ -82,7 +82,7 @@ Alkaid 不是另一个"会跑命令的助手"，而是一个**编排层**：它�
 | 编排单位 | 意图（子目标） | 题目实体（方向、分值、解出数、附件、靶机、状态） |
 | 边界 | mandate 逐条校验客户范围 | mandate 覆盖全部目标与动作；外加平台自身的配额、场次与节流 |
 | 语料 | 人类维护的只读教条 | 比赛纪律、六步循环、手法库、死路库、九篇分类型打法、平台事实 |
-| 收口 | 事实 + 证据 + 覆盖度 | 事实 + 逐字证据 + 交旗台账 + 独立复核 |
+| 收口 | 事实 + 证据 + 覆盖度（报告按需，需操作员批准） | 事实 + 逐字证据 + 交旗台账 + **每题一篇 wp**（`wp/chNNN.md`，从图生成） |
 
 两个模式共用同一张图、同一套授权与执行审计、同一套派工与收口；差别只在语料、工具面与规则。
 
@@ -99,7 +99,7 @@ Alkaid 不是另一个"会跑命令的助手"，而是一个**编排层**：它�
 **工兵**（12 个，含时钟）：`alkaid_worker_report` `alkaid_evidence_add` `alkaid_asset` `alkaid_exec_start` `alkaid_exec_output`
 `alkaid_exec_stop` `alkaid_run` `alkaid_recall` `alkaid_doctrine`，外加宿主注入的文件与检索工具。
 
-**CTF 模式追加 10 个**：`ctf_init` `ctf_clock` `ctf_challenge` `ctf_flag` `ctf_seat` `ctf_slot` `ctf_team` `ctf_kb`
+**CTF 模式追加 11 个**：`ctf_init` `ctf_clock` `ctf_challenge` `ctf_flag` `ctf_seat` `ctf_slot` `ctf_team` `ctf_writeup` `ctf_kb`
 `ctf_tool` `ctf_dict`；CTF 工兵追加 3 个。
 
 ## 装与用
@@ -148,7 +148,7 @@ dsh plugin --profile desktop add "D:\path\to\dsh-Alkaid"
 | [docs/ctf-mode-design.md](docs/ctf-mode-design.md) | CTF 模式的域模型、工具面、知识层与自动化边界 |
 | [docs/known-limits.md](docs/known-limits.md) | 已知边界、常见问题、环境要求 |
 
-测试：`npm run verify`（类型 + 构建 + 合并 patch + 全部单元/集成测试）。当前版本 **0.14.0**。
+测试：`npm run verify`（类型 + 构建 + 合并 patch + 全部单元/集成测试）。当前版本 **0.15.0**。
 
 ## License
 

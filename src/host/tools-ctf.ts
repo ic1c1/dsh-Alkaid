@@ -9,6 +9,7 @@ import {
 } from '../domain/challenge.js'
 import { atomicWriteJson } from '../graph/lock.js'
 import { normaliseHost } from '../domain/platform-guard.js'
+import { renderWriteup, writeWriteup } from './ctf-wp.js'
 import { ENTITY_DIRS, EvidenceSchema } from '../graph/types.js'
 import { CTF_TOOLS, ctfCorpora, ctfToolCommand, listDicts, searchKb } from './ctf.js'
 import { objectSchema, tool, type AgentContext, type RuntimeFactory } from './tools.js'
@@ -526,6 +527,58 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
             : inEvidence && shape.ok
               ? 'shape and evidence look right; submit it on the platform and record the verdict'
               : 'fix the warnings before submitting — a rejected attempt costs a try'
+        }
+      }
+    ),
+    tool(
+      'ctf_writeup',
+      'Write the per-challenge writeup from the graph: metadata, timeline, the route as facts with their raw output, the dead ends and the corrections, the submission ledger, and the flag. Deterministic — it costs no model tokens and cannot forget what the session saw. Call it when a challenge is solved (before the context that solved it is gone), or with all:true after the competition to fill in the rest. Missing material comes back as `gaps`, which is the honest list of what the writeup cannot say.',
+      objectSchema({
+        challenge_id: { type: 'string', description: 'Write this one. Omit with all:true to write every solved challenge.' },
+        all: { type: 'boolean', description: 'Write every challenge that is solved or has facts.' }
+      }),
+      async (args: Record<string, unknown>, exec: any) => {
+        const rt = factory.get(ctx, exec)
+        const challenges = await rt.engine.listChallenges()
+        const targets =
+          args.all === true
+            ? challenges.filter((c) => c.status === 'solved' || c.status !== 'open')
+            : [await rt.engine.getChallenge(String(args.challenge_id ?? ''))].filter(
+                (c): c is NonNullable<typeof c> => c !== undefined
+              )
+        if (targets.length === 0) throw new Error('no challenge to write up: pass challenge_id, or all:true')
+
+        const facts = await rt.engine.store.listFacts()
+        const intents = await rt.engine.store.listIntents()
+        const assignments = await rt.engine.listAssignments()
+        const reports = await rt.engine.listReports()
+        const written: { challenge: string; path: string; gaps: string[] }[] = []
+
+        for (const challenge of targets) {
+          const linkedIntents = intents.filter(
+            (i) => i.id === challenge.intent_id || facts.some((f) => f.challenge_id === challenge.id && f.source_intent === i.id)
+          )
+          const linkedAssignments = assignments.filter((a) => linkedIntents.some((i) => i.id === a.intent_id))
+          const linkedReports = reports.filter((r) => linkedAssignments.some((a) => a.id === r.assignment_id))
+          const rendered = renderWriteup({
+            challenge,
+            facts,
+            submissions: await rt.engine.listSubmissions(challenge.id),
+            assignments: linkedAssignments,
+            reports: linkedReports,
+            intents: linkedIntents
+          })
+          const path = await writeWriteup(rt.engagementDir, challenge.id, rendered.markdown)
+          written.push({ challenge: challenge.id, path, gaps: rendered.gaps })
+        }
+
+        return {
+          ok: true,
+          written,
+          note: 'writeups live in <engagement>/wp/; they are generated from the graph, so a gap is a missing fact rather than missing prose',
+          ...(written.some((w) => w.gaps.length > 0)
+            ? { close_the_gaps: 'a gap means the graph never captured it: record the command and its output as a fact doc next time, and re-run this' }
+            : {})
         }
       }
     ),

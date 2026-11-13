@@ -785,6 +785,7 @@ export class AlkaidRuntime {
       assets?: string[]
       coverage?: string | null
       supersedes?: string[]
+      challenge_id?: string | null
     }[]
     evidence?: string[]
   }): Promise<{
@@ -810,6 +811,11 @@ export class AlkaidRuntime {
     coverage_thin?: string[]
   }> {
     const assignment = await this.engine.getAssignment(input.assignment_id)
+    // intent → challenge, so a worker's facts land in the writeup without extra bookkeeping.
+    const challengeByIntent = new Map<string, string>()
+    for (const challenge of await this.engine.listChallenges().catch(() => [])) {
+      if (challenge.intent_id !== null) challengeByIntent.set(challenge.intent_id, challenge.id)
+    }
     const factIds: string[] = []
     // Facts are immutable observations, but the same observation is routinely
     // made twice (a re-run, two probes of the same banner). A real engagement
@@ -853,6 +859,12 @@ export class AlkaidRuntime {
         assets: Array.isArray(fact.assets) ? fact.assets.filter((id) => typeof id === 'string') : [],
         coverage: typeof fact.coverage === 'string' && fact.coverage.trim() !== '' ? oneLine(fact.coverage, 400) : null,
         supersedes: Array.isArray(fact.supersedes) ? fact.supersedes.filter((id) => typeof id === 'string') : [],
+        // The challenge this fact belongs to: explicit when the worker says so, otherwise derived
+        // from the intent it answered (a challenge owns its solving intent).
+        challenge_id:
+          typeof fact.challenge_id === 'string' && fact.challenge_id !== ''
+            ? fact.challenge_id
+            : (challengeByIntent.get(assignment.intent_id) ?? null),
         // NOT oneLine: a doc is markdown, and collapsing it destroys the layer.
         doc:
           typeof fact.doc === 'string' && fact.doc.trim() !== ''
