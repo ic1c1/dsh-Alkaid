@@ -78,6 +78,14 @@ export interface ChallengeSummary {
   solved_by_category: Record<string, number>
   /** Unsolved but live: the pool that still deserves time. */
   hanging: { id: string; title: string; category: string; points: number }[]
+  /**
+   * Submission budgets that change what to do next: a challenge down to its last attempt, and one
+   * whose limit was never written down (which is not the same as unlimited).
+   */
+  budget: {
+    tight: { id: string; title: string; limit: number; remaining: number }[]
+    unknown: string[]
+  }
 }
 
 export function summariseChallenges(challenges: readonly Challenge[]): ChallengeSummary {
@@ -98,7 +106,20 @@ export function summariseChallenges(challenges: readonly Challenge[]): Challenge
     solved_by_category,
     hanging: challenges
       .filter((c) => c.status === 'open' || c.status === 'solving' || c.status === 'blocked')
-      .map((c) => ({ id: c.id, title: c.title, category: c.category, points: c.points }))
+      .map((c) => ({ id: c.id, title: c.title, category: c.category, points: c.points })),
+    budget: {
+      tight: challenges
+        .filter((c) => c.status !== 'solved' && c.attempts_remaining !== null && c.attempts_remaining <= 1)
+        .map((c) => ({
+          id: c.id,
+          title: c.title,
+          limit: c.attempt_limit ?? 0,
+          remaining: c.attempts_remaining ?? 0
+        })),
+      unknown: challenges
+        .filter((c) => c.status !== 'solved' && c.attempts_remaining === null && c.attempt_limit === null)
+        .map((c) => c.id)
+    }
   }
 }
 
@@ -224,6 +245,11 @@ export interface SeatRow {
   solves: number | null
   effort_minutes: number
   score: number
+  /** Submission budget as recorded: total, what the last response said was left, and a word for it. */
+  attempt_limit: number | null
+  attempts_remaining: number | null
+  /** "N left" / "exhausted" / "unknown" — the string a reader can act on. */
+  attempts_note: string
 }
 
 export interface SeatPlan {
@@ -271,7 +297,19 @@ export function seatPlan(challenges: readonly Challenge[], options: { me?: strin
     let effort = EFFORT_MINUTES[challenge.category] ?? EFFORT_MINUTES.unknown ?? 15
     if (challenge.target !== null && challenge.target !== '') effort += 5
     if (challenge.attachments.length > 3) effort += 5
+    const remaining = challenge.attempts_remaining
+    const note =
+      remaining === null
+        ? challenge.attempt_limit === null
+          ? 'unknown'
+          : `${String(Math.max(0, challenge.attempt_limit - 0))} allowed`
+        : remaining <= 0
+          ? 'exhausted'
+          : `${String(remaining)} left`
     rows.push({
+      attempt_limit: challenge.attempt_limit,
+      attempts_remaining: remaining,
+      attempts_note: note,
       id: challenge.id,
       title: challenge.title,
       category: challenge.category,

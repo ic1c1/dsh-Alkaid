@@ -246,6 +246,18 @@ ctf_flag ch001 "flag{...}"               # 不带 verdict = 演练；带 accepte
 
 没有的（结构性）：裸 shell、`alkaid_spawn`、`ask_user`、子代理。
 
+**额度在哪里看得见**
+
+| 位置 | 字段 |
+|---|---|
+| `alkaid_board` | `challenges.budget.tight`（只剩 1 次）/ `challenges.budget.unknown`（题面写了但没记） |
+| `ctf_seat` | 每行 `attempts_note`：`"3 left"` / `"exhausted"` / `"unknown"` |
+| `ctf_flag` 返回 | `attempt_limit` / `attempts_remaining` / `budget_after` / `limit_discovered` |
+| 交旗兵回报 | `submit` 模板强制要求报 `attempts_remaining` |
+| 闸门状态 | `.alkaid/ctf-submit-gate.json`（限速与熔断） |
+
+> 只能靠"交一次试试"才知道的额度，一定会被误花掉。
+
 **交旗是自动的，刹车是机械的**
 
 ```jsonc

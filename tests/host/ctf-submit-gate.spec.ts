@@ -68,3 +68,67 @@ describe('platform pushback', () => {
     expect(state.tripped_until).toBe(0)
   })
 })
+
+describe('the budget stays visible where decisions are made', () => {
+  it('seat rows carry the remaining attempts, and say it in words', async () => {
+    const { seatPlan } = await import('../../src/domain/challenge')
+    const row = (id: string, limit: number | null, remaining: number | null) => ({
+      id,
+      title: id,
+      category: 'misc' as const,
+      points: 100,
+      solves: 1,
+      flag_format: null,
+      status: 'open' as const,
+      attachments: [],
+      target: null,
+      intent_id: null,
+      owner: null,
+      attempt_limit: limit,
+      attempts_remaining: remaining,
+      quota_source: 'statement' as const,
+      flag: null,
+      dropped_reason: null,
+      created_at: '2026-11-13T00:00:00.000Z',
+      updated_at: '2026-11-13T00:00:00.000Z'
+    })
+    const plan = seatPlan([row('ch001', 3, 1), row('ch002', null, null), row('ch003', 3, 0)])
+    const all = [...plan.fast, ...plan.blood, ...(plan.later ?? [])]
+    expect(all.find((r) => r.id === 'ch001')?.attempts_note).toBe('1 left')
+    expect(all.find((r) => r.id === 'ch002')?.attempts_note).toBe('unknown')
+    expect(all.find((r) => r.id === 'ch003')?.attempts_note).toBe('exhausted')
+  })
+
+  it('the board lists tight and unknown budgets separately', async () => {
+    const { summariseChallenges } = await import('../../src/domain/challenge')
+    const base = {
+      title: 'x',
+      category: 'misc' as const,
+      points: 100,
+      solves: 1,
+      flag_format: null,
+      status: 'open' as const,
+      attachments: [],
+      target: null,
+      intent_id: null,
+      owner: null,
+      quota_source: 'statement' as const,
+      flag: null,
+      dropped_reason: null,
+      created_at: '2026-11-13T00:00:00.000Z',
+      updated_at: '2026-11-13T00:00:00.000Z'
+    }
+    const summary = summariseChallenges([
+      { ...base, id: 'ch001', attempt_limit: 3, attempts_remaining: 1 },
+      { ...base, id: 'ch002', attempt_limit: null, attempts_remaining: null },
+      { ...base, id: 'ch003', attempt_limit: 10, attempts_remaining: 9 }
+    ])
+    expect(summary.budget.tight.map((b) => b.id)).toEqual(['ch001'])
+    expect(summary.budget.unknown).toEqual(['ch002'])
+  })
+
+  it('the submit brief asks for the remaining count', async () => {
+    const { renderBriefTemplate } = await import('../../src/protocol/sections')
+    expect(renderBriefTemplate('submit', '10 minutes')).toMatch(/how many attempts are left/)
+  })
+})

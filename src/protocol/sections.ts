@@ -241,7 +241,10 @@ You submit ONE flag and report what the platform said. Nothing else.
 The flag is in your brief; the session to use is in your brief. Rules:
   - POST it exactly as the platform's own form does. Do not "fix" the value, do not trim it,
     do not retry with variants.
-  - Report the response verbatim (status, code, body) and whether the platform said solved.
+  - Report the response verbatim (status, code, body), whether the platform said solved, and
+    **how many attempts are left** if the response says (attempts_remaining / remaining /
+    remaining_tries). The commander records that number, and the run's whole budget discipline is
+    built on it: without it the next submission is a guess.
   - If the response says solved is null or pending, wait ~1s and query once more; "no verdict yet"
     is not "wrong".
   - If you see 429 / 5xx / any rate-limit or quota wording: STOP. Do not retry. Report it as the

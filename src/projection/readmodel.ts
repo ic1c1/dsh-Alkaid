@@ -125,6 +125,15 @@ export interface BoardView {
     solved_points: number
     solved_by_category: Record<string, number>
     hanging: { id: string; title: string; category: string; points: number }[]
+    /**
+     * Submission budgets, because "one attempt left" changes the decision more than points do.
+     * `unknown` is its own list: it is not "unlimited", it is "the statement said something we
+     * never wrote down".
+     */
+    budget: {
+      tight: { id: string; title: string; limit: number; remaining: number }[]
+      unknown: string[]
+    }
   } | null
   /**
    * Asset test coverage, computed — never self-reported.
