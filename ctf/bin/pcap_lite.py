@@ -178,9 +178,10 @@ def summary(pkts):
 
 if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8')
-    if len(sys.argv) < 2:
+    if len(sys.argv) < 2 or sys.argv[1] in {'-h', '--help'}:
         print('用法: python pcap_lite.py <x.pcap|pcapng>')
-        sys.exit(1)
+        print('      库用法: from pcap_lite import read_packets, tcp_streams, find_in_payloads, scan_hex_flags')
+        sys.exit(0 if len(sys.argv) >= 2 else 1)
     pk = read_packets(sys.argv[1])
     import json
     print(json.dumps(summary(pk), ensure_ascii=False, indent=1))

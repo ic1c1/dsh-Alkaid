@@ -802,4 +802,94 @@ describe('board drift reminder (2026-11-12 engagement: 2 board reads, 19 dispatc
   })
 })
 
+
+describe('the CTF loop end to end', () => {
+  // CTF tools live on the same runtime, mounted only when the mode is on. This exercises the
+  // whole competition path with the real handlers: init → register → report a flag → gate →
+  // accept → scoreboard, plus the ledger that makes an attempt history auditable.
+  let ctfCommander: ToolDefinition[]
+  let ctfWorker: ToolDefinition[]
+  let prevFactory: RuntimeFactory
+
+  const ctfCall = async (list: ToolDefinition[], name: string, args: Record<string, unknown>, exec: unknown) =>
+    JSON.parse(await tool(list, name).execute(args, exec))
+
+  beforeEach(async () => {
+    const { ctfCommanderTools, ctfWorkerTools } = await import('../../src/host/tools-ctf')
+    prevFactory = factory
+    ctfCommander = ctfCommanderTools(ctx, factory)
+    ctfWorker = ctfWorkerTools(ctx, factory)
+  })
+
+  it('registers a challenge, gates a flag, then scores it', async () => {
+    const exec = commanderExec()
+
+    const init = await ctfCall(ctfCommander, 'ctf_init', { competition: 'TestCup2026', directory: 'ctf' }, exec)
+    expect(init.ok).toBe(true)
+    expect(init.mandate).toMatch(/^md\d+$/)
+
+    const created = await ctfCall(
+      ctfCommander,
+      'ctf_challenge',
+      { title: 'ez_upload', category: 'web', points: 500, solves: 0, flag_format: 'flag{...}' },
+      exec
+    )
+    expect(created.challenge.id).toBe('ch001')
+
+    // Re-registering updates rather than duplicating — the platform's title is the identity.
+    const again = await ctfCall(ctfCommander, 'ctf_challenge', { title: 'ez_upload', target: 'http://10.0.0.9:8080' }, exec)
+    expect(again.challenge.id).toBe('ch001')
+    expect(again.challenge.target).toBe('http://10.0.0.9:8080')
+    expect(again.challenge.points).toBe(500)
+
+    // A worker reports the observation with the raw output in the doc.
+    const rt = prevFactory.get(ctx as never, exec)
+    await rt.engine.store.addFact({
+      title: 'upload bypass works',
+      summary: 'shell landed; flag{ez_p4th_tr4v3rs4l}',
+      doc: '$ curl -F file=@x.php http://10.0.0.9:8080/upload\nflag{ez_p4th_tr4v3rs4l}',
+      creator: 'sess-w-1'
+    })
+
+    // Dry run: shape OK, verbatim in our own evidence → do not submit yet.
+    const dry = await ctfCall(ctfCommander, 'ctf_flag', { challenge_id: 'ch001', flag: 'flag{ez_p4th_tr4v3rs4l}' }, exec)
+    expect(dry.ok).toBe(true)
+    expect(dry.accepted).toBe(false)
+    expect(dry.attempt).toBe(1)
+
+    // The platform said yes.
+    const accepted = await ctfCall(
+      ctfCommander,
+      'ctf_flag',
+      { challenge_id: 'ch001', flag: 'flag{ez_p4th_tr4v3rs4l}', verdict: 'accepted' },
+      exec
+    )
+    expect(accepted.accepted).toBe(true)
+    expect(accepted.fact_id).toMatch(/^f\d+$/)
+
+    const board = await ctfCall(ctfCommander, 'alkaid_board', {}, exec).catch(() => null)
+    const challenges = await rt.engine.listChallenges()
+    expect(challenges[0]?.status).toBe('solved')
+    expect(challenges[0]?.flag).toBe('flag{ez_p4th_tr4v3rs4l}')
+    const submissions = await rt.engine.listSubmissions('ch001')
+    expect(submissions).toHaveLength(2)
+    expect(submissions.map((s) => s.verdict)).toEqual(['unknown', 'accepted'])
+    void board
+  })
+
+  it('refuses a flag that is not in our evidence and says why', async () => {
+    const exec = commanderExec()
+    await ctfCall(ctfCommander, 'ctf_init', { competition: 'TestCup', directory: 'ctf2' }, exec)
+    await ctfCall(ctfCommander, 'ctf_challenge', { title: 'warmup', category: 'misc', points: 100 }, exec)
+    const result = await ctfCall(ctfCommander, 'ctf_flag', { challenge_id: 'ch001', flag: 'flag{guessed}' }, exec)
+    expect(result.ok).toBe(false)
+    expect(result.warnings.join(' ')).toMatch(/verbatim/)
+  })
+
+  it('exposes only the worker slice to a worker', () => {
+    const names = ctfWorker.map((t) => t.name).sort()
+    expect(names).toEqual(['ctf_dict', 'ctf_kb', 'ctf_tool'])
+  })
+})
+
 })

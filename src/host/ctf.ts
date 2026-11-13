@@ -220,9 +220,8 @@ export const CTF_TOOLS: Record<string, { file: string; kind: 'node' | 'python'; 
   ratel: { file: 'rate-gate.mjs', kind: 'node', purpose: 'request rate limiting before a burst' },
   archive: { file: 'archive-evidence.mjs', kind: 'node', purpose: 'zip the evidence of one challenge' },
   ida: { file: 'ida.mjs', kind: 'node', purpose: 'IDA batch decompile (needs IDA path configured)' },
-  pcap: { file: 'pcap_lite.py', kind: 'python', purpose: 'read a pcap without heavy tooling' },
+  pcap: { file: 'pcap_lite.py', kind: 'python', purpose: 'pcap/pcapng summary, streams and flag scan' },
   rsa: { file: 'rsa_attacks.py', kind: 'python', purpose: 'common RSA weakness attacks' },
-  native: { file: 'native_rebuild.py', kind: 'python', purpose: 'rebuild a stripped native binary skeleton' },
   http: { file: 'http_client.py', kind: 'python', purpose: 'HTTP with exact bytes and encoding control' }
 }
 
