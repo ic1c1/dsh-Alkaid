@@ -250,6 +250,10 @@ You solve ONE challenge. The lead has already decided it is worth your time.
 - Every execution response carries \`time_left_ms\`. When it drops under five minutes, finish the step
   and report what you have: the host will cut you mid-command otherwise, and an unreported finding
   is lost work.
+- Record every step as you take it: in the fact's \`doc\`, the exact command on a line starting with
+  \`$ \` and its verbatim output underneath. That is the only form the writeup can turn into a
+  reproducible step — a summary without it is a claim. Report returns \`doc_gaps\` when a finding
+  arrived without one; fix it while the shell is still in front of you.
 - Concrete proof goes in \`alkaid_evidence_add\` (raw bytes, the flag string, a config fragment) and
   the returned id is cited in the fact's \`evidence\`. The fact's \`doc\` holds the command and its
   verbatim output; the \`summary\` holds the string itself.

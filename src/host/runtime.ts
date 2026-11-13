@@ -809,6 +809,12 @@ export class AlkaidRuntime {
      * needs to judge whether a negative generalises.
      */
     coverage_thin?: string[]
+    /**
+     * Facts anchored to a challenge with no `doc`. The writeup is assembled from those docs, so a
+     * fact without one becomes a step nobody can reproduce — the report says so while it is still
+     * cheap to fix, instead of at writeup time when the shell is gone.
+     */
+    doc_gaps?: string[]
   }> {
     const assignment = await this.engine.getAssignment(input.assignment_id)
     // intent → challenge, so a worker's facts land in the writeup without extra bookkeeping.
@@ -944,6 +950,10 @@ export class AlkaidRuntime {
     const coverageGaps = negatives
       .filter((f) => typeof f.coverage !== 'string' || f.coverage.trim() === '')
       .map((f) => f.title)
+    const docGaps = (input.facts ?? [])
+      .filter((f) => (f.doc ?? '').trim() === '')
+      .filter((f) => /\d/.test(`${f.summary}`) || NEGATIVE.test(`${f.title} ${f.summary}`))
+      .map((f) => f.title)
     const coverageThin = negatives
       .filter((f) => typeof f.coverage === 'string' && f.coverage.trim() !== '')
       .filter((f) => !/\d/.test(f.coverage ?? ''))
@@ -953,6 +963,7 @@ export class AlkaidRuntime {
       docs_dropped_hint?: string
       coverage_gaps?: string[]
       coverage_thin?: string[]
+      doc_gaps?: string[]
     } = {
       docs_dropped: docsDropped
     }
@@ -961,6 +972,9 @@ export class AlkaidRuntime {
     }
     if (coverageThin.length > 0) {
       dropped.coverage_thin = coverageThin
+    }
+    if (docGaps.length > 0) {
+      dropped.doc_gaps = docGaps
     }
     if (docsDropped.length > 0) {
       dropped.docs_dropped_hint =

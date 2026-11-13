@@ -791,7 +791,11 @@ export function commanderTools(
         {
           title: { type: 'string', description: 'One-line observation, the kind of thing a fact title should say.' },
           summary: { type: 'string', description: 'What was observed and what it implies, in the operator\'s words.' },
-          doc: { type: 'string', description: 'Optional long-form body: full output, config dump, notes.' },
+          doc: {
+            type: 'string',
+            description:
+              'Long form of the observation, and in a CTF this is what the writeup is built from: put the exact command and its verbatim output here, command lines prefixed with `$ ` and the output under each. A fact without this becomes a step nobody can reproduce.'
+          },
           evidence_ids: {
             type: 'array',
             items: { type: 'string' },

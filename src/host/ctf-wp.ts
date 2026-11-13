@@ -1,15 +1,12 @@
 /**
- * Per-challenge writeups, assembled from the graph instead of remembered.
+ * Per-challenge writeups, assembled from the graph — with the process, not just the result.
  *
- * The reference package does this with a prompt: a `ctf-writeup` skill that tells the model to
- * write `writeup.md` from the session it just had. That works only while the session is still in
- * context. Everything needed for the writeup is already in `.alkaid/` — the challenge, the facts
- * each worker reported with their raw output, the dead ends, the submission ledger and the exact
- * timestamps — so the skeleton is generated and the model only adds judgement.
- *
- * Format follows the same shape the reference asks for: metadata, summary, few steps, one path,
- * the flag. What Alkaid adds is what a hand-written writeup usually lacks: the dead ends and the
- * corrections, taken from facts that were superseded and facts that state what they covered.
+ * A writeup that says "found the flag in the vault" is a claim. A writeup that says which shell,
+ * which command, which output — in order, from the challenge's own starting point — is a
+ * reproduction. The difference is entirely whether each step's command and output were captured
+ * while they happened, so this generator does two things: it renders the steps it can prove, and
+ * it names every step it cannot. The gaps are the point: they are the difference between "we
+ * solved it" and "you can solve it too".
  */
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -38,6 +35,51 @@ const KIND_LABEL: Record<string, string> = {
   cancelled: '取消'
 }
 
+export interface ReproStep {
+  /** 1-based, continuous across the whole writeup: this is the order a reader follows. */
+  n: number
+  factId: string
+  title: string
+  summary: string
+  coverage: string | null
+  commands: { command: string; output: string }[]
+  /** A script or dump that was recorded but not as `$ command` lines. */
+  block: string | null
+}
+
+/**
+ * Pull ordered command→output pairs out of a fact's doc.
+ *
+ * The convention is the cheap one that survives contact with a terminal: a line starting with `$ `
+ * begins a command, everything until the next `$ ` line is its output. Fenced blocks that are not
+ * `$`-prefixed are kept as a single block, because a solve script pasted into a doc is also
+ * reproducible — it just cannot be split into steps.
+ */
+export function extractCommands(doc: string | null): { commands: { command: string; output: string }[]; block: string | null } {
+  if (doc === null || doc.trim() === '') return { commands: [], block: null }
+  const lines = doc.split('\n')
+  const commands: { command: string; output: string[] }[] = []
+  const leftovers: string[] = []
+  let current: { command: string; output: string[] } | null = null
+  for (const line of lines) {
+    const match = /^\s*\$\s+(.*)$/.exec(line)
+    if (match !== null) {
+      if (current !== null) commands.push(current)
+      current = { command: match[1] ?? '', output: [] }
+    } else if (current !== null) {
+      current.output.push(line)
+    } else {
+      leftovers.push(line)
+    }
+  }
+  if (current !== null) commands.push(current)
+  const block = leftovers.join('\n').trim()
+  return {
+    commands: commands.map((c) => ({ command: c.command, output: c.output.join('\n').trim() })),
+    block: block === '' ? null : block
+  }
+}
+
 function stamp(value: string | null | undefined): string {
   if (typeof value !== 'string' || value === '') return '?'
   const at = Date.parse(value)
@@ -57,19 +99,62 @@ export function renderWriteup(input: WriteupInput): { markdown: string; gaps: st
   for (const fact of facts) for (const old of fact.supersedes ?? []) supersededBy.set(old, fact.id)
 
   const accepted = submissions.find((s) => s.verdict === 'accepted')
+  const sent = submissions.filter((s) => s.sent !== false)
   const solvedAt = accepted?.at ?? challenge.updated_at
-  const tries = submissions.filter((s) => s.sent !== false).length
 
-  if (challengeFacts.length === 0) {
-    gaps.push('没有锚到这道题的事实：wp 里只有台账，没有过程。下次派单时把关键命令与输出写进事实的 doc。')
+  // Steps, in the order they were observed. A step without a command is still a step, and saying
+  // so is more useful than dropping it: the reader learns what was not recorded.
+  const steps: ReproStep[] = []
+  let n = 0
+  for (const fact of challengeFacts) {
+    const { commands, block } = extractCommands(fact.doc)
+    const keep = commands.length > 0 || block !== null
+    if (!keep) {
+      gaps.push(`${fact.id}「${oneLine(fact.title, 40)}」没有记录命令与输出，这一步无法复现`)
+      continue
+    }
+    n += 1
+    steps.push({
+      n,
+      factId: fact.id,
+      title: fact.title,
+      summary: fact.summary,
+      coverage: fact.coverage,
+      commands,
+      block
+    })
   }
-  if (challenge.flag === null) gaps.push('题目标记为已解但没有 flag 记录。')
-  if (accepted === undefined) gaps.push('台账里没有 accepted 的提交：所谓“解出”没有证据链。')
+  if (challengeFacts.length > 0 && steps.length === 0) {
+    gaps.push('整道题没有任何一条「命令 + 输出」：wp 只剩台账，读者无法照着复现')
+  }
+  if (challengeFacts.length === 0) {
+    gaps.push('没有锚到这道题的事实：wp 里只有台账，没有过程')
+  }
+  if (challenge.flag === null) gaps.push('题目标记为已解但没有 flag 记录')
+  if (accepted === undefined) gaps.push('台账里没有 accepted 的提交：所谓“解出”没有证据链')
 
   const deadEnds = challengeFacts.filter((f) => supersededBy.has(f.id))
   const negatives = challengeFacts.filter(
-    (f) => f.coverage !== null && /(不存在|未部署|没有|未发现|未找到|not found|absent|no such)/i.test(`${f.title} ${f.summary}`)
+    (f) =>
+      f.coverage !== null &&
+      /(不存在|未部署|没有|未发现|未找到|not found|absent|no such)/i.test(`${f.title} ${f.summary}`)
   )
+
+  const tools = [...new Set(steps.flatMap((s) => s.commands.map((c) => (c.command.trim().split(/\s+/)[0] ?? '').replace(/^\.\//, ''))))].filter(
+    (t) => t !== ''
+  )
+
+  const stepBlocks = steps.map((step) => {
+    const lines: string[] = [`### 步骤 ${step.n} — ${step.title}`, '', step.summary]
+    if (step.coverage !== null && step.coverage !== '') lines.push(`> 覆盖：${step.coverage}`)
+    for (const [i, cmd] of step.commands.entries()) {
+      lines.push('', `**命令 ${step.n}.${i + 1}**`, '', '```bash', `$ ${cmd.command}`, ...(cmd.output === '' ? [] : [cmd.output]), '```')
+    }
+    if (step.block !== null) {
+      lines.push('', '**记录片段**', '', '```', step.block.slice(0, 6000), '```')
+    }
+    return lines.join('\n')
+  })
 
   const submissionRows = submissions
     .slice()
@@ -95,18 +180,17 @@ export function renderWriteup(input: WriteupInput): { markdown: string; gaps: st
     .sort((a, b) => a.at.localeCompare(b.at))
     .map((row) => `- \`${stamp(row.at)}\` ${row.text}`)
 
-  const factBlocks = challengeFacts.map((f) => {
-    const marks = [
-      f.coverage === null ? '' : `覆盖：${f.coverage}`,
-      supersededBy.has(f.id) ? `**已被 ${supersededBy.get(f.id)} 取代**` : ''
-    ]
-      .filter((x) => x !== '')
-      .join(' · ')
-    const doc = f.doc === null || f.doc.trim() === '' ? '' : `\n\n\`\`\`\n${f.doc.trim().slice(0, 4000)}\n\`\`\``
-    return `#### ${f.id} · ${f.title}\n\n${f.summary}${marks === '' ? '' : `\n\n> ${marks}`}${doc}`
-  })
-
-  const intentLines = intents.map((i) => `- ${i.id}（${i.to === null ? '未结' : `结于 ${i.to}`}）：${oneLine(i.description, 120)}`)
+  const prerequisites = [
+    challenge.target === null ? '' : `- **入口**：\`${challenge.target}\``,
+    challenge.attachments.length === 0 ? '' : `- **附件**：${challenge.attachments.join('、')}`,
+    challenge.attempt_limit === null && challenge.attempts_remaining === null
+      ? '- **提交额度**：题面未记录'
+      : `- **提交额度**：${challenge.attempt_limit ?? '?'} 次，已用 ${sent.length} 次`,
+    tools.length === 0 ? '' : `- **用到的工具**：${tools.join('、')}`,
+    challenge.category === 'web' || challenge.category === 'pwn'
+      ? '- **需要**：能访问目标内网的环境（实例/VPN），以及一次可用的平台会话'
+      : ''
+  ].filter((line) => line !== '')
 
   const markdown = [
     '---',
@@ -118,7 +202,8 @@ export function renderWriteup(input: WriteupInput): { markdown: string; gaps: st
     `status: ${challenge.status}`,
     `target: "${challenge.target ?? ''}"`,
     `solved_at: "${stamp(solvedAt)}"`,
-    `attempts_sent: ${tries}`,
+    `attempts_sent: ${sent.length}`,
+    `steps: ${steps.length}`,
     '---',
     '',
     `# ${challenge.title}`,
@@ -129,20 +214,22 @@ export function renderWriteup(input: WriteupInput): { markdown: string; gaps: st
       ? '（未记录 flag）'
       : `拿到的 flag：\`${challenge.flag}\`（第 ${accepted?.attempt ?? '?'} 次提交被接受）`,
     '',
-    '## 时间线',
+    '## 复现前置',
     '',
-    ...(timeline.length === 0 ? ['（无记录）'] : timeline),
+    ...(prerequisites.length === 0 ? ['（未记录环境要求）'] : prerequisites),
     '',
-    '## 路线（按时间的事实）',
+    '## 复现步骤',
     '',
-    ...(factBlocks.length === 0 ? ['（无锚定事实）'] : factBlocks),
+    ...(stepBlocks.length === 0 ? ['（没有可复现的步骤——见文末“尚未写清的部分”）'] : stepBlocks),
     '',
     '## 死路与修正',
     '',
     ...(deadEnds.length === 0 && negatives.length === 0
       ? ['（这道题没有记录死路——通常是没记，而不是没走过）']
       : [
-          ...negatives.map((f) => `- **死路** ${f.title}：${oneLine(f.summary, 160)}${f.coverage === null ? '' : `（覆盖：${f.coverage}）`}`),
+          ...negatives.map(
+            (f) => `- **死路** ${f.title}：${oneLine(f.summary, 160)}${f.coverage === null ? '' : `（覆盖：${f.coverage}）`}`
+          ),
           ...deadEnds.map((f) => `- **被推翻** ${f.title}：${oneLine(f.summary, 160)} → 由 ${supersededBy.get(f.id)} 更正`)
         ]),
     '',
@@ -152,11 +239,23 @@ export function renderWriteup(input: WriteupInput): { markdown: string; gaps: st
     '|---|---|---|---|---|',
     ...(submissionRows.length === 0 ? ['| — | — | — | — | — |'] : submissionRows),
     '',
+    '## 时间线',
+    '',
+    ...(timeline.length === 0 ? ['（无记录）'] : timeline),
+    '',
     '## 意图',
     '',
-    ...(intentLines.length === 0 ? ['（无）'] : intentLines),
+    ...(intents.length === 0
+      ? ['（无）']
+      : intents.map((i) => `- ${i.id}（${i.to === null ? '未结' : `结于 ${i.to}`}）：${oneLine(i.description, 120)}`)),
     '',
-    '## 还没写清的部分',
+    '## 复现检查',
+    '',
+    '- [ ] 前置里的入口/附件在今天仍然拿得到',
+    '- [ ] 从上往下依次执行步骤，能得到同样的输出',
+    '- [ ] flag 与本文记录的字符串逐字一致',
+    '',
+    '## 尚未写清的部分',
     '',
     ...(gaps.length === 0 ? ['（材料齐全）'] : gaps.map((g) => `- ${g}`))
   ].join('\n')
