@@ -70,6 +70,7 @@ Alkaid 不是另一个"会跑命令的助手"，而是一个**编排层**：它�
   同一意图反复派单未关闭会出现在 `loops` 里。
 - **覆盖度是算出来的**：资产在作业内登记，事实锚定到资产，板子直接给出"已触达/已登记"与未测清单。
   分母不会因为回忆而膨胀。
+- **活着的只有一个答案**：`counts.active` 数的是**活着的子会话**（和宿主 8 个上限竞争的那个数），`counts.by_status` 是 assignment 状态，两者不再混用；派单超出上限会先拒绝并点名；`alkaid_kill` 立刻关会话，此后的迟到报告标 `late`，只收事实、不改状态、不抢回意图。
 - **个体可死，工作不断**：brief 落盘，交接快照由 `alkaid_handover` 写入，继任者按 `resume_of` 接手前一次的
   brief 与最后一份报告。
 - **收尾而非掐断**：时间盒到点用 `alkaid_wrapup` 先暂停再要求工兵写回观察；被中断的尝试仍有产出。
@@ -148,7 +149,7 @@ dsh plugin --profile desktop add "D:\path\to\dsh-Alkaid"
 | [docs/ctf-mode-design.md](docs/ctf-mode-design.md) | CTF 模式的域模型、工具面、知识层与自动化边界 |
 | [docs/known-limits.md](docs/known-limits.md) | 已知边界、常见问题、环境要求 |
 
-测试：`npm run verify`（类型 + 构建 + 合并 patch + 全部单元/集成测试）。当前版本 **0.21.2**。
+测试：`npm run verify`（类型 + 构建 + 合并 patch + 全部单元/集成测试）。当前版本 **0.22.0**。
 
 ## License
 

@@ -61,6 +61,18 @@ export const AssignmentSchema = z.object({
   /** Absolute instant this attempt runs out of time (`created_at + timebox_ms`). */
   deadline_at: z.string().nullable().default(null),
   worker_session: z.string().nullable().default(null),
+  /**
+   * Whether the child session is still alive in the host.
+   *
+   * This is the only authoritative "is it running" fact, and it is deliberately NOT the status:
+   * a worker can be alive with a `ready` assignment (still winding down, about to report again),
+   * and a `running` assignment can outlive its session after a kill. A live run showed those two
+   * numbers disagreeing badly enough that the commander believed eleven workers were running when
+   * none were — and hit the host's eight-child limit without seeing it coming.
+   */
+  session_open: z.boolean().default(false),
+  /** Last time this attempt was heard from, for spotting sessions that died silently. */
+  last_seen_at: z.string().nullable().default(null),
   status: z.enum(ASSIGNMENT_STATUSES),
   attempts: z.number().int().nonnegative().default(0),
   resume_of: z.string().nullable().default(null),

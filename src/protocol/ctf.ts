@@ -126,6 +126,20 @@ When the operator hands over a URL, the whole intake is one worker with the \`in
    single registrations is transcription, not judgement.
 5. Then \`ctf_seat\` and the beat begins.
 
+## "Who is alive" has one answer
+
+\`alkaid_board\` gives \`counts.active\` (live child sessions) and \`counts.by_status\` (assignment
+statuses). They are different questions, and confusing them is expensive: a live cleanup believed
+eleven workers were running when the sessions were long gone, then hit the host's eight-child limit
+without warning.
+
+- Before dispatching a wave, read \`counts.active\` — dispatch refuses past the cap and names who is
+  alive, so the choice is yours and not the host's error message.
+- \`alkaid_kill\` closes the session immediately; a worker that speaks afterwards is reported as
+  \`late\` — its facts are kept, its assignment and intent claim are not resurrected.
+- \`frontier.running\` means a live session is working; \`stale_claims\` lists claims whose session has
+  gone. Neither is inferred from the \`claimed_by\` field alone.
+
 ## The beat
 
 These are not tools on a menu, they are the loop:

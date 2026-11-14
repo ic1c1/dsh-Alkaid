@@ -387,7 +387,14 @@ describe('restart reconciliation is a commander-side concern', () => {
       text: 'done',
       facts: [{ title: 'login form', summary: 'a POST form exists' }]
     })
-    expect(out.status_note).toBeDefined()
-    expect(out.status_note).toContain('cancelled')
+    // A cancelled attempt stays cancelled: the report and its facts are kept, the status and the
+    // intent claim are not touched. Before this, a dying worker's last report flipped it back to
+    // `running`, which is why a live cleanup needed three kill rounds.
+    expect(out.late).toBe(true)
+    expect(out.late_note).toContain('cancelled')
+    expect(out.status_note).toBeUndefined()
+    const after = await runtime.engine.getAssignment(dispatched.assignment.id)
+    expect(after.status).toBe('cancelled')
+    expect(out.fact_ids).toHaveLength(1)
   })
 })

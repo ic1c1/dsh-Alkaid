@@ -72,6 +72,8 @@ export interface ToolHostOptions {
    * surface at all — the preset existed, was mounted, and was never spawned.
    */
   workerPreset?: string
+  /** Cap on live child sessions before dispatch refuses. Default 8 (the host's own limit). */
+  maxLiveWorkers?: number
 }
 
 const textOutput = () => ({
@@ -145,7 +147,8 @@ export class RuntimeFactory {
       preAuthorized: this.options.preAuthorized,
       doctrineRoot: this.options.doctrineRoot,
       indexRoot: this.options.indexRoot,
-      workerPreset: this.options.workerPreset
+      workerPreset: this.options.workerPreset,
+      maxLiveWorkers: this.options.maxLiveWorkers
     })
     this.runtimes.set(root, created)
     return created

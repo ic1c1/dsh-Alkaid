@@ -246,6 +246,18 @@ ctf_flag ch001 "flag{...}"               # 不带 verdict = 演练；带 accepte
 
 没有的（结构性）：裸 shell、`alkaid_spawn`、`ask_user`、子代理。
 
+**"谁还活着"只有一个来源：子会话**
+
+| 概念 | 含义 | 别拿它当"活着" |
+|---|---|---|
+| `counts.active` | **活着的子会话数**（和宿主的 8 个上限竞争的就是它） | — |
+| `counts.by_status` | assignment 各状态数量 | 状态 ≠ 会话；`ready` 的 assignment 会话可能还在收尾 |
+| `frontier.running` | 有**活会话**在做的意图 | 不再看 `claimed_by` 字段 |
+| `stale_claims` | 声明着但会话已死的意图（已算作 available） | — |
+
+- 派单超过上限（默认 8，`ALKAID_MAX_LIVE_WORKERS`）会**直接拒绝并点名**谁还活着，不再等宿主报 `subagent limit reached`
+- `alkaid_kill` 立刻关会话，**"停"当场生效**；此后该工兵再报告会被标 `late`：事实入库、状态与意图归属**不动**（以前会把 assignment 翻回 running，所以要杀三轮）
+
 **浏览器是排他的，提交闸在执行层**
 
 ```jsonc

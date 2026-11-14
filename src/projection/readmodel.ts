@@ -93,6 +93,11 @@ export interface BoardView {
    * because a live run dispatched ten workers at one challenge across nine different intents —
    * each re-wording got a fresh intent id, so an intent-keyed signal saw nothing.
    */
+  /**
+   * Intents whose claim points at an assignment with no live session. They are counted as available
+   * (the work is not being done), and named here so a cleanup can see exactly what was left behind.
+   */
+  stale_claims: string[]
   loops: { challenge_id: string | null; intent_id: string | null; dispatches: number; templates: string[] }[]
   /**
    * Writeup coverage per solved challenge. In CTF mode a solve without a writeup is unfinished
@@ -169,7 +174,10 @@ export interface BoardView {
     facts: number
     intents: number
     assignments: number
+    /** Live child sessions — the number that competes with the host's concurrency limit. */
     active: number
+    /** Assignments per status, which is a different question and used to be mistaken for the answer. */
+    by_status: Record<string, number>
     reports: number
     executions: number
     evidence: number
@@ -326,6 +334,7 @@ export async function buildBoard(
       status: 'absent',
       schema_version: 0,
       constraints: '',
+      stale_claims: [],
       loops: [],
       writeups: { solved: 0, written: [], missing: [] },
       notes: [],
@@ -346,13 +355,24 @@ export async function buildBoard(
       overdue: false,
       handover: null,
       recovered,
-      counts: { facts: 0, intents: 0, assignments: 0, active: 0, reports: 0, executions: 0, evidence: 0 }
+      counts: {
+        facts: 0,
+        intents: 0,
+        assignments: 0,
+        active: 0,
+        by_status: {},
+        reports: 0,
+        executions: 0,
+        evidence: 0
+      }
     }
   }
   const project = await engine.store.loadProject()
   const intents = await engine.store.listIntents()
   const facts = await engine.store.listFacts()
-  const frontier = classify(intents, facts)
+  // Running means "a live session is working on it", not "some field says claimed".
+  // A live cleanup showed intents marked running whose assignments had finished long ago, which
+  // made the commander believe eleven workers were still going.
   const byId = new Map(intents.map((i) => [i.id, i]))
   const toView = (list: { id: string }[]): IntentView[] =>
     list
@@ -392,6 +412,17 @@ export async function buildBoard(
     engine.store.listEntities('evidence', EvidenceSchema),
     engine.store.listEntities('hints', HintSchema)
   ])
+  // Running means "a live session is working on it", not "some field says claimed". A live cleanup
+  // showed intents marked running whose assignments had finished long ago, which made the commander
+  // believe eleven workers were still going.
+  const live = new Set(assignments.filter((a) => a.session_open).map((a) => a.id))
+  const staleClaims = intents
+    .filter((i) => i.claimed_by !== null && !live.has(i.claimed_by))
+    .map((i) => i.id)
+  const frontier = classify(
+    intents.map((i) => (i.claimed_by !== null && !live.has(i.claimed_by) ? { ...i, claimed_by: null } : i)),
+    facts
+  )
   const handover = await engine.getHandover().catch(() => null)
   const deadline_at = project.deadline_at ?? null
   const deadlineMs = deadline_at === null ? null : Date.parse(deadline_at)
@@ -445,6 +476,7 @@ export async function buildBoard(
       facts: r.facts
     })),
     constraints: renderConstraints(constraints),
+    stale_claims: staleClaims,
     loops: loopReport(assignments, intents, challengeRows),
     writeups: await writeupCoverage(engine),
     notes: hints
@@ -479,7 +511,12 @@ export async function buildBoard(
       facts: facts.filter((f) => f.id !== 'goal').length,
       intents: intents.length,
       assignments: assignments.length,
-      active: assignments.filter((a) => ['running', 'spawned', 'waiting'].includes(a.status)).length,
+      // Live sessions, not statuses: this is the number that competes with the host's child limit.
+    active: assignments.filter((a) => a.session_open).length,
+    by_status: assignments.reduce<Record<string, number>>((acc, a) => {
+      acc[a.status] = (acc[a.status] ?? 0) + 1
+      return acc
+    }, {}),
       reports: reports.length,
       executions: executions.length,
       evidence: evidence.length
@@ -649,7 +686,11 @@ export async function buildGraph(engine: AlkaidEngine): Promise<GraphView> {
     engine.listExecutions(),
     engine.store.listEntities('evidence', EvidenceSchema)
   ])
-  const frontier = classify(intents, facts)
+  const liveIds = new Set(assignments.filter((a) => a.session_open).map((a) => a.id))
+  const frontier = classify(
+    intents.map((i) => (i.claimed_by !== null && !liveIds.has(i.claimed_by) ? { ...i, claimed_by: null } : i)),
+    facts
+  )
   const stateOf = new Map<string, string>()
   for (const [state, list] of Object.entries(frontier)) {
     for (const entry of list as { id: string }[]) stateOf.set(entry.id, state)

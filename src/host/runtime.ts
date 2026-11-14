@@ -82,6 +82,8 @@ export interface AlkaidRuntimeOptions {
   cwd?: string
   /** Agent preset for dispatched workers. Default `alkaid-worker`; CTF mode uses `alkaid-ctf-worker`. */
   workerPreset?: string
+  /** How many live child sessions we allow ourselves. Default 8, matching the host's own cap. */
+  maxLiveWorkers?: number
   wake?: WakeHooks
   approval?: ApprovalBroker
   local?: ExecutionBackend
@@ -182,6 +184,8 @@ export class AlkaidRuntime {
   private readonly progressWokeAt = new Map<string, number>()
   /** Preset a dispatched worker runs under; see AlkaidRuntimeOptions.workerPreset. */
   private readonly workerPreset: string
+  /** Cap on live child sessions; the host has its own, and this one speaks first. */
+  private readonly maxLiveWorkers: number
   private readonly local: ExecutionBackend
   private readonly kali: ExecutionBackend
   private readonly cwd: string
@@ -204,6 +208,13 @@ export class AlkaidRuntime {
     const envWake = Number(process.env.ALKAID_PROGRESS_WAKE_MS)
     this.workerPreset =
       typeof options.workerPreset === 'string' && options.workerPreset !== '' ? options.workerPreset : 'alkaid-worker'
+    const envMax = Number(process.env.ALKAID_MAX_LIVE_WORKERS)
+    this.maxLiveWorkers =
+      typeof options.maxLiveWorkers === 'number' && options.maxLiveWorkers > 0
+        ? Math.trunc(options.maxLiveWorkers)
+        : Number.isFinite(envMax) && envMax > 0
+          ? Math.trunc(envMax)
+          : 8
     this.progressWakeMs =
       typeof options.progressWakeMs === 'number' && options.progressWakeMs >= 0
         ? options.progressWakeMs
@@ -482,6 +493,17 @@ export class AlkaidRuntime {
           }
         }
       }
+    }
+    // The host caps live child sessions (eight by default). Hitting that cap used to surface as a
+    // bare "subagent limit reached" mid-dispatch, with no hint about who to stop — the board's own
+    // count was computed from statuses and disagreed with reality.
+    const living = await this.engine.liveAssignments()
+    if (living.length >= this.maxLiveWorkers) {
+      throw new Error(
+        `${String(living.length)} worker sessions are alive (limit ${String(this.maxLiveWorkers)}): ` +
+          living.map((a) => `${a.id}(${a.intent_id}${a.terminal_reason === null ? '' : `, ${a.terminal_reason}`})`).join(', ') +
+          '. Stop or wrap up one before dispatching another — alkaid_kill now closes the session, so the count drops immediately.'
+      )
     }
     const live = (await this.engine.listAssignments()).find(
       (a) => a.intent_id === intent.id && ['spawned', 'running', 'waiting', 'ready'].includes(a.status)
@@ -808,6 +830,9 @@ export class AlkaidRuntime {
       await ops.interrupt(assignment.worker_session).catch(() => undefined)
     }
     const next = await this.engine.setAssignmentStatus(assignmentId, 'cancelled', { terminal_reason: 'killed' })
+    // Closing the session is what makes "stopped" stick: without it a dying worker could still
+    // report, and a live cleanup needed three kill rounds before the count settled.
+    await this.engine.closeWorkerSession(assignmentId, 'killed')
     // The reason used to be dropped: `alkaid_kill` accepted it and nothing wrote
     // it anywhere, so the graph showed a cancelled attempt with no record of why.
     await this.engine.addReport({
@@ -885,6 +910,9 @@ export class AlkaidRuntime {
      * cheap to fix, instead of at writeup time when the shell is gone.
      */
     doc_gaps?: string[]
+    /** True when the attempt was already terminal: the report was kept, the status was not touched. */
+    late?: boolean
+    late_note?: string
   }> {
     const assignment = await this.engine.getAssignment(input.assignment_id)
     // intent → challenge, so a worker's facts land in the writeup without extra bookkeeping.
@@ -977,6 +1005,33 @@ export class AlkaidRuntime {
         await this.engine.store.updateIntent(assignment.intent_id, { claimed_by: null })
       }
     }
+    // A late report must not resurrect a stopped attempt. A live run needed three kill rounds
+    // because each dying worker's final report flipped its assignment back to `running` and
+    // re-claimed the intent — so "stopped" never stuck.
+    const TERMINAL: readonly string[] = ['ready', 'done', 'failed', 'cancelled', 'interrupted']
+    const late = TERMINAL.includes(assignment.status)
+    if (late) {
+      await this.engine.addReport({
+        assignment_id: input.assignment_id,
+        kind: input.kind,
+        text: oneLine(redactSecrets(input.text), 600),
+        facts: factIds,
+        evidence: input.evidence ?? []
+      }).catch(() => undefined)
+      await this.engine.closeWorkerSession(input.assignment_id, `late report after ${assignment.status}`)
+      await this.outbox.drain().catch(() => undefined)
+      return {
+        report_id: 'late',
+        fact_ids: factIds,
+        intent_closed: null,
+        deduped: 0,
+        docs_dropped: [],
+        late: true,
+        late_note:
+          `this attempt was already ${assignment.status}; the report and its facts were kept, but ` +
+          'the status and the intent claim were left alone. Stop reporting and let the commander decide.'
+      }
+    }
     const status =
       input.kind === 'ready'
         ? 'ready'
@@ -1003,6 +1058,10 @@ export class AlkaidRuntime {
     const now = Date.now()
     const lastWake = this.progressWokeAt.get(input.assignment_id) ?? 0
     const progressDue = status === 'running' && this.progressWakeMs > 0 && now - lastWake >= this.progressWakeMs
+    if (status !== 'running') {
+      // The session is done with this assignment: close it here, so liveness has one writer.
+      await this.engine.closeWorkerSession(input.assignment_id, `terminal report: ${status}`)
+    }
     if (status !== 'running' || progressDue) {
       if (progressDue) this.progressWokeAt.set(input.assignment_id, now)
       const nudge =

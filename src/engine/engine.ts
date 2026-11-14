@@ -577,8 +577,36 @@ export class AlkaidEngine {
   async bindWorkerSession(id: string, workerSession: string): Promise<Assignment> {
     return this.setAssignmentStatus(id, 'running', {
       worker_session: workerSession,
+      session_open: true,
+      last_seen_at: nowIso(),
       attempts: (await this.getAssignment(id)).attempts + 1
     })
+  }
+
+  /**
+   * Record that the child session is gone.
+   *
+   * One writer for liveness: spawn opens it, this closes it. Nothing else may infer liveness from
+   * assignment status — a `ready` assignment can still have a live session finishing its turn, and
+   * a killed one can outlive the kill for a moment.
+   */
+  async closeWorkerSession(id: string, note: string): Promise<Assignment> {
+    const current = await this.getAssignment(id)
+    if (!current.session_open) return current
+    const next = AssignmentSchema.parse({
+      ...current,
+      session_open: false,
+      last_seen_at: nowIso(),
+      updated_at: nowIso()
+    })
+    await this.store.writeEntity(ENTITY_DIRS.assignments, id, next)
+    void note
+    return next
+  }
+
+  /** Who is actually alive in the host right now. */
+  async liveAssignments(): Promise<Assignment[]> {
+    return (await this.listAssignments()).filter((a) => a.session_open)
   }
 
   /**
@@ -594,6 +622,7 @@ export class AlkaidEngine {
       const next = AssignmentSchema.parse({
         ...a,
         status: 'interrupted',
+        session_open: false,
         updated_at: nowIso()
       })
       await this.store.writeEntity(ENTITY_DIRS.assignments, a.id, next)
