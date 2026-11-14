@@ -94,9 +94,16 @@ const L3_RULES: readonly Rule[] = [
 const L2_RULES: readonly Rule[] = [
   {
     name: 'delete-or-modify-real-data',
+    // Covered here: HTTP verbs that remove state, SQL that rewrites rows, and file deletion or
+    // moves — the file half is refined below by `touchesTarget` and by the path being a system one.
     pattern:
-      /(-X\s*(DELETE|PUT|PATCH)\b|\brm\s+-rf?\b|\bdel\s+\/|\bremove-item\b|\bmv\s+\S+\s+\/|\bupdate\s+\S+\s+set\b|\bdelete\s+from\b)/i,
+      /(-X\s*(DELETE|PUT|PATCH)\b|\bupdate\s+\S+\s+set\b|\bdelete\s+from\b|\binsert\s+into\b|\breplace\s+into\b|\btruncate\s+\S+)/i,
     reason: 'removes or rewrites real state on the target'
+  },
+  {
+    name: 'delete-or-move-files',
+    pattern: /\b(rm|unlink|shred)\s+(?!-rf?\s+\/tmp)[^\s]*|\bdel\s+\/|\bremove-item\b|\bmv\s+\S+\s+\S+/i,
+    reason: 'deletes or moves files'
   },
   {
     name: 'password-reset',
@@ -134,13 +141,30 @@ function match(rules: readonly Rule[], command: string): Rule | null {
  * Classify one command. Everything the operator's rules do not name comes back L1 — a harmless
  * probe or a read — because inventing extra prohibitions is what made the worker useless.
  */
-export function safetyVerdict(command: string): SafetyVerdict {
+export interface SafetyContext {
+  /**
+   * Whether this command names a target endpoint. It decides the difference between "delete a
+   * scratch file on my own machine" (L1) and "delete a file on the target" (L2) — a distinction the
+   * first version of this file got backwards in both directions: `rm /etc/passwd` passed as
+   * automatic, and `rm -rf /tmp/build` was gated.
+   */
+  touchesTarget?: boolean
+}
+
+export function safetyVerdict(command: string, context: SafetyContext = {}): SafetyVerdict {
   const text = String(command ?? '')
+  const touchesTarget = context.touchesTarget === true
   const l3 = match(L3_RULES, text)
   if (l3 !== null) {
     return { level: 'L3', rule: l3.name, reason: `${l3.reason} — and no mandate opens an L3 action` }
   }
-  const l2 = match(L2_RULES, text)
+  const fileRule = /\b(rm|unlink|shred|del|remove-item|mv)\b/i.test(text)
+  const systemPath = /(\/(etc|var|usr|opt|srv|boot|bin|sbin|root|home)\/|[A-Za-z]:\\(Windows|Program Files|ProgramData))/i.test(text)
+  const localScratch = /\/(tmp|var\/tmp|dev\/shm)\b/i.test(text) && !systemPath
+  const l2 =
+    fileRule && !touchesTarget && (localScratch || !systemPath)
+      ? null // local cleanup of our own files: L1
+      : match(L2_RULES, text)
   if (l2 !== null) {
     return {
       level: 'L2',

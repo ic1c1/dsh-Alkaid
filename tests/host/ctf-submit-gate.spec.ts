@@ -7,6 +7,8 @@ import type { NativeOps } from '../../src/host/runtime'
 import { seatPlan, summariseChallenges } from '../../src/domain/challenge'
 import { renderBriefTemplate } from '../../src/protocol/sections'
 import { checkGate, noteSend, type SubmitGateState } from '../../src/host/ctf-submit-gate'
+import { ctfCommanderTools } from '../../src/host/tools-ctf'
+import { RuntimeFactory } from '../../src/host/tools'
 
 // The reference package carries both a rate gate and a tiered submit gate, and both exist because
 // of damage: ~1800 submissions at a challenge whose answer was already right. Our submission is
@@ -215,6 +217,47 @@ describe('the executor is the layer that counts sends', () => {
       await expect(runtime.execStart({ assignment_id: dispatched.assignment.id, command: post })).rejects.toThrow(
         /too soon/
       )
+    } finally {
+      await rm(dir, { recursive: true, force: true, maxRetries: 8 })
+    }
+  })
+})
+
+describe('the brake is for sends, not for records', () => {
+  it('records a flag the worker already sent, even inside the minimum interval', async () => {
+    // The worker posts the flag, then the commander records it. Refusing the record made the
+    // commander look throttled for doing the right thing — and the platform never saw a second send.
+    const dir = await mkdtemp(join(tmpdir(), 'alkaid-record-'))
+    const runtime = new AlkaidRuntime({ root: rootFor(dir), cwd: dir })
+    const ctx = { get: () => runtime }
+    const tools = ctfCommanderTools(ctx, new RuntimeFactory(ctx), {})
+    const call = async (name: string, args: Record<string, unknown>) =>
+      JSON.parse(
+        await tools.find((t) => t.name === name)!.execute(args, { agent: { session: { id: 's' } }, cwd: dir })
+      )
+    try {
+      await runtime.init('cup', 'solve', 'CTF')
+      await call('ctf_init', { competition: 'cup', platform: ['ctf.example.com'] })
+      await call('ctf_challenge', { challenges: [{ title: 'v', category: 'web', points: 100, attempt_limit: 3 }] })
+      const [intent] = await runtime.reason([{ description: 'solve', from: ['goal'], challenge_id: 'ch001' }])
+      const dispatched = await runtime.dispatch(
+        { intent_id: intent!.id, mandate_id: 'md001', brief: 'go' },
+        { spawn: async () => ({ sessionId: 'w' }), send: async () => undefined, interrupt: async () => undefined }
+      )
+      // The worker sends it; the executor throttles sends.
+      await runtime.execStart({
+        assignment_id: dispatched.assignment.id,
+        command: 'curl -sS -X POST "https://ctf.example.com/api/v1/submit" -d "flag=FLAG{s}"'
+      })
+      // The commander records the platform's answer immediately: this must not be refused.
+      const recorded = await call('ctf_flag', {
+        challenge_id: 'ch001',
+        flag: 'FLAG{s}',
+        verdict: 'accepted',
+        platform_response: '{"correct":true}'
+      })
+      expect(recorded.accepted).toBe(true)
+      expect(recorded.throttled).toBeUndefined()
     } finally {
       await rm(dir, { recursive: true, force: true, maxRetries: 8 })
     }

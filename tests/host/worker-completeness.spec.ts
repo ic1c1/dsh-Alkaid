@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readFile } from 'node:fs/promises'
-import { AlkaidRuntime, rootFor, type NativeOps } from '../../src/host/runtime'
+import { AlkaidRuntime, rootFor, renderWorkerBrief, type NativeOps } from '../../src/host/runtime'
 import { WORKER_ALL_TOOLS, CTF_WORKER_TOOL_NAMES } from '../../src/orchestrator/catalog'
 import { CTF_WORKER_SECTION } from '../../src/protocol/ctf'
 
@@ -177,5 +177,33 @@ describe('the CTF worker preset is actually spawned in CTF mode', () => {
     } finally {
       await rm(dir, { recursive: true, force: true, maxRetries: 8 })
     }
+  })
+})
+
+describe('the brief tells the worker where the line is', () => {
+  it('says L2 is not approved, and what to report instead', () => {
+    const brief = renderWorkerBrief({
+      assignmentId: 'a1',
+      intentId: 'i1',
+      description: 'prove the upload',
+      brief: 'upload a probe',
+      mandateId: 'md1'
+    })
+    expect(brief).toMatch(/Real-state change \(L2\) is NOT approved/)
+    expect(brief).toMatch(/target \/ action \/ expected impact \/ rollback/)
+    expect(brief).toMatch(/DoS or stress testing, brute force/)
+  })
+
+  it('says L2 is approved when the dispatch carried the operator\'s plan', () => {
+    const brief = renderWorkerBrief({
+      assignmentId: 'a1',
+      intentId: 'i1',
+      description: 'delete the test object',
+      brief: 'go',
+      mandateId: 'md1',
+      l2Authorized: true
+    })
+    expect(brief).toMatch(/Real-state change \(L2\) is approved/)
+    expect(brief).toMatch(/say what you changed and how to undo it/)
   })
 })

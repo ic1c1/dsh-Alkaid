@@ -490,7 +490,12 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
         }
         // Rate/throttle gate: submission is automatic, so the brake has to be mechanical. A run
         // once fired ~1800 submissions at a challenge whose answer was already right.
-        if (!dryRun) {
+        //
+        // It applies to SENDS, not to records. When the caller brings back the platform's own
+        // response, the send already happened somewhere else (usually the worker's curl), and
+        // refusing to RECORD it made the commander look throttled for doing the right thing.
+        const alreadySent = typeof args.platform_response === 'string' && args.platform_response !== ''
+        if (!dryRun && !alreadySent) {
           const state = readGate(rt.engagementDir)
           const decision = checkGate(state, challenge.id, Date.now(), options.submitLimits ?? {})
           if (!decision.ok) {

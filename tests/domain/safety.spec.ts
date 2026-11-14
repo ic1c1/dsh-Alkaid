@@ -96,3 +96,23 @@ describe('the flag has to travel', () => {
     }
   })
 })
+
+describe('local cleanup is not a target action', () => {
+  it('does not gate deleting our own scratch files', () => {
+    expect(safetyVerdict('rm -rf /tmp/build', { touchesTarget: false }).level).toBe('L1')
+    expect(safetyVerdict('rm saved.txt', { touchesTarget: false }).level).toBe('L1')
+    expect(safetyVerdict('mv a.txt b.txt', { touchesTarget: false }).level).toBe('L1')
+  })
+
+  it('gates deletion of a real file, with or without -rf', () => {
+    // `rm /etc/passwd` used to slip through as automatic: the rule only knew `rm -rf`.
+    expect(safetyVerdict('rm /etc/passwd', { touchesTarget: true }).level).toBe('L2')
+    expect(safetyVerdict('rm -rf /home/user/data', { touchesTarget: false }).level).toBe('L2')
+    expect(safetyVerdict('del /f C:\\Windows\\System32\\x.dll', { touchesTarget: false }).level).toBe('L2')
+  })
+
+  it('gates SQL that rewrites rows', () => {
+    expect(safetyVerdict('INSERT INTO users VALUES (1)', { touchesTarget: true }).level).toBe('L2')
+    expect(safetyVerdict('update users set role=1', { touchesTarget: true }).level).toBe('L2')
+  })
+})
