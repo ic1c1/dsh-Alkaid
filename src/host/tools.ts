@@ -897,6 +897,8 @@ export function commanderTools(
           tool_lists_are: 'static: this plugin\'s own tools only',
           mcp_note:
             'MCP servers (playwright / rea / fofa / web fetch …) are mounted by the profile and inherited by commander and workers alike. Your own tool list is authoritative; workers see them too.',
+          mcp_execution:
+            'You can SEE the MCP tools and you cannot CALL them: every such call is refused with "alkaid commander may not execute tools". That refusal is not a misconfiguration and retrying it wastes a turn — dispatch a worker for it. Mapping/OSINT (FOFA, Shodan) is the case that matters most: a real engagement called FOFA once, was refused, dropped the idea, and then spent an hour on one hostname instead of its surface.',
           commander_tools:
             options.ctf === true ? [...COMMANDER_ALL_TOOLS, ...CTF_COMMANDER_TOOL_NAMES] : COMMANDER_ALL_TOOLS,
           worker_tools: options.ctf === true ? [...WORKER_ALL_TOOLS, ...CTF_WORKER_TOOL_NAMES] : WORKER_ALL_TOOLS,
