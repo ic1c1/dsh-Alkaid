@@ -134,7 +134,9 @@ describe('P2 tool surface', () => {
       denyTools
         .find((t) => t.name === 'alkaid_tighten')!
         .execute({ mandate_id: 'md001', actions: ['scan', 'exploit'] }, denyExec)
-    ).rejects.toThrow(/needs the operator's approval/i)
+      // The refusal must name the three levers, not just say "no": the engagement that hit this
+      // had approval prompts disabled and could not tell that from an operator saying no.
+    ).rejects.toThrow(/was refused/)
   })
 
   it('an unbound worker can still run LOCAL work, but not touch a target', async () => {
@@ -361,5 +363,29 @@ describe('standing authorization (the default: no prompt on the dispatch path)',
     )
     expect(asked).toBe(1) // widening is the operator's call
     expect(widened.ok).toBe(true)
+  })
+})
+
+describe('the commander may read its own files, and nothing else', () => {
+  it('reads a file inside the engagement and refuses one outside it', async () => {
+    const context = stubContext({ request: async () => 'allowed-once' })
+    const tools = commanderTools(context, new RuntimeFactory(context, {}))
+    const exec = { agent: { session: { id: 'sess-readfile' }, cwd: dir }, cwd: dir }
+    await tools
+      .find((t) => t.name === 'alkaid_init')!
+      .execute({ origin: 'acme', goal: 'g', authorization: 'SOE-1', targets: ['10.0.0.5'], actions: ['scan'] }, exec)
+
+    const { writeFile } = await import('node:fs/promises')
+    await writeFile(join(dir, 'notes.txt'), 'alpha\nbeta\nnkoa-probe-9f3a\n', 'utf8')
+
+    const read = JSON.parse(
+      await tools.find((t) => t.name === 'alkaid_readfile')!.execute({ path: 'notes.txt', grep: 'probe' }, exec)
+    )
+    expect(read.matches).toBe(1)
+    expect(read.lines[0]).toContain('nkoa-probe-9f3a')
+
+    await expect(
+      tools.find((t) => t.name === 'alkaid_readfile')!.execute({ path: '../../outside.txt' }, exec)
+    ).rejects.toThrow(/outside the engagement directory/)
   })
 })

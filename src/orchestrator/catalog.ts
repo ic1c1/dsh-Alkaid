@@ -21,6 +21,7 @@ export const COMMANDER_TOOL_NAMES = [
   // Third documentation layer: read one fact/intent body on demand. Read-only,
   // touches nothing but `.alkaid/`, and grants no execution capability.
   'alkaid_doc',
+  'alkaid_readfile',
   // Succession snapshot (HandoverSchema): what a successor needs to take over.
   'alkaid_handover',
   // Recording an OPERATOR-supplied observation. Facts otherwise only arrive through

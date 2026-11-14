@@ -8,8 +8,8 @@
 import { AlkaidRuntime, rootFor, type NativeOps } from './runtime.js'
 import { mkdir } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
-import { readdir } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { readFile as readFileText, readdir, stat as statFile } from 'node:fs/promises'
+import { dirname, join, resolve, sep } from 'node:path'
 import { ACTIVE_ASSIGNMENT_STATUSES } from '../domain/assignment.js'
 import { constraintSelfContained } from '../domain/constraint.js'
 import { classifyCommand } from '../exec/backend.js'
@@ -778,6 +778,55 @@ export function commanderTools(
       }
     ),
     tool(
+      'alkaid_readfile',
+      'Read a local file inside this engagement directory — read-only, no target access, nothing recorded. For checking your own artefacts (a saved response, an attachment, a script you wrote): a live engagement wanted one grep over its own files to see whether a command was wrong, had no way to do it, and asked the operator instead. Paths outside the engagement are refused; this does not read target state and does not execute anything.',
+      objectSchema(
+        {
+          path: { type: 'string', description: 'File path, absolute or relative to the engagement directory.' },
+          offset: { type: 'number', description: '1-based first line. Omit to start at the top.' },
+          limit: { type: 'number', description: 'Lines to return (default 200, max 2000).' },
+          grep: { type: 'string', description: 'Return only matching lines (case-insensitive substring), with line numbers.' }
+        },
+        ['path']
+      ),
+      async (args, exec) => {
+        const rt = factory.get(ctx, exec)
+        const root = resolve(rt.engagementDir)
+        const target = resolve(root, String(args.path ?? ''))
+        if (target !== root && !target.startsWith(root + sep)) {
+          throw new Error(
+            `refused: ${target} is outside the engagement directory (${root}). This tool reads the engagement's own files only.`
+          )
+        }
+        const stat = await statFile(target).catch(() => null)
+        if (stat === null || !stat.isFile()) throw new Error(`not a file: ${target}`)
+        const sizeLimit = 8 * 1024 * 1024
+        if (stat.size > sizeLimit) throw new Error(`file is ${String(stat.size)} bytes; that is too big to read (limit ${String(sizeLimit)})`)
+        const text = await readFileText(target, 'utf8')
+        const lines = text.split('\n')
+        const grep = typeof args.grep === 'string' && args.grep !== '' ? args.grep.toLowerCase() : null
+        if (grep !== null) {
+          const hits = lines
+            .map((line, i) => ({ line, n: i + 1 }))
+            .filter((row) => row.line.toLowerCase().includes(grep))
+            .slice(0, 200)
+          return { path: target, bytes: stat.size, matches: hits.length, lines: hits.map((h) => `${String(h.n)}: ${h.line}`) }
+        }
+        const offset = typeof args.offset === 'number' && args.offset > 0 ? Math.trunc(args.offset) : 1
+        const limit = typeof args.limit === 'number' && args.limit > 0 ? Math.min(Math.trunc(args.limit), 2000) : 200
+        const slice = lines.slice(offset - 1, offset - 1 + limit)
+        return {
+          path: target,
+          bytes: stat.size,
+          total_lines: lines.length,
+          from: offset,
+          returned: slice.length,
+          truncated: offset - 1 + slice.length < lines.length,
+          lines: slice.map((line, i) => `${String(offset + i)}: ${line}`)
+        }
+      }
+    ),
+    tool(
       'alkaid_doc',
       'Read the long-form documentation layer of one node: raw output excerpts, the exact payload, the reasoning behind a fact or intent. Read-only and on demand — this is how you get depth without paying for it in every turn. Returns doc:null when the node has no playbook.',
       objectSchema(
@@ -862,6 +911,18 @@ export function commanderTools(
           recall: {
             doctrine_root: rt.doctrineRootPath,
             precedents: rt.precedentIndexPath ?? 'disabled (no index root configured)'
+          },
+          // Whether authority can be widened at all. A live engagement tried three times to raise
+          // its action class, was auto-rejected each time, and only then learned that approval
+          // prompts were disabled in that session — the answer belonged here, at the start.
+          authority: {
+            standing_authorization: factory.preAuthorized(),
+            approval_service: ctx.get('approval') === undefined ? 'absent' : 'present',
+            widening:
+              factory.preAuthorized() || ctx.get('approval') !== undefined
+                ? "possible via alkaid_tighten (widening needs the operator's approval)"
+                : 'impossible: no approval channel in this session — the operator must either enable approvals, set preAuthorized in the plugin config, or re-init with the wider mandate',
+            note: "narrowing is always free; widening is never the model's call"
           }
         }
       }
@@ -901,8 +962,14 @@ export function commanderTools(
           )
           if (!gate.approved) {
             throw new Error(
-              `widening a mandate needs the operator's approval${gate.detail === undefined ? '' : ` (${gate.detail})`}. ` +
-                'Narrowing is free; widening is their call — ask them to approve the prompt, or start an engagement for a different scope.'
+              `widening a mandate was refused${gate.detail === undefined ? '' : ` (${gate.detail})`}. ` +
+                'Narrowing is free; widening is never the model\'s call. Three ways forward, all of them the operator\'s: ' +
+                '(1) enable approval prompts for this session so alkaid_tighten can ask; ' +
+                '(2) set `preAuthorized: true` in the plugin config for this engagement; ' +
+                '(3) re-init or start a new engagement whose mandate already covers the action class you need. ' +
+                'If the operator has just authorised something in chat, tell them which of the three to do — do not ' +
+                'retry the same call, and never disguise a request to get past the guard (a renamed path or an ' +
+                'encoded URL would make every conclusion in the engagement untrustworthy).'
             )
           }
         }

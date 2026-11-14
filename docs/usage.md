@@ -246,6 +246,21 @@ ctf_flag ch001 "flag{...}"               # 不带 verdict = 演练；带 accepte
 
 没有的（结构性）：裸 shell、`alkaid_spawn`、`ask_user`、子代理。
 
+**扩权只有三条路（都不是模型自己的）**
+
+`alkaid_capabilities.authority` 会先说清楚能不能扩权。不行时，给操作员这三个开关之一：
+
+1. 打开本会话的审批提示 → `alkaid_tighten` 才问得出来
+2. 插件配置里 `preAuthorized: true`
+3. 用更宽的 mandate 重新 `alkaid_init`
+
+> 两个禁止：重复调同一个被拒的请求；**给请求改名/编码去骗守卫**（一旦绕过，整场结论都不可信）。
+
+**指挥官可以读自己的文件**
+
+`alkaid_readfile({ path, grep })`——只读、限定在交战目录内、不触目标、不记录。
+看自己落盘的响应、附件、脚本用，不必为一个 grep 派工兵。
+
 **"谁还活着"只有一个来源：子会话**
 
 | 概念 | 含义 | 别拿它当"活着" |

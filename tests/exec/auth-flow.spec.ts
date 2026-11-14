@@ -60,3 +60,23 @@ describe('reading an auth page vs submitting to one', () => {
     })
   })
 })
+
+describe('a read stays a read, even when the path is named like a write', () => {
+  // From a live engagement: `GET /emp/api/media/upload?type=image` was classified `write`, so the
+  // worker could not even READ BACK the file whose upload it was trying to prove — the line of
+  // enquiry ended as "untested" instead of answered.
+  it('classifies a bare GET to an upload-named path as a probe', () => {
+    expect(classifyCommand('curl -sS "https://h/emp/api/media/upload?type=image"').action).toBe('probe')
+  })
+
+  it('keeps GET on a destructive path as a write', () => {
+    expect(classifyCommand('curl -sS "https://h/api/user/delete?id=1"').action).toBe('write')
+    expect(classifyCommand('curl -sS "https://h/api/session/logout"').action).toBe('write')
+  })
+
+  it('keeps the real mutations as writes', () => {
+    expect(classifyCommand('curl -sS -F "media=@x.jsp" "https://h/emp/api/media/upload"').action).toBe('write')
+    expect(classifyCommand('curl -sS -X POST "https://h/emp/api/media/upload" -d a=1').action).toBe('write')
+    expect(classifyCommand('curl -sS -X DELETE "https://h/api/user/1"').action).toBe('write')
+  })
+})

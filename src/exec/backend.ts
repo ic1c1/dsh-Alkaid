@@ -108,6 +108,17 @@ const READ_PATH = /(download|export|query|list|search|preview|stat|read|get|fetc
 const MUTATE_PATH =
   /(delete|remove|clear|reset|update|create|add|edit|save|upload|import|write|drop|insert|truncate|rename|move|approve|reject|publish|enable|disable|grant|revoke|sync|unbind|logout|signout|destroy|kill|start|stop|restart|exec|run)/i
 
+/**
+ * Segments that change state even on a GET.
+ *
+ * A GET is a read unless the path names something destructive. Without this split, a bare
+ * `GET /emp/api/media/upload?type=image` classified as `write` — and a live engagement could not
+ * even READ BACK the file whose upload it was trying to prove, so a whole line of enquiry ended as
+ * "untested" instead of answered. Creation words (upload/create/add/import) on a GET are just a
+ * badly named read: nothing is sent.
+ */
+const DESTRUCTIVE_PATH = /(delete|remove|destroy|drop|truncate|purge|revoke|reset|wipe|logout|signout|shutdown|kill)/i
+
 /** Pull the URL paths named by a command, ignoring bodies and query values. */
 export function pathsInCommand(command: string): string[] {
   const text = String(command ?? '')
@@ -267,6 +278,12 @@ export function classifyCommand(command: string): Classification {
   const paths = pathsInCommand(text)
   const pathText = paths.join(' ')
   const submits = MUTATING_REQUEST.test(text) || POST_WITH_BODY.test(text)
+  const readShapedRequest = !MUTATING_REQUEST.test(text) && !POST_WITH_BODY.test(text) && !/-X\s*(POST|PUT|PATCH)\b/i.test(text)
+  // Destructive beats auth-shaped: `/session/logout` and `/api/user/delete` are state changes even
+  // when sent as a GET, and letting the auth-flow rule answer first made a logout look like a read.
+  if (readShapedRequest && DESTRUCTIVE_PATH.test(pathText)) {
+    return { action: 'write', side_effect: 'write', requires_confirm: true, reason: 'GET on a destructive path' }
+  }
   if (namesAuthFlow(pathText)) {
     // READING an auth page is reconnaissance; SUBMITTING to it is a credential action.
     // The distinction is what a read-only engagement needs: `/firstlogin.jsp` is a lead,
@@ -275,7 +292,23 @@ export function classifyCommand(command: string): Classification {
       ? { action: 'credential', side_effect: 'write', requires_confirm: true, reason: 'submits to an authentication flow' }
       : { action: 'fetch', side_effect: 'read', requires_confirm: false, reason: 'reads an authentication page' }
   }
-  // A state-changing verb in the PATH wins over a read-shaped one: `/api/list/delete`.
+  // A state-changing verb in the PATH wins over a read-shaped one: `/api/list/delete` — but only
+  // when the request can actually change something. A plain GET to `…/media/upload` is a read:
+  // it is how you read back the result of an upload you are trying to prove, and refusing it
+  // turns an answerable question into an untested one.
+  if (!readShapedRequest && (MUTATE_PATH.test(pathText) || MUTATING_REQUEST.test(text))) {
+    return { action: 'write', side_effect: 'write', requires_confirm: true, reason: 'request mutates target state' }
+  }
+  if (readShapedRequest && MUTATE_PATH.test(pathText) && !READ_PATH.test(pathText)) {
+    // Named like a write, sent as a read: record it as a read but keep the name visible, because
+    // a GET that creates state does exist and the operator should see why it looks odd.
+    return {
+      action: 'probe',
+      side_effect: 'read',
+      requires_confirm: false,
+      reason: 'GET on a write-named path: read unless it answers otherwise'
+    }
+  }
   if (MUTATE_PATH.test(pathText) || MUTATING_REQUEST.test(text)) {
     return { action: 'write', side_effect: 'write', requires_confirm: true, reason: 'request mutates target state' }
   }

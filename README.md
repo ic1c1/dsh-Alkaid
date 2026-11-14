@@ -89,13 +89,13 @@ Alkaid 不是另一个"会跑命令的助手"，而是一个**编排层**：它�
 
 ## 工具面
 
-**指挥官 17 个工具**
+**指挥官 18 个工具**
 
 | 分组 | 工具 |
 |---|---|
 | 作业控制 | `alkaid_init` `alkaid_board` `alkaid_reason` `alkaid_spawn` `alkaid_peek` `alkaid_msg` `alkaid_kill` `alkaid_wrapup` |
 | 授权与判断 | `alkaid_tighten` `alkaid_constraint` `alkaid_verify` `alkaid_capabilities` `alkaid_effect_resolve` |
-| 记忆与交接 | `alkaid_fact` `alkaid_doc` `alkaid_handover` `alkaid_recall` `alkaid_doctrine` `alkaid_asset` `alkaid_note` |
+| 记忆与交接 | `alkaid_fact` `alkaid_doc` `alkaid_readfile` `alkaid_handover` `alkaid_recall` `alkaid_doctrine` `alkaid_asset` `alkaid_note` |
 
 **工兵**（12 个，含时钟）：`alkaid_worker_report` `alkaid_evidence_add` `alkaid_asset` `alkaid_exec_start` `alkaid_exec_output`
 `alkaid_exec_stop` `alkaid_run` `alkaid_recall` `alkaid_doctrine`，外加宿主注入的文件与检索工具。
@@ -149,7 +149,7 @@ dsh plugin --profile desktop add "D:\path\to\dsh-Alkaid"
 | [docs/ctf-mode-design.md](docs/ctf-mode-design.md) | CTF 模式的域模型、工具面、知识层与自动化边界 |
 | [docs/known-limits.md](docs/known-limits.md) | 已知边界、常见问题、环境要求 |
 
-测试：`npm run verify`（类型 + 构建 + 合并 patch + 全部单元/集成测试）。当前版本 **0.22.0**。
+测试：`npm run verify`（类型 + 构建 + 合并 patch + 全部单元/集成测试）。当前版本 **0.23.0**。
 
 ## License
 
