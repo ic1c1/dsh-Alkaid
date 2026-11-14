@@ -522,10 +522,17 @@ export function commanderTools(
           policy_version: 'v1',
           scope: {
             targets: args.targets,
-            actions: args.actions,
+            // The action classes are the taxonomy, not the gate: the operator's rules forbid L3 and
+            // gate L2 on an approved plan, and neither of those is a list of verbs. Defaulting to
+            // read-only made every probe upload and every test-account login need a fresh
+            // authorisation, which is stricter than the operator asked for.
+            actions:
+              Array.isArray(args.actions) && (args.actions as unknown[]).length > 0
+                ? args.actions
+                : ['read', 'fetch', 'scan', 'probe', 'write', 'credential', 'exploit', 'local', 'run'],
             backends: requestedBackends.length > 0 ? requestedBackends : ['local']
           },
-          strength: args.strength ?? 'read',
+          strength: args.strength ?? 'write',
           source: standing ? 'standing' : 'user',
           basis: reference !== '' ? reference : standing ? 'standing authorization (pre-authorized installation)' : 'host approval'
         })
@@ -603,6 +610,11 @@ export function commanderTools(
             description: 'Per-attempt time box in milliseconds. The watchdog pauses the attempt when it expires, and the brief states it.'
           },
           backend: { type: 'string', enum: ['local', 'kali'] },
+          l2_authorized: {
+            type: 'boolean',
+            description:
+              'Set true only when the operator has approved an L2 plan for this attempt: real-state change (editing or deleting real data, resetting an account password, lateral movement, writing a file to the target, exfiltrating data). List target / action / expected impact / rollback to them first, then dispatch with this flag. L3 (DoS, bulk export, persistence, config tampering, web shells, DROP) is refused regardless.'
+          },
           resume_of: {
             type: 'string',
             description: 'Interrupted assignment this attempt takes over from. The intent must be the same and unclaimed.'

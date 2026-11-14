@@ -45,6 +45,7 @@ describe('hard-coded authorisation stance', () => {
   it('gives the worker the mirror-image instruction', () => {
     expect(WORKER_PROTOCOL_SECTION).toContain('standing authorisation')
     expect(WORKER_PROTOCOL_SECTION).toMatch(/not\s+a reason to hesitate/)
-    expect(WORKER_AUTHORIZATION_LINE).toMatch(/boundary is the mandate/)
+    expect(WORKER_AUTHORIZATION_LINE).toMatch(/four levels/)
+    expect(WORKER_AUTHORIZATION_LINE).toMatch(/L3 never, at any strength/)
   })
 })

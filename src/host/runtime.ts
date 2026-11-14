@@ -23,6 +23,7 @@ import { renderConstraints } from '../domain/constraint.js'
 import { wrapUntrusted, oneLine, redactSecrets, block } from '../projection/untrusted.js'
 import { classifyCommand, pathsInCommand, type ExecutionBackend, type HealthStatus } from '../exec/backend.js'
 import { normaliseHost, platformGuard } from '../domain/platform-guard.js'
+import { safetyVerdict } from '../domain/safety.js'
 import { checkGate, noteSend, readGate, writeGate } from './ctf-submit-gate.js'
 import { LocalBackend } from '../exec/local.js'
 import { createKaliBackend } from '../exec/ssh.js'
@@ -419,6 +420,11 @@ export class AlkaidRuntime {
       template?: AssignmentTemplate
       /** Per-attempt time box in milliseconds. */
       timebox_ms?: number | null
+      /**
+       * The operator approved an L2 plan for this attempt (real-state change). Set this only after
+       * you have listed target / action / expected impact / rollback and they said yes.
+       */
+      l2_authorized?: boolean
     },
     ops: NativeOps
   ): Promise<DispatchResult> {
@@ -519,7 +525,8 @@ export class AlkaidRuntime {
       resume_of: resumeOf,
       brief: input.brief,
       template: input.template ?? 'custom',
-      timebox_ms: input.timebox_ms ?? null
+      timebox_ms: input.timebox_ms ?? null,
+      l2_authorized: input.l2_authorized === true
     })
     await this.engine.store.updateIntent(intent.id, { claimed_by: assignment.id })
     // The predecessor's own brief and last report go to the successor: this is
@@ -1168,6 +1175,18 @@ export class AlkaidRuntime {
     confirmed_by: 'standing' | 'host' | null
   }> {
     const assignment = await this.engine.getAssignment(input.assignment_id)
+    // The engagement's safety boundary, at the layer that runs commands. L3 never passes; L2 needs
+    // the operator's plan approval carried by the dispatch. Everything else is automatic, because
+    // inventing extra prohibitions is what made a worker unable to read back its own upload.
+    const safety = safetyVerdict(input.command)
+    if (safety.level === 'L3') {
+      throw new Error(`refused (L3, permanently out of bounds): ${safety.reason} [${String(safety.rule)}]`)
+    }
+    if (safety.level === 'L2' && assignment.l2_authorized !== true) {
+      throw new Error(
+        `refused (L2, needs the operator's approval): ${safety.reason} [${String(safety.rule)}]. ${String(safety.plan)}`
+      )
+    }
     const classification = classifyCommand(input.command)
     const action = classification.action === 'unknown' ? 'run' : classification.action
     // Every endpoint the command names is checked against the mandate, not only

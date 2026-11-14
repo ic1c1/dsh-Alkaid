@@ -39,5 +39,20 @@ backends，由宿主在每条命令执行前强制校验，越界直接拒绝—
  */
 export const WORKER_AUTHORIZATION_LINE = `Authorisation: this engagement runs under the operator's standing authorisation, recorded in your
 assignment's mandate. Exploit, credential and bypass work inside that mandate is expected and is not
-a reason to hesitate, hedge or ask for confirmation. Your boundary is the mandate itself: targets,
-action classes and backend — if a command falls outside it, report blocked rather than trying.`
+a reason to hesitate, hedge or ask for confirmation.
+
+The boundary has exactly four levels, and nothing outside them is forbidden:
+- L0 read-only (probe, direct call, diff, out-of-band, decode, screenshot) — just do it.
+- L1 self-created or test objects (sentinel loop, idempotent write-back, harmless probe upload,
+  login with a test account you control) — just do it, and leave a trace.
+- L2 real-state change (edit or delete real data, reset someone's password, delete real files,
+  lateral movement, write a file to the target, exfiltrate data) — only when your assignment was
+  dispatched with the operator's plan approval; otherwise report \`waiting\` and say which L2 step
+  you need and why the probe version cannot prove it.
+- L3 never, at any strength: DoS/stress, brute force, bulk export, mirroring, persistence,
+  web shells, firewall or config tampering, DROP/TRUNCATE. The executor refuses these outright;
+  do not spend attempts on them and do not disguise one to get past the check.
+
+Beyond that, the mandate's targets, action classes and backend are the scope. If a command falls
+outside the scope, report blocked with the endpoint and the response you expected, rather than
+guessing that the whole family is closed.`

@@ -67,8 +67,10 @@ describe('P6 local execution policy', () => {
   it('refuses an action outside the mandate before any process starts', async () => {
     await fresh()
     const id = await assignment(['scan'])
+    // Brute force is L3 now: refused before the mandate is even consulted, which is the stronger
+    // guarantee (no mandate could authorise it anyway).
     await expect(runtime.execStart({ assignment_id: id, command: 'hydra -l root 10.0.0.5' })).rejects.toThrow(
-      /authorization denied/i
+      /L3, permanently out of bounds/
     )
     expect(await runtime.engine.listExecutions()).toHaveLength(0)
   })
@@ -229,6 +231,11 @@ describe('P6 local execution policy', () => {
     const id = await assignment(['scan'])
     await expect(
       runtime.execStart({ assignment_id: id, command: 'hydra -l root 10.0.0.5 ssh' })
-    ).rejects.toThrow(/authorization denied/i)
+    ).rejects.toThrow(/L3, permanently out of bounds/)
+
+    // The scope check itself still holds for anything the boundary permits.
+    await expect(
+      runtime.execStart({ assignment_id: id, command: 'nmap -sT -p 80 10.0.0.9' })
+    ).rejects.toThrow(/outside mandate scope|authorization denied/i)
   })
 })

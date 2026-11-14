@@ -51,10 +51,18 @@ import {
 const nowIso = () => new Date().toISOString()
 
 /** Actions whose execution always needs a human confirmation, at any mandate strength. */
-export const HIGH_RISK_ACTIONS = ['exploit', 'credential', 'write', 'submit', 'exfil', 'modify'] as const
+/**
+ * Actions that still ask the host for confirmation on their own.
+ *
+ * `write` / `credential` / `exploit` used to live here, which meant every probe upload and every
+ * login attempt needed a per-command approval — unusable in a session with approvals disabled, and
+ * stricter than the operator's own rules. Those are now judged by `safetyVerdict`: L0/L1 automatic,
+ * L2 when the dispatch carried the operator's plan approval, L3 never.
+ */
+export const HIGH_RISK_ACTIONS = ['submit', 'exfil', 'modify'] as const
 
 /** Mandate strengths that always require confirmation, regardless of the action name. */
-const CONFIRM_STRENGTHS: readonly MandateStrength[] = ['write', 'exploit']
+const CONFIRM_STRENGTHS: readonly MandateStrength[] = ['exploit']
 
 /**
  * Action classes a generic `run` entry covers.
@@ -94,6 +102,7 @@ export interface CreateAssignmentInput {
   mandate_id: string
   backend: Backend
   worker_session?: string | null
+  l2_authorized?: boolean
   resume_of?: string | null
   /** Persisted commander brief (see AssignmentSchema.brief). */
   brief?: string
@@ -532,6 +541,11 @@ export class AlkaidEngine {
       timebox_ms: timebox,
       deadline_at: timebox === null ? null : new Date(Date.parse(t) + timebox).toISOString(),
       worker_session: input.worker_session ?? null,
+      session_open: false,
+      last_seen_at: null,
+      // Set at dispatch by the commander, which is where the operator's plan approval happens.
+      // The worker cannot grant itself L2, and the executor refuses L2 without this flag.
+      l2_authorized: input.l2_authorized === true,
       status: 'spawned',
       attempts: 0,
       resume_of: input.resume_of ?? null,
