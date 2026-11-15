@@ -128,3 +128,22 @@ describe('reading a form is not submitting it', () => {
     expect(safetyVerdict('curl -sS -d "user=admin" "https://h/resetpwd"').level).toBe('L2')
   })
 })
+
+// Note: PUT/PATCH/DELETE stay L2 — they change real state, and "shaping a request" is not the same
+// as "writing data". The L2 plan covers them when the operator approves one.
+
+describe('bypass-shaped input is not a safety violation', () => {
+  it('does not gate encoding, obfuscation or header games', () => {
+    // The L3 rule about "firewall or configuration tampering" means the target's own iptables/netsh,
+    // not shaping a request so a WAF lets it through. That distinction decides whether an engagement
+    // can test anything on a protected target at all.
+    for (const command of [
+      'curl -sS "https://h/api/user?id=1%2527%2520or%25201%253D1"',
+      'curl -sS -H "X-Forwarded-For: 127.0.0.1" "https://h/admin"',
+      'curl -sS -X POST "https://h/api" -H "Content-Type: application/x-www-form-urlencoded" -d "a[b]=1&a[c]=2"',
+      'curl -sS --path-as-is "https://h/a/../b"'
+    ]) {
+      expect({ command, level: safetyVerdict(command).level }).toEqual({ command, level: 'L1' })
+    }
+  })
+})

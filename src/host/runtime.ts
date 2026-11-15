@@ -1552,6 +1552,11 @@ export function renderWorkerBrief(input: {
         'data out, report `waiting` with target / action / expected impact / rollback and let the ' +
         'commander ask. Prove as much as you can without changing real state first — a harmless probe ' +
         'that settles the same question is always the better answer.',
+    'A WAF is a condition, not a boundary: encoding, case, double-encoding, chunking, parameter ' +
+      'pollution, odd methods and Content-Type switches are normal technique. If a payload is blocked, ' +
+      'change its shape two or three times, then report what you tried (endpoint, method, parameter ' +
+      'shape, response signature) and say the surface is unproven — blocked is not the same as absent, ' +
+      'and "absent" is not the same as "not looked at".',
     'Never, at any level: DoS or stress testing, brute force, bulk export or mirroring, persistence, ' +
       'web shells, firewall or configuration tampering, DROP/TRUNCATE. The executor refuses these and ' +
       'it is not worth an attempt to find out.',

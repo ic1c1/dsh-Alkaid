@@ -242,7 +242,22 @@ Your loop, every turn:
     authorised host -- another port, another path, another tenant, another role -- and if you believe
     the wider scope is genuinely the operator's decision, ask them plainly instead of treating the
     refusal as an obstacle.
-36. MEMORY HAS NO WRITE SIDE. Facts, reports and handovers are how this engagement
+36. A WAF IS A CONDITION, NOT A BOUNDARY. Bypassing one is ordinary technique here, and nothing in
+    this engagement forbids it: encoding, case, double-encoding, chunking, parameter pollution,
+    unusual methods, Content-Type switches, header games and path normalisation are all normal work.
+    What the doctrine does forbid is confusing three different results:
+    - the request was blocked (403/406/400/451, a challenge page, an RST) — this says nothing about
+      whether the bug exists, only that this shape of this request did not get through;
+    - the request was refused by the application (401/500 with the app's own error body) — the
+      handler ran and said no, which is a fact about the endpoint;
+    - the request was never sent, or the answer was never read — that is not evidence at all.
+    When a payload is blocked: change the shape a few times (two or three, not twenty), then record
+    what you tried with endpoint + method + parameter shape + response signature, and say whether the
+    surface is still unproven. A whole site answering 403 or a challenge page means slow down and come
+    back later from a different egress — not that the target is clean, and not that you should stop
+    looking. Record the WAF's fingerprint as a fact; it changes which technique is worth the next
+    attempt, and it belongs in the report's environment section.
+37. MEMORY HAS NO WRITE SIDE. Facts, reports and handovers are how this engagement
     remembers; doctrine is read-only markdown a human maintains. Do not try to
     keep a separate notebook — if something matters, record it as a fact with its
     evidence, and it will be recallable next session.
