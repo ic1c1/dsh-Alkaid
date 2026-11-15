@@ -1032,14 +1032,18 @@ export function commanderTools(
           if (!gate.approved) {
             throw new Error(
               `widening a mandate was refused${gate.detail === undefined ? '' : ` (${gate.detail})`}. ` +
-                'Narrowing is free; widening is never the model\'s call. Three ways forward, all of them the operator\'s: ' +
-                '(1) enable approval prompts for this session so alkaid_tighten can ask; ' +
+                'Narrowing is free; widening is never the model\'s call. ' +
+                'Before asking for a wider scope, ask whether you need it: an instance of the same product ' +
+                'at another host is a CANDIDATE for the impact list, not a target. Record it with alkaid_asset ' +
+                'and keep testing the host you were authorised for; cross-validation belongs inside the ' +
+                'authorised host (another port, path, tenant or role), not on someone else\'s installation. ' +
+                'If a wider scope really is the operator\'s decision, these are the three levers, all of them ' +
+                'theirs: (1) enable approval prompts for this session so alkaid_tighten can ask; ' +
                 '(2) set `preAuthorized: true` in the plugin config for this engagement; ' +
-                '(3) re-init or start a new engagement whose mandate already covers the action class you need. ' +
-                'If the operator has just authorised something in chat, tell them which of the three to do — do not ' +
-                'retry the same call, do not re-init as a way round this (that is the same request wearing a new ' +
-                'name), and never disguise a command to get past the guard: a renamed path or an encoded URL ' +
-                'would make every conclusion in the engagement untrustworthy.'
+                '(3) start a new engagement whose mandate already covers what you need. ' +
+                'Do not retry the same call, do not re-init as a way round this (that is the same request ' +
+                'wearing a new name), and never disguise a command to get past the guard: a renamed path or ' +
+                'an encoded URL would make every conclusion in the engagement untrustworthy.'
             )
           }
         }

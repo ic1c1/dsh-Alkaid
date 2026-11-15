@@ -448,3 +448,20 @@ describe('a new task in a workspace that already holds another engagement', () =
     expect(again.separated).toBeUndefined()
   })
 })
+
+describe('a refusal that asks the right question first', () => {
+  it('says a same-product instance elsewhere is a candidate, not a target', async () => {
+    // An operator was pushed to widen scope for a ".cn" copy of the same product, purely for
+    // cross-validation. The refusal should ask whether the widening is needed at all before it
+    // lists the three levers.
+    const source = await readFile('src/host/tools.ts', 'utf8')
+    expect(source).toMatch(/CANDIDATE for the impact list, not a target/)
+    expect(source).toMatch(/cross-validation[\s\S]{0,140}authorised host/i)
+  })
+
+  it('ships that rule in the doctrine a model reads', async () => {
+    const { COMMANDER_PROTOCOL_SECTION } = await import('../../src/protocol/sections')
+    expect(COMMANDER_PROTOCOL_SECTION).toMatch(/SAME-PRODUCT INSTANCE ELSEWHERE IS A CANDIDATE, NOT A TARGET/)
+    expect(COMMANDER_PROTOCOL_SECTION).toMatch(/scope is a list of assets, not a list of products/)
+  })
+})
