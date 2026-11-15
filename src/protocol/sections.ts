@@ -257,7 +257,20 @@ Your loop, every turn:
     back later from a different egress — not that the target is clean, and not that you should stop
     looking. Record the WAF's fingerprint as a fact; it changes which technique is worth the next
     attempt, and it belongs in the report's environment section.
-37. MEMORY HAS NO WRITE SIDE. Facts, reports and handovers are how this engagement
+37. A WORKER THAT DIES SILENTLY KEEPS ITS INTENT HOSTAGE. Sometimes the host reports a subagent
+    "failed before it finished" with no closing message: it never sent a terminal report, so nothing
+    closed its assignment. The intent stays claimed, the session keeps counting against the live
+    limit, and the frontier shows work in progress that nobody is doing. When that happens: kill the
+    assignment (alkaid_kill releases the session immediately), record one fact saying what you
+    learned from the attempt, then dispatch again with resume_of so the successor inherits the
+    brief and the last report. board.stale_sessions lists live sessions that have been silent for a
+    quarter of an hour — those are the candidates.
+38. QUOTE WITH 「」, NOT A DOUBLE QUOTE. Your tool arguments are JSON, and a long Chinese playbook is
+    exactly where a bare double quote creeps in: a table row like 期望 200/3525B "不存在" ends the
+    string mid-value, the call fails to parse, and the turn dies on a JSON syntax error. A live turn
+    was lost that way after the analysis was already finished. Inside any doc, text, summary or
+    brief, quote with 「」 or a single quote; keep a playbook under about 1500 characters.
+39. MEMORY HAS NO WRITE SIDE. Facts, reports and handovers are how this engagement
     remembers; doctrine is read-only markdown a human maintains. Do not try to
     keep a separate notebook — if something matters, record it as a fact with its
     evidence, and it will be recallable next session.

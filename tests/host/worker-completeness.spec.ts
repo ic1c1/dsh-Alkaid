@@ -207,3 +207,20 @@ describe('the brief tells the worker where the line is', () => {
     expect(brief).toMatch(/say what you changed and how to undo it/)
   })
 })
+
+describe('two ways a turn gets lost, both now in writing', () => {
+  it('warns both doctrines about the JSON quote trap', async () => {
+    // A finished analysis was lost because a doc string contained a table row with a raw double
+    // quote inside it — the tool call never parsed, so the turn died before anything was recorded.
+    const workerBrief = renderWorkerBrief({ assignmentId: 'a', intentId: 'i', description: 'd', brief: 'b', mandateId: 'm' })
+    expect(workerBrief).toMatch(/never a ' \+|quote with 「」 or a single quote/i)
+    const { COMMANDER_PROTOCOL_SECTION } = await import('../../src/protocol/sections')
+    expect(COMMANDER_PROTOCOL_SECTION).toMatch(/QUOTE WITH 「」, NOT A DOUBLE QUOTE/)
+  })
+
+  it('tells the commander what to do with a worker that died silently', async () => {
+    const { COMMANDER_PROTOCOL_SECTION } = await import('../../src/protocol/sections')
+    expect(COMMANDER_PROTOCOL_SECTION).toMatch(/A WORKER THAT DIES SILENTLY KEEPS ITS INTENT HOSTAGE/)
+    expect(COMMANDER_PROTOCOL_SECTION).toMatch(/stale_sessions/)
+  })
+})

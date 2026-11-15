@@ -609,7 +609,9 @@ export function commanderTools(
                 backend: { type: 'string', enum: ['local', 'kali'] },
                 doc: {
                   type: 'string',
-                  description: 'Optional playbook: exact commands, expected evidence, stop rule. Read on demand, never inlined into the board.'
+                  description:
+                    'Optional playbook: exact commands, expected evidence, stop rule. Read on demand, never inlined into the board. ' +
+                    'JSON string: use 「」 or \' for quoting inside it and never a bare double quote — one raw " ends the string, the call fails to parse, and the whole turn dies. Keep it under ~1500 characters; the table a worker needs belongs in the brief.'
                 },
                 challenge_id: {
                   type: 'string',
@@ -1135,7 +1137,11 @@ export function workerTools(ctx: AgentContext, factory: RuntimeFactory): ToolDef
                     description:
                       'Fact ids this observation corrects. Facts are immutable, so a wrong conclusion is superseded explicitly rather than quietly abandoned: the board then marks the old one.'
                   },
-                doc: { type: 'string', description: 'Optional long-form body kept with the fact, read on demand.' }
+                doc: {
+                  type: 'string',
+                  description:
+                    'Optional long-form body kept with the fact, read on demand. JSON string: quote with 「」 or \' inside it, never a bare double quote — an unescaped " breaks the tool call and loses the whole turn.'
+                }
               },
               required: ['title', 'summary']
             }

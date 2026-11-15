@@ -67,6 +67,9 @@ export interface ReportView {
   facts: string[]
 }
 
+/** How long a live session may be silent before the board flags it as probably dead. */
+export const STALE_SESSION_MS = 15 * 60_000
+
 export interface BoardView {
   /** False when no engagement exists in this working directory. */
   present: boolean
@@ -111,6 +114,12 @@ export interface BoardView {
    * (the work is not being done), and named here so a cleanup can see exactly what was left behind.
    */
   stale_claims: string[]
+  /**
+   * Live sessions that have gone quiet for a long time. A worker that dies without a closing message
+   * never sends a terminal report, so nothing closes its session: it keeps counting against the
+   * concurrency limit and its intent keeps looking claimed. These are the ones to kill.
+   */
+  stale_sessions: { assignment_id: string; intent_id: string; silent_ms: number }[]
   loops: { challenge_id: string | null; intent_id: string | null; dispatches: number; templates: string[] }[]
   /**
    * Writeup coverage per solved challenge. In CTF mode a solve without a writeup is unfinished
@@ -354,6 +363,7 @@ export async function buildBoard(
       schema_version: 0,
       constraints: '',
       stale_claims: [],
+      stale_sessions: [],
       loops: [],
       writeups: { solved: 0, written: [], missing: [] },
       notes: [],
@@ -502,6 +512,10 @@ export async function buildBoard(
     })),
     constraints: renderConstraints(constraints),
     stale_claims: staleClaims,
+    stale_sessions: assignments
+      .filter((a) => a.session_open && a.last_seen_at !== null)
+      .map((a) => ({ assignment_id: a.id, intent_id: a.intent_id, silent_ms: Date.now() - Date.parse(a.last_seen_at as string) }))
+      .filter((row) => Number.isFinite(row.silent_ms) && row.silent_ms > STALE_SESSION_MS),
     loops: loopReport(assignments, intents, challengeRows),
     writeups: await writeupCoverage(engine),
     notes: hints

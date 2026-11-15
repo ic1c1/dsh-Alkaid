@@ -102,3 +102,22 @@ describe('frontier follows liveness, not the claim field', () => {
     expect(board.stale_claims).toEqual([a.assignment.intent_id])
   })
 })
+
+describe('a session that goes quiet', () => {
+  it('shows up as stale instead of counting as work in progress', async () => {
+    const a = await dispatch('probe')
+    const fresh = await runtime.board()
+    expect(fresh.stale_sessions).toEqual([])
+    // A subagent that dies without a closing message never reports, so nothing closes its session.
+    await runtime.engine.setAssignmentStatus(a.assignment.id, 'running', {
+      last_seen_at: new Date(Date.now() - 20 * 60_000).toISOString()
+    })
+    const board = await runtime.board()
+    expect(board.stale_sessions.map((s) => s.assignment_id)).toEqual([a.assignment.id])
+    expect(board.stale_sessions[0]!.silent_ms).toBeGreaterThan(15 * 60_000)
+    // Killing it releases the session and the intent — the documented remedy.
+    await runtime.kill(a.assignment.id, ops(), 'died silently')
+    expect((await runtime.board()).stale_sessions).toEqual([])
+    expect((await runtime.engine.store.getIntent(a.assignment.intent_id)).claimed_by).toBeNull()
+  })
+})
