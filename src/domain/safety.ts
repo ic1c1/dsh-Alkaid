@@ -107,8 +107,11 @@ const L2_RULES: readonly Rule[] = [
   },
   {
     name: 'password-reset',
-    pattern: /(resetpwd|reset-password|resetPwd|findpwd|forgetpassword|forget-password|changepwd|change-password|password=.*new)/i,
-    reason: 'resets an account credential'
+    // Submitting a reset is L2; READING the form is reconnaissance and is how you find the endpoint.
+    // A GET to /registeruser/resetpassword/form must not be gated — that is a lead, not a change.
+    pattern:
+      /((-X\s*(POST|PUT|PATCH)\b|--data\b|\s-d\s|--json).*(resetpwd|reset-password|findpwd|forgetpassword|forget-password|changepwd|change-password|resetpassword))|((resetpwd|reset-password|findpwd|forgetpassword|changepwd|resetpassword)\S*.*(-X\s*(POST|PUT|PATCH)\b|--data\b|\s-d\s))/i,
+    reason: 'submits a password reset'
   },
   {
     name: 'lateral-movement',

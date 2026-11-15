@@ -46,7 +46,8 @@ describe('a truncated stream is not evidence of absence', () => {
 })
 
 describe('a corpus miss is a statement about the query', () => {
-  it('teaches the next search when nothing matched', async () => {
+  // Scans the shipped corpus (hundreds of files); under full-suite load it can take a while.
+  it('teaches the next search when nothing matched', { timeout: 30_000 }, async () => {
     const out = await call('ctf_kb', { query: '京华杯 2026 决赛' })
     expect(out.hits).toEqual([])
     expect(out.no_hits_hint).toMatch(/TECHNIQUE/)

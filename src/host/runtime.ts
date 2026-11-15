@@ -183,6 +183,8 @@ export class AlkaidRuntime {
   private readonly progressWakeMs: number
   /** assignment id → last progress wake (ms). In-memory: a restart re-arms it, harmlessly. */
   private readonly progressWokeAt = new Map<string, number>()
+  /** Last peeks, so a repeated poll can say "nothing changed" instead of looking like fresh data. */
+  private readonly lastPeekAt = new Map<string, { newest_report: string | null; status: string; reports: number }>()
   /** Preset a dispatched worker runs under; see AlkaidRuntimeOptions.workerPreset. */
   private readonly workerPreset: string
   /** Cap on live child sessions; the host has its own, and this one speaks first. */
@@ -783,14 +785,29 @@ export class AlkaidRuntime {
     time_left_ms: number | null
     reports: { id: string; kind: string; at: string; text: string }[]
     reports_total: number
+    /** True when nothing has changed since the previous peek of this assignment. */
+    unchanged?: boolean
     note?: string
+    guidance?: string
   }> {
     const assignment = await this.engine.getAssignment(assignmentId)
     const since = typeof options.since === 'string' && options.since !== '' ? Date.parse(options.since) : null
     const all = (await this.engine.listReports()).filter((r) => r.assignment_id === assignmentId)
     const visible = since === null || !Number.isFinite(since) ? all : all.filter((r) => Date.parse(r.created_at) > since)
+    // A live engagement peeked the same assignment twenty-six times in seven minutes, to the point
+    // where the host accused it of repeating a call with identical arguments. Peeking is a poll:
+    // when nothing changed, say so in a way that ends the loop instead of inviting another one.
+    const lastPeek = this.lastPeekAt.get(assignmentId) ?? null
+    const newestReport = all.reduce<string | null>((newest, r) => (newest === null || r.created_at > newest ? r.created_at : newest), null)
+    const unchanged =
+      lastPeek !== null &&
+      lastPeek.newest_report === newestReport &&
+      lastPeek.status === assignment.status &&
+      lastPeek.reports === all.length
+    this.lastPeekAt.set(assignmentId, { newest_report: newestReport, status: assignment.status, reports: all.length })
     return {
       assignment,
+      unchanged,
       time_left_ms: assignment.deadline_at === null ? null : Date.parse(assignment.deadline_at) - Date.now(),
       // Compact by default: a live engagement peeked 15+ times at 3-5KB of brief each time.
       reports: visible.map((r) => ({

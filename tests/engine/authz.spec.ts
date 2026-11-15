@@ -93,3 +93,18 @@ describe('AlkaidEngine authorization (Host-enforced mandate)', () => {
     expect(d.reason).toMatch(/paused/i)
   })
 })
+
+describe('logging in is a write, not a special class', () => {
+  it('treats a credential action as covered by write', async () => {
+    // A live engagement was allowed scan/read/run and stopped dead at a login form: the classifier
+    // called the POST `credential`, the mandate did not name that literal token, and widening needed
+    // an approval channel the session did not have.
+    const { actionCovers } = await import('../../src/domain/scope')
+    expect(actionCovers(['write'], 'credential')).toBe(true)
+    expect(actionCovers(['exploit'], 'credential')).toBe(true)
+    expect(actionCovers(['write'], 'submit')).toBe(true)
+    // Read-only mandates still do not reach it.
+    expect(actionCovers(['read', 'scan'], 'credential')).toBe(false)
+    expect(actionCovers(['run'], 'credential')).toBe(false)
+  })
+})

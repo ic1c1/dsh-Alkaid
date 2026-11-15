@@ -255,6 +255,14 @@ ctf_flag ch001 "flag{...}"               # 不带 verdict = 演练；带 accepte
 | **L2** | 改真实状态：改删真实数据、重置他人密码、删真实文件、横向移动、往目标写文件、外带数据 | 需操作员批准**具体计划**（目标/动作/预期影响/回退），派单时 `l2_authorized: true` |
 | **L3** | DoS/压测、爆破撞库、批量库导、整站镜像、持久化后门、webshell、改防火墙或配置、DROP/TRUNCATE | **永久禁止**，任何 mandate 都不放 |
 
+**动作类是分类，不是闸**：`alkaid_init` 不写 `actions` 就给全部九类（read/fetch/scan/probe/write/
+credential/exploit/local/run）。写窄了会怎样？一次真实交战只授权了 `scan/read/run`，结果卡在登录表单——
+登录 POST 被判 `credential`，mandate 没这个字面量，扩权又要审批通道，而那个会话的审批是关的。
+现在 `write`/`exploit` 覆盖 `credential` 与 `submit`（登录本来就是写），只读 mandate 仍到不了。
+
+**`alkaid_peek` 会说"没有新东西"**：同一个 assignment 连续 peek 且无变化时返回 `unchanged: true`
+并提示别原地轮询——终结报告会自己唤醒你。真实会话曾在 7 分钟里 peek 了 26 次，被宿主判定为重复调用。
+
 这四条之外**没有额外禁令**——清单里没写的就不限制。`alkaid_init` 默认授予全部动作类，
 不再默认"只读"。
 

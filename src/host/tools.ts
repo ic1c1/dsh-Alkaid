@@ -434,7 +434,8 @@ export function commanderTools(
           actions: {
             type: 'array',
             items: { type: 'string' },
-            description: 'In-scope action classes, e.g. scan, read, run.'
+            description:
+              'Optional. Omit it and you get the whole taxonomy — read, fetch, scan, probe, write, credential, exploit, local, run. That is the normal choice: the operator\'s boundary is the four safety levels (L0/L1 automatic, L2 on an approved plan, L3 never), not a list of verbs. Pass a narrower list only when the operator named a narrower scope themselves; naming read/scan/run here is what leaves an engagement unable to POST to a login form it is allowed to test.'
           },
           strength: { type: 'string', enum: ['read', 'confirm', 'write', 'exploit'], description: 'Mandate strength. It bounds what a worker may do without asking; "read" is the usual choice for reconnaissance.' },
           backends: {
@@ -719,11 +720,20 @@ export function commanderTools(
         },
         ['assignment_id']
       ),
-      async (args, exec) =>
-        factory.get(ctx, exec).peek(String(args.assignment_id), {
+      async (args, exec) => {
+        const peeked = await factory.get(ctx, exec).peek(String(args.assignment_id), {
           full: args.full === true,
           since: typeof args.since === 'string' ? args.since : null
         })
+        if (peeked.unchanged !== true) return peeked
+        return {
+          ...peeked,
+          guidance:
+            'Nothing has changed since your last peek of this assignment: no new report, same status. ' +
+            'Do not peek again — a terminal report wakes you by itself, and progress wakes arrive on a ' +
+            'timer. Do something else that advances the engagement, or end the turn.'
+        }
+      }
     ),
     tool(
       'alkaid_msg',
@@ -982,8 +992,9 @@ export function commanderTools(
                 '(2) set `preAuthorized: true` in the plugin config for this engagement; ' +
                 '(3) re-init or start a new engagement whose mandate already covers the action class you need. ' +
                 'If the operator has just authorised something in chat, tell them which of the three to do — do not ' +
-                'retry the same call, and never disguise a request to get past the guard (a renamed path or an ' +
-                'encoded URL would make every conclusion in the engagement untrustworthy).'
+                'retry the same call, do not re-init as a way round this (that is the same request wearing a new ' +
+                'name), and never disguise a command to get past the guard: a renamed path or an encoded URL ' +
+                'would make every conclusion in the engagement untrustworthy.'
             )
           }
         }

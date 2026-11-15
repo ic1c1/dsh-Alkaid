@@ -398,3 +398,23 @@ describe('restart reconciliation is a commander-side concern', () => {
     expect(out.fact_ids).toHaveLength(1)
   })
 })
+
+describe('peeking says when there is nothing new', () => {
+  it('reports unchanged on a repeat poll, and stays quiet while the worker is still out', async () => {
+    await mandate()
+    const intent = (await runtime.reason([{ description: 'probe', backend: 'local' }]))[0]!
+    const dispatched = await runtime.dispatch(
+      { intent_id: intent.id, brief: 'b', mandate_id: 'md001', backend: 'local' },
+      fakeOps()
+    )
+    // A live engagement polled the same assignment twenty-six times in seven minutes; the host
+    // eventually told it off for repeating a call with identical arguments.
+    const first = await runtime.peek(dispatched.assignment.id)
+    expect(first.unchanged).toBe(false)
+    const second = await runtime.peek(dispatched.assignment.id)
+    expect(second.unchanged).toBe(true)
+    await runtime.report({ assignment_id: dispatched.assignment.id, kind: 'progress', text: 'still going' })
+    const third = await runtime.peek(dispatched.assignment.id)
+    expect(third.unchanged).toBe(false)
+  })
+})
