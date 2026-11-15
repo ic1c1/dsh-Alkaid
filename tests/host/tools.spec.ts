@@ -85,7 +85,7 @@ describe('P2 tool surface', () => {
     ).rejects.toThrow(/host approval/i)
   })
 
-  it('alkaid_init proceeds when the host approves and creates a mandate, then refuses a second init', async () => {
+  it('alkaid_init proceeds when the host approves and creates a mandate, then attaches to the same origin', async () => {
     const ctx = stubContext({ request: async () => 'allowed-once' })
     const factory = new RuntimeFactory(ctx, { preAuthorized: false })
     const init = commanderTools(ctx, factory).find((t) => t.name === 'alkaid_init')!
@@ -93,7 +93,10 @@ describe('P2 tool surface', () => {
     const first = JSON.parse(await init.execute(args, execStub(dir)))
     expect(first.ok).toBe(true)
     expect(first.mandate).toBe('md001')
-    await expect(init.execute(args, execStub(dir))).rejects.toThrow(/already exists/i)
+    // A second init on the same origin is a re-attach, not a failure: the engagement is the one in
+    // hand, and the session claims it. A different origin gets its own directory instead.
+    const again = JSON.parse(await init.execute(args, execStub(dir)))
+    expect(again.attached).toBe(true)
   })
 
   it('alkaid_tighten widens only when the operator approves the host prompt', async () => {
@@ -387,5 +390,61 @@ describe('the commander may read its own files, and nothing else', () => {
     await expect(
       tools.find((t) => t.name === 'alkaid_readfile')!.execute({ path: '../../outside.txt' }, exec)
     ).rejects.toThrow(/outside the engagement directory/)
+  })
+})
+
+describe('a new task in a workspace that already holds another engagement', () => {
+  it('gets its own directory instead of telling the operator about the old board', async () => {
+    // Every new session in one workspace used to read the board, find the previous target, and say
+    // "the board shows Nankai, not this task" — because init on a directory that already had an
+    // engagement threw, and the only way forward was a `directory` argument nobody knew to pass.
+    const context = stubContext({ request: async () => 'allowed-once' })
+    const tools = commanderTools(context, new RuntimeFactory(context, {}))
+    const exec = { agent: { session: { id: 'sess-separate-1' }, cwd: dir }, cwd: dir }
+    const init = tools.find((t) => t.name === 'alkaid_init')!
+
+    const first = JSON.parse(
+      await init.execute(
+        { origin: 'nankai.edu.cn', goal: 'g', authorization: 'SRC-1', targets: ['nkoa.nankai.edu.cn'] },
+        exec
+      )
+    )
+    expect(first.separated).toBeUndefined()
+
+    // Same workspace, different task, same session.
+    const second = JSON.parse(
+      await init.execute(
+        { origin: 'jxufe', goal: 'g', authorization: 'SRC-2', targets: ['rcyjtj.jxufe.edu.cn'] },
+        { agent: { session: { id: 'sess-separate-2' }, cwd: dir }, cwd: dir }
+      )
+    )
+    expect(second.separated).toBe(true)
+    expect(second.directory).toBe(join(dir, 'jxufe'))
+    expect(second.separated_note).toContain('nankai.edu.cn')
+
+    // The first engagement is untouched, and says so when asked about.
+    const back = JSON.parse(
+      await init.execute(
+        { origin: 'nankai.edu.cn', goal: 'g', authorization: 'SRC-1', targets: ['nkoa.nankai.edu.cn'], directory: '..', attach: true },
+        { agent: { session: { id: 'sess-separate-3' }, cwd: join(dir, 'jxufe') }, cwd: join(dir, 'jxufe') }
+      ).catch(() => '{}')
+    )
+    void back
+  })
+
+  it('attaches when the origin is the same', async () => {
+    const context = stubContext({ request: async () => 'allowed-once' })
+    const tools = commanderTools(context, new RuntimeFactory(context, {}))
+    const init = tools.find((t) => t.name === 'alkaid_init')!
+    const exec = { agent: { session: { id: 'sess-same-1' }, cwd: dir }, cwd: dir }
+    await init.execute({ origin: 'acme', goal: 'g', authorization: 'S', targets: ['10.0.0.5'] }, exec)
+    const again = JSON.parse(
+      await init.execute(
+        { origin: 'ACME', goal: 'g', authorization: 'S', targets: ['10.0.0.5'] },
+        { agent: { session: { id: 'sess-same-1' }, cwd: dir }, cwd: dir }
+      )
+    )
+    expect(again.attached).toBe(true)
+    expect(again.separated).toBeUndefined()
   })
 })

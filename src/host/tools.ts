@@ -453,6 +453,11 @@ export function commanderTools(
             description:
               'Engagement directory, relative to the working directory (e.g. "shzq" for <cwd>/shzq). Created if missing; must stay inside the working directory. Use one per client/target org, and to switch this session back to an engagement that already exists.'
           },
+          attach: {
+            type: 'boolean',
+            description:
+              'Continue the engagement that is already in this directory, even when its origin differs from the one you passed. Without this, a different origin gets its own directory named after it — which is what you want for a new task in a workspace that already holds another engagement.'
+          },
           takeover: {
             type: 'boolean',
             description:
@@ -463,7 +468,36 @@ export function commanderTools(
       ),
       async (args, exec) => {
         const session = exec?.agent?.session
-        const requested = typeof args.directory === 'string' ? args.directory.trim() : ''
+        const origin = String(args.origin ?? '').trim()
+        const slugOf = (value: string): string =>
+          value
+            .trim()
+            .toLowerCase()
+            .replace(/[^a-z0-9._-]+/g, '-')
+            .replace(/^-+|-+$/g, '')
+            .slice(0, 60) || 'engagement'
+        let requested = typeof args.directory === 'string' ? args.directory.trim() : ''
+        /**
+         * No directory, and the working directory already holds a DIFFERENT engagement.
+         *
+         * This used to throw "an engagement already exists in this directory". Every new session
+         * then read the board, found the previous task's target and told the operator "the board
+         * shows Nankai, not this task" — a dead end dressed as a warning, once per session.
+         *
+         * The origin decides instead: same origin means it really is that engagement (attach), a
+         * different origin means a different engagement, so it gets its own directory named after
+         * the origin. Pass `attach: true` to say "yes, I mean the one that is already here".
+         */
+        let separatedFrom: { origin: string; directory: string } | null = null
+        if (requested === '' && (await factory.get(ctx, exec).exists())) {
+          const existing = await factory.get(ctx, exec).engine.store.loadProject()
+          const same = existing.origin.trim().toLowerCase() === origin.toLowerCase()
+          if (!same && args.attach !== true) {
+            const base = engagementBaseDir(ctx, session) ?? cwdOf(ctx, exec)
+            separatedFrom = { origin: existing.origin, directory: base }
+            requested = slugOf(origin)
+          }
+        }
         if (requested !== '') {
           const base = engagementBaseDir(ctx, session) ?? cwdOf(ctx, exec)
           const target = resolve(base, requested)
@@ -479,9 +513,9 @@ export function commanderTools(
         }
         const rt = factory.get(ctx, exec)
         if (await rt.exists()) {
-          if (requested === '') {
-            throw new Error('an engagement already exists in this directory; use alkaid_tighten to narrow it, or pass directory to open another one')
-          }
+          // Same origin, or the caller asked to attach: this IS the engagement in hand. A different
+          // origin never reaches here without `directory`, because the block above gave it its own
+          // directory instead of failing.
           // Attaching is how a session switches back to an engagement it already has.
           const claim = await claimCommander(rt, exec, args.takeover === true, ctx)
           if (!claim.ok) {
@@ -542,8 +576,19 @@ export function commanderTools(
           attached: false,
           root: rt.root,
           directory: cwdOf(ctx, exec),
+          engagement_origin: origin,
           mandate: mandate.id,
-          authorization: standing ? 'standing' : 'approved'
+          authorization: standing ? 'standing' : 'approved',
+          ...(separatedFrom === null
+            ? {}
+            : {
+                separated: true,
+                separated_note:
+                  `this workspace already held the engagement "${separatedFrom.origin}", which is not this ` +
+                  `task, so this engagement got its own directory (${requested}). The other one is untouched; ` +
+                  'open it with alkaid_init({ origin: "' + separatedFrom.origin + '", directory: "' + requested + '", attach: true }) ' +
+                  'if you ever need it, or run it from a session of its own.'
+              })
         }
       }
     ),

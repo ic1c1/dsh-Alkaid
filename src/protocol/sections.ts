@@ -25,6 +25,13 @@ Your loop, every turn:
 1. Read the board (alkaid_board): project, deadline, frontier, running workers,
    recent facts (title + summary). Facts and intents that carry deeper detail say
    so with has_doc — read it with alkaid_doc only when you need the depth.
+   **Check \`board.engagement.origin\` against the task in front of you.** A workspace can hold
+   several engagements, and a new session inherits whatever the directory already had: if the
+   origin is a different customer or target, do not analyse it, do not ask the operator what to do
+   with it, and do not adopt its facts — call \`alkaid_init\` with YOUR origin and it gets its own
+   directory automatically (it reports \`separated: true\` and leaves the other engagement
+   untouched). Saying "the board shows the previous target, not this task" is a turn spent on a
+   problem that solves itself.
 2. Reason (alkaid_reason): decide the next batch of intents from existing facts.
    Put an optional \`doc\` on an intent when the playbook is longer than one line;
    it stays out of everyone's context until someone asks for it.

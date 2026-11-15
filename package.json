@@ -1,6 +1,6 @@
 {
   "name": "dsh-alkaid",
-  "version": "0.24.4",
+  "version": "0.25.0",
   "private": true,
   "packageManager": "pnpm@10.34.9",
   "description": "Alkaid — authorized engagement super-agent for DSH Desktop: a commander drives replaceable worker subagents through a persistent fact-intent graph.",

@@ -75,6 +75,19 @@ export interface BoardView {
   origin: string
   goal: string
   status: string
+  /**
+   * Which engagement this is, so a session can tell its own task from the one this workspace
+   * happened to hold before. A new session used to read the board, find the previous target and
+   * announce "the board shows Nankai, not this task" — the answer belongs in the data.
+   */
+  engagement: {
+    origin: string
+    created_at: string | null
+    /** The session that commands it, when one does. */
+    commander_session: string | null
+    /** Absolute directory that holds it. */
+    directory: string
+  }
   schema_version: number
   frontier: {
     ready: IntentView[]
@@ -328,8 +341,14 @@ export async function buildBoard(
   if (!present) {
     return {
       present: false,
-    root: engine.root,
+      root: engine.root,
       origin: '',
+      engagement: {
+        origin: '',
+        created_at: null,
+        commander_session: null,
+        directory: engine.engagementDir
+      },
       goal: '',
       status: 'absent',
       schema_version: 0,
@@ -431,6 +450,12 @@ export async function buildBoard(
     present: true,
     root: engine.root,
     origin: project.origin,
+    engagement: {
+      origin: project.origin,
+      created_at: project.created_at ?? null,
+      commander_session: project.commander_session ?? null,
+      directory: engine.engagementDir
+    },
     goal: project.goal,
     status: project.status,
     schema_version: project.schema_version ?? 0,

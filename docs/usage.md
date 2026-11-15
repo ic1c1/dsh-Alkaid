@@ -246,6 +246,18 @@ ctf_flag ch001 "flag{...}"               # 不带 verdict = 演练；带 accepte
 
 没有的（结构性）：裸 shell、`alkaid_spawn`、`ask_user`、子代理。
 
+**一个工作区可以有多个交战，按 origin 自动分开**
+
+```
+alkaid_init({ origin: "nankai.edu.cn", ... })   → <cwd>/.alkaid
+alkaid_init({ origin: "jxufe",         ... })   → <cwd>/jxufe/.alkaid   （自动，separated: true）
+alkaid_init({ origin: "nankai.edu.cn", ... })   → 接回第一个（同 origin 即同一交战）
+```
+
+新会话进到已有交战的目录时，`board.engagement` 会告诉它这是谁的活（origin / 创建时间 /
+当前指挥官会话 / 目录）。origin 不同就自动另开目录，**不再报"黑板上是上个任务"**。
+非要接旧的那个用 `attach: true`。
+
 **边界就是操作员自己那四条（工兵与指挥官同一套）**
 
 | 级别 | 内容 | 机制 |
