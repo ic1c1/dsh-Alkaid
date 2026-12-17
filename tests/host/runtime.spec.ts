@@ -70,7 +70,7 @@ describe('P3 structured control loop', () => {
       { intent_id: intent!.id, mandate_id: m.id, brief: 'GET /login and report status codes' },
       fakeOps(log)
     )
-    expect(log).toEqual(['spawn:alkaid-worker'])
+    expect(log).toEqual(['spawn:alkaid-ctf-worker'])
     expect(dispatched.assignment.status).toBe('running')
     expect(dispatched.assignment.worker_session).toBe('sess-worker-1')
 

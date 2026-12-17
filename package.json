@@ -1,9 +1,9 @@
 {
   "name": "dsh-alkaid",
-  "version": "0.25.3",
+  "version": "0.26.0",
   "private": true,
   "packageManager": "pnpm@10.34.9",
-  "description": "Alkaid — authorized engagement super-agent for DSH Desktop: a commander drives replaceable worker subagents through a persistent fact-intent graph.",
+  "description": "Alkaid: a CTF competition plugin for DSH Desktop. A commander drives replaceable worker subagents through a persistent fact-intent graph, with a challenge board, flag-submission gate, container-slot ledger, writeups, and the Des-CTF-Knowledge principle base.",
   "type": "module",
   "main": "./lib/index.js",
   "exports": {
@@ -22,6 +22,7 @@
     "ctf/bin/**",
     "ctf/dicts/**",
     "ctf/doctrine-ctf/**",
+    "ctf/knowledge/**",
     "ctf/setup-wsl-*.sh",
     "dsh.bundle.yml",
     "lib/**/*.js",

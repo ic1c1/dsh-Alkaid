@@ -460,8 +460,7 @@ describe('a refusal that asks the right question first', () => {
   })
 
   it('ships that rule in the doctrine a model reads', async () => {
-    const { COMMANDER_PROTOCOL_SECTION } = await import('../../src/protocol/sections')
-    expect(COMMANDER_PROTOCOL_SECTION).toMatch(/SAME-PRODUCT INSTANCE ELSEWHERE IS A CANDIDATE, NOT A TARGET/)
-    expect(COMMANDER_PROTOCOL_SECTION).toMatch(/scope is a list of assets, not a list of products/)
+    const { CTF_COMMANDER_SECTION } = await import('../../src/protocol/ctf')
+    expect(CTF_COMMANDER_SECTION).toMatch(/platform is out of bounds/i)
   })
 })

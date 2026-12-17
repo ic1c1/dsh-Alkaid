@@ -31,6 +31,8 @@ export interface CtfCorpora {
   doctrine: string
   /** Third-party writeups. Installed outside the package: they are not ours to redistribute. */
   kb: string | null
+  /** Des-CTF-Knowledge: principle-first mechanism nodes + retrieval index + relation graph. */
+  knowledge: string | null
   /** Dictionaries shipped with the plugin. */
   dicts: string
 }
@@ -61,8 +63,9 @@ export function ctfCorpora(env: NodeJS.ProcessEnv = process.env): CtfCorpora {
     firstExisting([env.ALKAID_CTF_DOCTRINE ?? '', join(home, 'alkaid-doctrine-ctf'), join(own, 'doctrine-ctf')]) ??
     join(own, 'doctrine-ctf')
   const kb = firstExisting([env.ALKAID_CTF_KB ?? '', join(home, 'alkaid-ctf-kb'), join(own, 'kb')])
+  const knowledge = firstExisting([env.ALKAID_CTF_KNOWLEDGE ?? '', join(own, 'knowledge')])
   const dicts = firstExisting([env.ALKAID_CTF_DICTS ?? '', join(own, 'dicts')]) ?? join(own, 'dicts')
-  return { doctrine, kb, dicts }
+  return { doctrine, kb, knowledge, dicts }
 }
 
 /** One search hit: file, line number, and the matching line, already short. */
@@ -228,7 +231,13 @@ export const CTF_TOOLS: Record<string, { file: string; kind: 'node' | 'python'; 
   ida: { file: 'ida.mjs', kind: 'node', purpose: 'IDA batch decompile (needs IDA path configured)' },
   pcap: { file: 'pcap_lite.py', kind: 'python', purpose: 'pcap/pcapng summary, streams and flag scan' },
   rsa: { file: 'rsa_attacks.py', kind: 'python', purpose: 'common RSA weakness attacks' },
-  http: { file: 'http_client.py', kind: 'python', purpose: 'HTTP with exact bytes and encoding control' }
+  http: { file: 'http_client.py', kind: 'python', purpose: 'HTTP with exact bytes and encoding control' },
+  principle: {
+    file: 'des_knowledge.py',
+    kind: 'python',
+    purpose:
+      'Des-CTF-Knowledge: search mechanism nodes (field-aware), read one five-section node, follow its typed relations (prerequisite / causal / variant / specializes)'
+  }
 }
 
 /** Build the command line for one whitelisted tool. */

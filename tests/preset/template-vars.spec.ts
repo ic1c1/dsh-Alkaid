@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-const PRESETS = ['alkaid.patch.yml', 'alkaid-worker.patch.yml'] as const
+const PRESETS = ['alkaid-ctf.patch.yml', 'alkaid-ctf-worker.patch.yml'] as const
 const ALLOWED = new Set(['provider', 'model'])
 
 function presetSource(name: string): string {
@@ -35,7 +35,7 @@ describe('agent preset templates', () => {
   it.each(PRESETS)('%s declares an agent-preset row with a stable id', (name) => {
     const source = presetSource(name)
     expect(source).toContain("name: '@deepseek-ai/dsh-agent-preset'")
-    expect(source).toMatch(/^\s+id: alkaid(-worker)?$/m)
+    expect(source).toMatch(/^\s+id: alkaid-ctf(-worker)?$/m)
   })
 })
 
@@ -52,7 +52,7 @@ describe('host tool rows carry the config their schemas require', () => {
   const read = (file: string): string =>
     readFileSync(join(process.cwd(), 'presets', file), 'utf8')
 
-  for (const file of ['alkaid.patch.yml', 'alkaid-worker.patch.yml']) {
+  for (const file of ['alkaid-ctf.patch.yml', 'alkaid-ctf-worker.patch.yml']) {
     it(`${file} configures every host tool row that requires one`, () => {
       const text = read(file)
       for (const [name, keys] of Object.entries(REQUIRED)) {

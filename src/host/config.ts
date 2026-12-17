@@ -143,12 +143,12 @@ export function precedentIndexOf(config: unknown): string | null {
 /**
  * Is this row the CTF mode?
  *
- * CTF is a MODE, not a second plugin: same core, plus the challenge board, the flag gate and
- * the corpora. Its preset sets `ctf.enabled: true`; the penetration presets leave it off, so
- * neither surface carries the other's tools.
+ * CTF is the only mode this plugin ships. The flag is kept for backwards compatibility with
+ * existing profile rows that still say `ctf.enabled: true`; a row without the block is CTF too.
  */
 export function ctfEnabledOf(config: unknown): boolean {
-  return isObject(config) && isObject(config.ctf) && config.ctf.enabled === true
+  if (config === undefined || config === null) return true
+  return !(isObject(config) && isObject(config.ctf) && config.ctf.enabled === false)
 }
 
 /**

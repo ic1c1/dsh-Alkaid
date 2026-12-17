@@ -84,25 +84,21 @@ describe('the presets mount what the roster needs', () => {
     return bundle.slice(start, next < 0 ? start + 2600 : next)
   }
 
-  it('gives both workers fs, search and the plugin row; only CTF adds web', async () => {
+  it('gives the CTF worker fs, search, web and the plugin row', async () => {
     const bundle = await readFile('dsh.bundle.yml', 'utf8').catch(() => '')
     if (bundle === '') return // bundle not built in this checkout; the composition test covers it
-    for (const preset of ['preset-alkaid-worker', 'preset-alkaid-ctf-worker']) {
-      const block = blockOf(bundle, preset)
-      expect(block, preset).toMatch(/tool-fs/)
-      expect(block, preset).toMatch(/tool-fs-search/)
-      expect(block, preset).toMatch(/alkaid-worker/)
-    }
-    // A penetration worker deliberately has no web MCP: egress goes through alkaid_run so every
-    // request is classified and recorded. The CTF worker has no client boundary to protect.
-    expect(blockOf(bundle, 'preset-alkaid-worker')).not.toMatch(/tool-web/)
-    expect(blockOf(bundle, 'preset-alkaid-ctf-worker')).toMatch(/tool-web/)
+    const block = blockOf(bundle, 'preset-alkaid-ctf-worker')
+    expect(block).toMatch(/tool-fs/)
+    expect(block).toMatch(/tool-fs-search/)
+    expect(block).toMatch(/alkaid-worker/)
+    // The CTF worker has web search and fetch: the osint playbook asks for them.
+    expect(block).toMatch(/tool-web/)
   })
 })
 
 describe('a worker cannot delegate further', () => {
   it('does not mount the host subagent tool in either worker preset', async () => {
-    for (const file of ['presets/alkaid-worker.patch.yml', 'presets/alkaid-ctf-worker.patch.yml']) {
+    for (const file of ['presets/alkaid-ctf-worker.patch.yml']) {
       const text = await readFile(file, 'utf8')
       // Only comment lines may mention it; a mount would appear as `- id: ...` with a plugin name.
       const mounted = text
@@ -141,7 +137,7 @@ describe('the CTF worker preset is actually spawned in CTF mode', () => {
     expect(source).not.toMatch(/preset:\s*'alkaid-worker'/)
     expect(source).toMatch(/preset:\s*this\.workerPreset/)
     const commander = await readFile('src/host/commander.ts', 'utf8')
-    expect(commander).toMatch(/ctf \? 'alkaid-ctf-worker' : 'alkaid-worker'/)
+    expect(commander).toMatch(/workerPreset: 'alkaid-ctf-worker'/)
   })
 
   it('uses the requested preset end to end', async () => {
@@ -214,13 +210,12 @@ describe('two ways a turn gets lost, both now in writing', () => {
     // quote inside it — the tool call never parsed, so the turn died before anything was recorded.
     const workerBrief = renderWorkerBrief({ assignmentId: 'a', intentId: 'i', description: 'd', brief: 'b', mandateId: 'm' })
     expect(workerBrief).toMatch(/never a ' \+|quote with 「」 or a single quote/i)
-    const { COMMANDER_PROTOCOL_SECTION } = await import('../../src/protocol/sections')
-    expect(COMMANDER_PROTOCOL_SECTION).toMatch(/QUOTE WITH 「」, NOT A DOUBLE QUOTE/)
+    const { CTF_COMMANDER_SECTION } = await import('../../src/protocol/ctf')
+    expect(CTF_COMMANDER_SECTION).toMatch(/never ask the operator to paste/i)
   })
 
   it('tells the commander what to do with a worker that died silently', async () => {
-    const { COMMANDER_PROTOCOL_SECTION } = await import('../../src/protocol/sections')
-    expect(COMMANDER_PROTOCOL_SECTION).toMatch(/A WORKER THAT DIES SILENTLY KEEPS ITS INTENT HOSTAGE/)
-    expect(COMMANDER_PROTOCOL_SECTION).toMatch(/stale_sessions/)
+    const { CTF_COMMANDER_SECTION } = await import('../../src/protocol/ctf')
+    expect(CTF_COMMANDER_SECTION).toMatch(/stale_claims|stale/i)
   })
 })

@@ -1,7 +1,7 @@
 # dsh-Alkaid · 摇光
 
-DeepSeek Harness（DSH Desktop）的**双模式作业插件**：授权渗透编排，与 CTF 解题模式。
-一套内核，两个模式——渗透模式面向客户授权的范围，CTF 模式面向比赛的记分板。
+DeepSeek Harness（DSH Desktop）的 **CTF 解题模式插件**：以事实—意图图为一套内核，
+面向比赛的记分板、容器槽位与交旗纪律。
 
 > ⚠️ 仅限获得明确授权的安全测试、红队评估、CTF 与自有靶场。使用者自行确认授权边界。
 > 项目不对未授权使用承担任何责任。
@@ -70,23 +70,26 @@ Alkaid 不是另一个"会跑命令的助手"，而是一个**编排层**：它�
   同一意图反复派单未关闭会出现在 `loops` 里。
 - **覆盖度是算出来的**：资产在作业内登记，事实锚定到资产，板子直接给出"已触达/已登记"与未测清单。
   分母不会因为回忆而膨胀。
-- **边界就是操作员那四条**：L0 只读 / L1 自建对象与无害探针自动放行，L2 改真实状态需操作员批准的计划（派单带 `l2_authorized`），L3（DoS、爆破、批量导出、后门、webshell、改配置、DROP）永久禁止。清单之外不加禁令。
+- **边界**：授权来自 mandate（范围 + 动作），平台主机结构化禁区；改真实状态的动作需要操作员批准的计划（派单带 `l2_authorized`）。L3（DoS、爆破、批量导出、持久化、webshell、改目标配置、DROP）永久禁止。
 - **活着的只有一个答案**：`counts.active` 数的是**活着的子会话**（和宿主 8 个上限竞争的那个数），`counts.by_status` 是 assignment 状态，两者不再混用；派单超出上限会先拒绝并点名；`alkaid_kill` 立刻关会话，此后的迟到报告标 `late`，只收事实、不改状态、不抢回意图。
 - **个体可死，工作不断**：brief 落盘，交接快照由 `alkaid_handover` 写入，继任者按 `resume_of` 接手前一次的
   brief 与最后一份报告。
 - **收尾而非掐断**：时间盒到点用 `alkaid_wrapup` 先暂停再要求工兵写回观察；被中断的尝试仍有产出。
 
-## 两个模式
+## CTF 模式
 
-| | 渗透模式 | CTF 模式 |
-|---|---|---|
-| 面向 | 客户授权的资产与范围 | 比赛题目与记分板 |
-| 编排单位 | 意图（子目标） | 题目实体（方向、分值、解出数、附件、靶机、状态）；一次 `intake` 派单可批量登记全平台题单 |
-| 边界 | mandate 逐条校验客户范围 | mandate 覆盖全部目标与动作；外加平台自身的配额、场次与节流 |
-| 语料 | 人类维护的只读教条 | 比赛纪律、六步循环、手法库、死路库、九篇分类型打法、平台事实 |
-| 收口 | 事实 + 证据 + 覆盖度（报告按需，需操作员批准） | 事实 + 逐字证据 + 交旗台账 + **每题一篇 wp**（`wp/chNNN.md`，从图生成） |
+| 维度 | 做法 |
+|---|---|
+| 面向 | 比赛题目与记分板 |
+| 编排单位 | 题目实体（方向、分值、解出数、附件、靶机、状态）；一次 `intake` 派单可批量登记全平台题单 |
+| 边界 | mandate 覆盖全部目标与动作；外加平台自身的配额、场次与节流，平台主机结构化禁区 |
+| 语料 | 比赛纪律、六步循环、手法库、死路库、九篇分类型打法、平台事实；**Des-CTF-Knowledge 原理库**（2511 个机制节点 / 76 族 / 13165 条关系） |
+| 收口 | 事实 + 逐字证据 + 交旗台账 + **每题一篇 wp**（`wp/chNNN.md`，从图生成） |
 
-两个模式共用同一张图、同一套授权与执行审计、同一套派工与收口；差别只在语料、工具面与规则。
+**知识检索**：`ctf_kb` 同时检索原理库与本地语料，返回两类命中。`scope:"principles"` 专搜
+Des-CTF-Knowledge（按机制、条件、信号，返回节点），`read` 读完整五段式节点，`related` 沿
+prerequisite / causal / variant / specializes 关系扩展；`scope:"own"|"kb"|"all"` 检索自有教条与本地题解库。
+也可以用 `ctf_tool({ tool:"principle", args:["search|<query>"] })`。
 
 ## 工具面
 
@@ -101,8 +104,8 @@ Alkaid 不是另一个"会跑命令的助手"，而是一个**编排层**：它�
 **工兵**（12 个，含时钟）：`alkaid_worker_report` `alkaid_evidence_add` `alkaid_asset` `alkaid_exec_start` `alkaid_exec_output`
 `alkaid_exec_stop` `alkaid_run` `alkaid_recall` `alkaid_doctrine`，外加宿主注入的文件与检索工具。
 
-**CTF 模式追加 12 个**：`ctf_init` `ctf_clock` `ctf_challenge` `ctf_flag` `ctf_seat` `ctf_slot` `ctf_team` `ctf_writeup` `ctf_browser` `ctf_kb`
-`ctf_tool` `ctf_dict`；CTF 工兵追加 3 个。
+**CTF 工具 12 个**：`ctf_init` `ctf_clock` `ctf_challenge` `ctf_flag` `ctf_seat` `ctf_slot` `ctf_team` `ctf_writeup` `ctf_browser` `ctf_kb`
+`ctf_tool` `ctf_dict`；工兵追加 `ctf_kb` `ctf_dict` `ctf_tool` `ctf_browser` 4 个。
 
 ## 装与用
 
@@ -112,10 +115,7 @@ cd dsh-Alkaid && npm install && npm run build
 dsh plugin --profile desktop add "D:\path\to\dsh-Alkaid"
 ```
 
-重启后预设选择器出现「Alkaid 渗透模式」与「Alkaid CTF 模式」。
-
-**渗透**：新建任务 → 选预设 → 一句话说清目标、授权与范围。默认 `strength: read` 只够侦察，
-需要利用或写入时在开局说明。页签「Alkaid」提供图谱、前沿、工兵、证据、报告五个只读视图。
+重启后预设选择器出现「Alkaid CTF 模式」（工兵预设 `alkaid-ctf-worker` 内用）。
 
 **CTF**：新建任务 → 选预设 → 给它赛事信息。开局 `ctf_init` 建赛事（可登记场次窗口），
 逐题 `ctf_challenge` 登记，然后一题一工兵推进；交旗走 `ctf_flag`，建议先演练再上平台。
@@ -150,7 +150,7 @@ dsh plugin --profile desktop add "D:\path\to\dsh-Alkaid"
 | [docs/ctf-mode-design.md](docs/ctf-mode-design.md) | CTF 模式的域模型、工具面、知识层与自动化边界 |
 | [docs/known-limits.md](docs/known-limits.md) | 已知边界、常见问题、环境要求 |
 
-测试：`npm run verify`（类型 + 构建 + 合并 patch + 全部单元/集成测试）。当前版本 **0.25.3**。
+测试：`npm run verify`（类型 + 构建 + 合并 patch + 全部单元/集成测试）。当前版本 **0.26.0**。
 
 ## License
 

@@ -144,7 +144,7 @@ describe('commander tools are wired end to end', () => {
     expect(assignment.template).toBe('grunt')
     expect(assignment.deadline_at).not.toBeNull()
     expect(prompts).toHaveLength(1)
-    expect(prompts[0]?.preset).toBe('alkaid-worker')
+    expect(prompts[0]?.preset).toBe('alkaid-ctf-worker')
     expect(prompts[0]?.prompt).toContain('BRIEF TEMPLATE: grunt')
     expect(prompts[0]?.prompt).toContain('nmap -sV')
     expect(prompts[0]?.prompt).toContain('Hard stop:')
@@ -411,7 +411,7 @@ describe('report work is requestable, with the operator in the loop', () => {
       brief: reportBrief
     })
     expect(dispatched.assignment.id).toMatch(/^a\d{3,}$/)
-    expect(prompts.at(-1)?.preset).toBe('alkaid-worker')
+    expect(prompts.at(-1)?.preset).toBe('alkaid-ctf-worker')
   })
 
   it('refuses when the operator declines, and says the approval was the gate', async () => {

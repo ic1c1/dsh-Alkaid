@@ -1,10 +1,9 @@
 /**
  * CTF mode protocol sections.
  *
- * Deliberately short. The penetration commander carries 27 rules because every one of them
- * was paid for by a production incident, and a competition is not that: a CTF has no
- * authorisation boundary, no client, no report. What it does have is a clock, a scoreboard,
- * and a flag that either reproduces in your own output or it does not.
+ * Deliberately short. A CTF has no authorisation boundary, no client, no report. What it does
+ * have is a clock, a scoreboard, and a flag that either reproduces in your own output or it
+ * does not.
  *
  * So this is one screen of discipline plus pointers to the corpus. Deeper material is
  * retrieved on demand with \`ctf_kb\` — never preloaded, because a 3000-token writeup read "to
@@ -282,9 +281,7 @@ Three attempts spent on three readings of a statement is what happens when nobod
 ## Every solve ends with a writeup
 
 A CTF result without a writeup is unfinished work — the reference package treats it as a
-deliverable, and so does this one. Note the difference from the penetration mode: there a written
-report is a distraction from the engagement and needs the operator's approval; here it is the
-product.
+deliverable, and so does this one. Here the writeup is the product, not a distraction.
 
 - When a challenge is solved, call \`ctf_writeup({ challenge_id })\` **before the context that solved
   it is gone**. It is generated from the graph, costs no tokens, and cannot misremember.
@@ -295,10 +292,23 @@ product.
 - Facts carry \`challenge_id\` (stamped from the intent, or passed explicitly), which is what makes a
   per-challenge writeup possible at all.
 
-## Knowledge
+## Knowledge: two layers, one call
 
-\`ctf_kb\` searches our own method library and the local writeup collection and returns hit
-lines. Use it before improvising:
+\`ctf_kb\` searches two things and returns both:
+
+- **Des-CTF-Knowledge** (2511 mechanism nodes, 76 families): principle-first. Each node answers
+  "under which conditions does this mechanism hold, how does it work, what signal proves it, when
+  does it NOT apply". This is the layer for a technique whose name you do not know yet — search
+  the condition or the observed signal, not a challenge name. Use
+  \`ctf_kb({ query:"...", scope:"principles" })\` to search only it,
+  \`ctf_kb({ query:"", scope:"principles", read:"principle-NNNN" })\` to read one full node with its
+  relations, and \`related\` to walk prerequisite / causal / variant / specializes edges. Check
+  the node's conditions against what you actually observed before trying anything: a mechanism
+  that does not apply is a dead end avoided.
+- **our doctrine corpus + the local writeup collection**: method library, dead-end library,
+  per-category playbooks and worked cases. \`scope:"own"\` or \`"kb"\`.
+
+Use them before improvising:
 
 - a technique you half-remember → search the trigger condition, not the challenge name;
 - a route that feels blocked → search the dead-end library first, it may already be paid for;
@@ -322,8 +332,10 @@ You solve ONE challenge. The lead has already decided it is worth your time.
 
 - Work inside the evidence directory the brief names. Do not touch other challenges, the
   corpora, or the graph outside your own reports.
-- Grep before guessing: \`ctf_kb\` for techniques and dead ends, \`ctf_dict\` for wordlists,
-  \`ctf_tool\` for the bundled helpers (decode / triage / exp / lab / pcap / rsa / ida).
+- Grep before guessing: \`ctf_kb\` for techniques and dead ends (its \`scope:"principles"\` is the
+  Des-CTF-Knowledge mechanism layer: search conditions and signals, then read the node that
+  matches), \`ctf_dict\` for wordlists, \`ctf_tool\` for the bundled helpers (decode / triage / exp /
+  lab / pcap / rsa / ida / principle).
 - A flag counts only when it appears **verbatim** in output you produced. Put the exact
   command and the raw output in the fact's \`doc\`, and the flag itself in the summary.
 - Report the route as well as the result: what you tried, what it returned, what you ruled

@@ -33,7 +33,7 @@ import { Watchdog } from '../runtime/watchdog.js'
 import { rankDocs, type RecallHit } from '../recall/engine.js'
 import { graphDocs, precedentDocs, doctrineDocs, findDoctrine, refreshPrecedent } from '../recall/sources.js'
 import { defaultDoctrineRoot } from './config.js'
-import { renderBriefTemplate } from '../protocol/sections.js'
+import { renderBriefTemplate } from '../protocol/brief-templates.js'
 import type { Intent } from '../graph/types.js'
 import { EvidenceSchema } from '../graph/types.js'
 import { readFileSync } from 'node:fs'
@@ -81,7 +81,7 @@ export interface AlkaidRuntimeOptions {
   progressWakeMs?: number
   /** Working directory used as the cwd for local execution. */
   cwd?: string
-  /** Agent preset for dispatched workers. Default `alkaid-worker`; CTF mode uses `alkaid-ctf-worker`. */
+  /** Agent preset for dispatched workers. Default `alkaid-ctf-worker`. */
   workerPreset?: string
   /** How many live child sessions we allow ourselves. Default 8, matching the host's own cap. */
   maxLiveWorkers?: number
@@ -210,7 +210,7 @@ export class AlkaidRuntime {
     this.dedupeFacts = options.dedupeFacts ?? process.env.ALKAID_DEDUPE_FACTS === '1'
     const envWake = Number(process.env.ALKAID_PROGRESS_WAKE_MS)
     this.workerPreset =
-      typeof options.workerPreset === 'string' && options.workerPreset !== '' ? options.workerPreset : 'alkaid-worker'
+      typeof options.workerPreset === 'string' && options.workerPreset !== '' ? options.workerPreset : 'alkaid-ctf-worker'
     const envMax = Number(process.env.ALKAID_MAX_LIVE_WORKERS)
     this.maxLiveWorkers =
       typeof options.maxLiveWorkers === 'number' && options.maxLiveWorkers > 0

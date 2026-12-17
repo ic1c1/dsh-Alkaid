@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { ctfCorpora, searchKb } from '../../src/host/ctf'
 import { ASSIGNMENT_TEMPLATES } from '../../src/domain/assignment'
-import { renderBriefTemplate } from '../../src/protocol/sections'
+import { renderBriefTemplate } from '../../src/protocol/brief-templates'
 
 // The corpus is the part that makes the mode stronger than a prompt, so its shape is
 // pinned: the six top-level files, one playbook per category, and retrieval that finds them.

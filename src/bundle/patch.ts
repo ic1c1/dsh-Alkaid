@@ -18,9 +18,7 @@
 // cannot silently drift.
 export const BUNDLE_PATCH_SOURCES = [
   './cordis.patch.yml',
-  './presets/alkaid.patch.yml',
-  './presets/alkaid-worker.patch.yml',
-  // CTF mode: same core, different corpus and tool surface (see docs/ctf-mode-design.md).
+  // CTF mode: the only mode this plugin ships (see docs/ctf-mode-design.md).
   './presets/alkaid-ctf.patch.yml',
   './presets/alkaid-ctf-worker.patch.yml'
 ] as const

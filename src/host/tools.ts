@@ -339,9 +339,9 @@ async function allowReportWork(
   what: 'brief' | 'message',
   ctfMode = false
 ): Promise<void> {
-  // The rule this enforces — "do not spend the engagement writing documents instead of doing the
-  // work" — is a penetration-mode rule. A CTF result without a writeup is unfinished work, so the
-  // guard does not apply there; refusing it was the wrong rule in the wrong mode.
+  // This rule ("do not spend the engagement writing documents instead of doing the work") was a
+  // penetration-mode rule; a CTF result without a writeup is unfinished work. The penetration mode
+  // is gone, so the guard is off for everything this plugin now runs.
   if (ctfMode) return
   const verdict = looksLikeReportRequest(text)
   if (!verdict.refused) return
@@ -969,11 +969,11 @@ export function commanderTools(
           mcp_execution:
             'You can SEE the MCP tools and you cannot CALL them: every such call is refused with "alkaid commander may not execute tools". That refusal is not a misconfiguration and retrying it wastes a turn — dispatch a worker for it. Mapping/OSINT (FOFA, Shodan) is the case that matters most: a real engagement called FOFA once, was refused, dropped the idea, and then spent an hour on one hostname instead of its surface.',
           commander_tools:
-            options.ctf === true ? [...COMMANDER_ALL_TOOLS, ...CTF_COMMANDER_TOOL_NAMES] : COMMANDER_ALL_TOOLS,
-          worker_tools: options.ctf === true ? [...WORKER_ALL_TOOLS, ...CTF_WORKER_TOOL_NAMES] : WORKER_ALL_TOOLS,
+            [...COMMANDER_ALL_TOOLS, ...CTF_COMMANDER_TOOL_NAMES],
+          worker_tools: [...WORKER_ALL_TOOLS, ...CTF_WORKER_TOOL_NAMES],
           // A CTF row must not advertise the penetration presets as its only options: the model
           // uses this list to answer "can I spawn something else".
-          presets: options.ctf === true ? ['alkaid-ctf', 'alkaid-ctf-worker'] : ['alkaid', 'alkaid-worker'],
+          presets: ['alkaid-ctf', 'alkaid-ctf-worker'],
           backends,
           version: rt.version,
           root: rt.root,

@@ -14,6 +14,7 @@ import { checkGate, readGate, tripGate, writeGate } from './ctf-submit-gate.js'
 import { acquireLease, leaseOf, readLease, releaseLease, renewLease, writeLease } from './ctf-browser-lease.js'
 import { ENTITY_DIRS, EvidenceSchema } from '../graph/types.js'
 import { CTF_TOOLS, ctfCorpora, ctfToolCommand, listDicts, searchKb } from './ctf.js'
+import { PrincipleKnowledge } from './knowledge.js'
 import { objectSchema, tool, type AgentContext, type RuntimeFactory } from './tools.js'
 
 /**
@@ -27,6 +28,20 @@ import { objectSchema, tool, type AgentContext, type RuntimeFactory } from './to
 
 async function corpora() {
   return ctfCorpora()
+}
+
+/**
+ * Des-CTF-Knowledge: principle-first CTF knowledge, installed with the plugin at
+ * `<plugin>/ctf/knowledge` (or `$ALKAID_CTF_KNOWLEDGE`). One lazy instance per process; the
+ * data files are ~53 MB and are read only on the first query.
+ */
+let knowledgeInstance: PrincipleKnowledge | null | undefined
+function principles(): PrincipleKnowledge | null {
+  if (knowledgeInstance === undefined) {
+    const root = ctfCorpora().knowledge
+    knowledgeInstance = root === null ? null : new PrincipleKnowledge(root)
+  }
+  return knowledgeInstance !== null && knowledgeInstance.present ? knowledgeInstance : null
 }
 
 /**
@@ -730,32 +745,93 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
       objectSchema(
         {
           query: { type: 'string' },
-          scope: { type: 'string', enum: ['all', 'own', 'kb'] },
-          limit: { type: 'number', description: 'Max hit lines (default 40).' }
+          scope: { type: 'string', enum: ['all', 'own', 'kb', 'principles'], description: 'own = doctrine corpus; kb = local writeup collection; principles = Des-CTF-Knowledge mechanism nodes (search/index, or read/related a node); all = everything.' },
+          limit: { type: 'number', description: 'Max results (default 8 for principles, 40 for corpus hits).' },
+          family: { type: 'string', description: 'Filter principle search to a family, e.g. crypto.lattice, binary.heap, web.' },
+          read: { type: 'string', description: 'Principle node id (principle-NNNN): return the five-section node with its related nodes.' },
+          related: { type: 'string', description: 'Principle node id: return its typed relations (prerequisite / causal / variant / specializes).' },
+          relation: { type: 'string', description: 'With related: filter by relation type (prerequisite | causal | variant | specializes).' }
         },
         ['query']
       ),
       async (args: Record<string, unknown>) => {
         const roots = await corpora()
-        const scope = args.scope === 'own' || args.scope === 'kb' ? args.scope : 'all'
+        const scope = args.scope === 'own' || args.scope === 'kb' || args.scope === 'principles' ? args.scope : 'all'
+        // Des-CTF-Knowledge: principle-first retrieval (field-aware lexical index + typed graph).
+        // scope:"principles" searches only this; the default also includes it alongside the corpus.
+        const kn = principles()
+        const family = typeof args.family === 'string' ? args.family : undefined
+        const limit = Math.min(typeof args.limit === 'number' ? args.limit : 8, 20)
+        if (scope === 'principles') {
+          if (kn === null) {
+            throw new Error('Des-CTF-Knowledge is not installed (expected at <plugin>/ctf/knowledge or $ALKAID_CTF_KNOWLEDGE)')
+          }
+          if (typeof args.read === 'string' && args.read !== '') {
+            const node = kn.read(args.read)
+            if (node === null) throw new Error(`no principle node ${args.read}`)
+            return {
+              node,
+              related: kn.related(args.read, { relationType: typeof args.relation === 'string' ? args.relation : undefined, limit: 8 })
+            }
+          }
+          if (typeof args.related === 'string' && args.related !== '') {
+            return {
+              node_id: args.related,
+              related: kn.related(args.related, { relationType: typeof args.relation === 'string' ? args.relation : undefined, limit })
+            }
+          }
+          const hits = kn.search(String(args.query ?? ''), { family, limit })
+          // Des-CTF-Knowledge is worded in Chinese mechanism language with family qualifiers
+          // (binary.heap, web.sqli, crypto.lattice …): an English token like "tcache" has no index
+          // entry, so a miss is a statement about the query. Say so and show the families that
+          // exist, so the next query is the right shape.
+          const familyHints = family === undefined
+            ? kn.families().map((f) => f.family).filter((f) => /heap|stack|sqli|ssrf|oracle|lattice|random/i.test(f))
+            : []
+          return {
+            scope,
+            principles: hits,
+            health: kn.health(),
+            hint: hits.length > 0
+              ? 'read one node with ctf_kb({ query:"", scope:"principles", read:"<node_id>" }), then follow related'
+              : 'search the mechanism, condition or observed signal, not a challenge name',
+            ...(hits.length === 0 ? { no_hits_hint: 'no hit in Des-CTF-Knowledge — the corpus is Chinese-mechanism-worded with family qualifiers (e.g. binary.heap, web.sqli, crypto.lattice, crypto.oracle). Try a Chinese condition phrase or a family; scope:"all" also searches the own doctrine and local writeup corpus' } : {}),
+            families_hint: familyHints.length > 0 ? familyHints : undefined
+          }
+        }
+        if (kn !== null && (typeof args.read === 'string' && args.read !== '' || typeof args.related === 'string' && args.related !== '')) {
+          const nodeId = typeof args.read === 'string' ? args.read : String(args.related)
+          const node = kn.read(nodeId)
+          if (node === null) throw new Error(`no principle node ${nodeId}`)
+          return { node, related: kn.related(nodeId, { relationType: typeof args.relation === 'string' ? args.relation : undefined, limit: 8 }) }
+        }
         const dirs =
           scope === 'own' ? [roots.doctrine] : scope === 'kb' ? [roots.kb] : [roots.doctrine, roots.kb]
         const result = searchKb(dirs, String(args.query), { limit: typeof args.limit === 'number' ? args.limit : 40 })
+        // Des-CTF-Knowledge runs alongside the corpus: mechanism nodes give conditions and signals,
+        // the corpus gives concrete cases. Both are returned so one call answers "is there a principle"
+        // and "is there a worked example".
+        const knHits = kn === null ? [] : kn.search(String(args.query ?? ''), { family, limit: Math.min(limit, 12) })
         // A corpus search that returns nothing usually means the query was wrong, not that the
         // technique is unknown: a live run searched the competition's name and concluded "no
         // reference exists".
         const queryLooksLikeEvent = /(杯|赛|ctf|20\d\d|round|qual|final)/i.test(String(args.query))
         return {
+          scope,
           hits: result.hits,
           scanned_files: result.scanned,
           truncated: result.truncated,
-          available: { own: true, kb: roots.kb !== null },
+          available: { own: true, kb: roots.kb !== null, principles: kn !== null, families: kn === null ? 0 : kn.families().length },
+          principles: knHits,
           ...(result.hits.length === 0
             ? {
                 no_hits_hint:
                   'no hits — search for the TECHNIQUE (tcache, SSTI, IDAT, PKCS#1, canary, padding oracle), not the competition or challenge name; ' +
                   'the corpus is indexed by method, and a miss is a statement about the query.'
               }
+            : {}),
+          ...(knHits.length > 0
+            ? { principle_hint: 'principle hits carry the mechanism, conditions and signals; read one with ctf_kb({ query:"", scope:"principles", read:"<node_id>" })' }
             : {}),
           ...(queryLooksLikeEvent && result.hits.length === 0
             ? { query_hint: 'that query looks like an event name; try the mechanism instead of the event' }

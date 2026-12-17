@@ -38,9 +38,7 @@ describe('bundle manifest', () => {
     expect(ids).toEqual([
       'alkaid-host',
       'alkaid-web',
-      'preset-alkaid',
-      'preset-alkaid-worker',
-      // The CTF workbench is a second MODE of the same core, not a second plugin.
+      // CTF mode is the only mode this plugin ships.
       'preset-alkaid-ctf',
       'preset-alkaid-ctf-worker'
     ])

@@ -25,17 +25,17 @@ const presetPlugins = (rel: string): Row[] => {
 const ids = (rs: Row[]) => new Set(rs.map((r) => r.id).filter(Boolean) as string[])
 const names = (rs: Row[]) => rs.map((r) => r.name ?? '').join('\n')
 
-const EXEC_ROW_IDS = ['tool-bash', 'tool-pwsh', 'tool-fs', 'tool-fs-search', 'tool-web', 'tool-subagent', 'tool-mcp']
-const EXEC_PKGS = ['dsh-tool-bash', 'dsh-tool-pwsh', 'dsh-tool-fs', 'dsh-tool-web', 'dsh-scanner-tools', 'dsh-mcp-client']
+const EXEC_ROW_IDS = ['tool-bash', 'tool-pwsh', 'tool-fs', 'tool-fs-search', 'tool-subagent', 'tool-mcp']
+const EXEC_PKGS = ['dsh-tool-bash', 'dsh-tool-pwsh', 'dsh-tool-fs', 'dsh-scanner-tools', 'dsh-mcp-client']
 
 describe('P2 preset composition isolation', () => {
-  const commander = presetPlugins('presets/alkaid.patch.yml')
-  const worker = presetPlugins('presets/alkaid-worker.patch.yml')
+  const commander = presetPlugins('presets/alkaid-ctf.patch.yml')
+  const worker = presetPlugins('presets/alkaid-ctf-worker.patch.yml')
   const cIds = ids(commander)
   const wIds = ids(worker)
 
   it('declares the Alkaid commander preset with the alkaid control row', () => {
-    const declared = rows('presets/alkaid.patch.yml').find((r) => r.config?.id === 'alkaid')
+    const declared = rows('presets/alkaid-ctf.patch.yml').find((r) => r.config?.id === 'alkaid-ctf')
     expect(declared?.name).toBe('@deepseek-ai/dsh-agent-preset')
     expect(String(declared?.config?.name)).toContain('Alkaid')
     expect(cIds.has('alkaid-commander')).toBe(true)
@@ -84,7 +84,7 @@ describe('CTF presets', () => {
   })
 
   it('still mounts no shell and no delegation on any worker', () => {
-    for (const file of ['alkaid-worker.patch.yml', 'alkaid-ctf-worker.patch.yml']) {
+    for (const file of ['alkaid-ctf-worker.patch.yml']) {
       const preset = read(file)
       expect(preset, file).not.toMatch(/dsh-tool-(bash|pwsh)/)
       expect(preset, file).not.toContain("'@deepseek-ai/dsh-tool-subagent'")
@@ -101,34 +101,18 @@ describe('CTF presets', () => {
 
 describe('worker execution discipline', () => {
   it('tells workers to poll long commands instead of blocking on alkaid_run', async () => {
-    const { WORKER_PROTOCOL_SECTION } = await import('../../src/protocol/sections')
     const { CTF_WORKER_SECTION } = await import('../../src/protocol/ctf')
-    for (const text of [WORKER_PROTOCOL_SECTION, CTF_WORKER_SECTION]) {
-      expect(text).toMatch(/alkaid_exec_start/)
-      expect(text).toMatch(/30 seconds|~30 seconds/)
-      expect(text).toMatch(/alkaid_run/)
-    }
-  })
-
-  it('numbers the commander rules without gaps or duplicates', async () => {
-    const { COMMANDER_PROTOCOL_SECTION } = await import('../../src/protocol/sections')
-    // The section opens with a short numbered surface list, then the rules; only the second
-    // run is the rule set, so the sequence is checked after its restart at 1.
-    const all = [...COMMANDER_PROTOCOL_SECTION.matchAll(/^(\d+)\. /gm)].map((m) => Number(m[1]))
-    const start = all.lastIndexOf(1)
-    const rules = all.slice(start)
-    expect(rules).toEqual(Array.from({ length: rules.length }, (_, i) => i + 1))
+    expect(CTF_WORKER_SECTION).toMatch(/alkaid_exec_start/)
+    expect(CTF_WORKER_SECTION).toMatch(/30 seconds|~30 seconds/)
+    expect(CTF_WORKER_SECTION).toMatch(/alkaid_run/)
   })
 })
 
 describe('two rules the practice run paid for', () => {
-  it('forbids asking for secrets, in both commander doctrines', async () => {
-    const { COMMANDER_PROTOCOL_SECTION } = await import('../../src/protocol/sections')
+  it('forbids asking for secrets, in the commander doctrine', async () => {
     const { CTF_COMMANDER_SECTION } = await import('../../src/protocol/ctf')
-    for (const text of [COMMANDER_PROTOCOL_SECTION, CTF_COMMANDER_SECTION]) {
-      expect(text).toMatch(/never ask the operator to paste/i)
-      expect(text).toMatch(/log in/i)
-    }
+    expect(CTF_COMMANDER_SECTION).toMatch(/never ask the operator to paste/i)
+    expect(CTF_COMMANDER_SECTION).toMatch(/log in/i)
   })
 
   it('names the tools the loop must use, instead of leaving them on a menu', async () => {
