@@ -176,34 +176,6 @@ describe('the CTF worker preset is actually spawned in CTF mode', () => {
   })
 })
 
-describe('the brief tells the worker where the line is', () => {
-  it('says L2 is not approved, and what to report instead', () => {
-    const brief = renderWorkerBrief({
-      assignmentId: 'a1',
-      intentId: 'i1',
-      description: 'prove the upload',
-      brief: 'upload a probe',
-      mandateId: 'md1'
-    })
-    expect(brief).toMatch(/Real-state change \(L2\) is NOT approved/)
-    expect(brief).toMatch(/target \/ action \/ expected impact \/ rollback/)
-    expect(brief).toMatch(/DoS or stress testing, brute force/)
-  })
-
-  it('says L2 is approved when the dispatch carried the operator\'s plan', () => {
-    const brief = renderWorkerBrief({
-      assignmentId: 'a1',
-      intentId: 'i1',
-      description: 'delete the test object',
-      brief: 'go',
-      mandateId: 'md1',
-      l2Authorized: true
-    })
-    expect(brief).toMatch(/Real-state change \(L2\) is approved/)
-    expect(brief).toMatch(/say what you changed and how to undo it/)
-  })
-})
-
 describe('two ways a turn gets lost, both now in writing', () => {
   it('warns both doctrines about the JSON quote trap', async () => {
     // A finished analysis was lost because a doc string contained a table row with a raw double

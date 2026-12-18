@@ -51,7 +51,7 @@ export interface AddIntentInput {
   to?: string | null
   confirm?: boolean
   approved?: boolean
-  backend?: 'local' | 'kali'
+  backend?: 'local'
   stop_condition?: string | null
   /** Optional playbook layer; see IntentSchema.doc. */
   doc?: string | null

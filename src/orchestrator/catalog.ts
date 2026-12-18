@@ -17,7 +17,6 @@ export const COMMANDER_TOOL_NAMES = [
   'alkaid_verify',
   'alkaid_effect_resolve',
   'alkaid_capabilities',
-  'alkaid_tighten',
   // Third documentation layer: read one fact/intent body on demand. Read-only,
   // touches nothing but `.alkaid/`, and grants no execution capability.
   'alkaid_doc',

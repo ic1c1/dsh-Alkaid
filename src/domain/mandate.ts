@@ -2,7 +2,7 @@
 // mandate; an existing mandate is never mutated.
 import { z } from 'zod'
 
-export const BACKENDS = ['local', 'kali'] as const
+export const BACKENDS = ['local'] as const
 export type Backend = (typeof BACKENDS)[number]
 
 export const MANDATE_STRENGTHS = ['read', 'confirm', 'write', 'exploit'] as const

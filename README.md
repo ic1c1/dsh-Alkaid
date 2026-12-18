@@ -1,26 +1,24 @@
 # dsh-Alkaid · 摇光
 
-DeepSeek Harness（DSH Desktop）的 **CTF 解题模式插件**：以事实—意图图为一套内核，
-面向比赛的记分板、容器槽位与交旗纪律。
+DeepSeek Harness（DSH Desktop）的 **CTF 竞赛解题插件**：以一个持久的事实—意图图为一套内核，
+面向比赛的记分板、容器槽位、交旗纪律和赛后题解。
 
-> ⚠️ 仅限获得明确授权的安全测试、红队评估、CTF 与自有靶场。使用者自行确认授权边界。
-> 项目不对未授权使用承担任何责任。
-
----
+> 使用范围：比赛提供给你的题目，以及你自己的靶场。比赛平台本身——记分板、提交 API、实例管理器、
+> 其他队伍——按设计不可触碰，这条不是建议，是执行层的结构拒绝。
 
 ## 它是什么
 
-Alkaid 不是另一个"会跑命令的助手"，而是一个**编排层**：它把一次长期作业拆成可回溯的
-事实与意图，把执行交给可替换的工兵，把边界写进授权，把上下文留给判断。
+Alkaid 不是"会跑命令的助手"，而是一个**编排层**：它把一次比赛拆成可回溯的事实与意图，
+把执行交给可替换的工兵，把"还剩什么"变成一次查询，把上下文留给判断。
 
-它解决的问题很具体：当任务持续数小时、目标几十个、步骤上百步时，模型的三样东西会先耗尽——
-**记忆、注意力、以及它对自己的约束力**。Alkaid 把这三件事从模型的肩膀上卸下来：
+它解决的问题很具体：一场比赛持续几小时、题目几十道时，模型的三样东西会先耗尽——
+**记忆、注意力、对自己的约束力**。Alkaid 把这三件事从模型肩上卸下来：
 
 | 模型不再负责 | 改由 | 具体机制 |
 |---|---|---|
 | 记住做过什么 | 落盘的事实—意图图 | 每次观测成为不可变事实，每次计划成为引用事实的意图 |
-| 约束自己不越界 | 授权凭证 + 执行前校验 | 命令先解析目标与动作类别，再逐条比对 mandate |
-| 判断何时该继续跑 | 宿主事件 | 工兵结束才唤醒指挥官，没有轮询、没有定时器 |
+| 记住还剩什么 | 赛事板（challenge 实体） | 题干、方向、分值、解出数、状态、额度都是可统计的字段 |
+| 判断什么时候该停 | 交旗闸与时间盒 | 尝试档位强制停顿、限速闸、watchdog 超时 pause |
 
 于是模型剩下的工作只有一件：**看局面、下判断、换路子**。
 
@@ -28,84 +26,106 @@ Alkaid 不是另一个"会跑命令的助手"，而是一个**编排层**：它�
 
 ### 一、事实与意图
 
-一次作业的全部状态在 `.alkaid/`：事实（不可变的观测）、意图（由事实派生的下一步）、
-工兵（执行意图的临时身体）、证据、报告、资产、约束。
+一次比赛的全部状态在交战目录下的 `.alkaid/`：事实（不可变的观测）、意图（由事实派生的下一步）、
+工兵（执行意图的临时身体）、派单、报告、证据、题目、提交、约束。
 
-- 事实只增不改。两个探针看到同一行 banner，是两条事实——第二次探测本身就是信息。
-- 意图必须引用已存在的事实，因此"为什么做这一步"始终可回答。
-- 长内容分三层：`title` / `summary` 进板子，`doc`（原始输出、完整 payload、推理过程）
-  只在被点名时读取。**注意力是最贵的资源，不拿它装档案。**
+- 事实只增不改：两个探针看到同一行输出，是两条事实。意图必须引用已存在的事实，且带
+  `challenge_id`——所以"为什么做这一步"可回答，同一道题换个说法重试也仍记在同一题上。
+- 长内容分三层：`title` / `summary` 进板子，`doc`（原始输出、完整 payload、确切命令）只在被点名时读取。
+  **注意力是最贵的资源，不拿它装档案。**
 
-### 二、授权与执行
-
-授权是凭证，不是语气。每次执行前：
-
-```
-命令行 → 解析目标端点 + 判定动作类别 → 比对 mandate 的动作与范围 → 通过后记录 → 执行
-```
-
-- 动作类别由命令的实际形状判定：本地处理（解析、脚本、grep）不算动作；读语义请求按读取执行；
-  路径明确表示状态变更（销毁、上传、更新）或方法为 PUT/PATCH/DELETE 时才要求写入授权；
-  提交凭据属凭据类；认证页面的读取与认证提交是两件事。
-- 范围只可收紧。放宽由 `alkaid_tighten` 发起，且必须经过操作员在宿主里的批准。
-- 越界不是"模型自律失败"，而是宿主拒绝并且留下记录。
-
-### 三、指挥与执行分离
+### 二、指挥官与工兵
 
 两个角色在组合层面互斥，不靠提示词约束：
 
 | 角色 | 有 | 没有 |
 |---|---|---|
-| 指挥官 | 图、授权、派单、审批、收口 | 任何执行工具（无 shell、无浏览器、无 MCP 执行面） |
-| 工兵 | 执行、报告、证据 | 任何控制工具（不能创造意图、不能派单、不能改范围） |
+| 指挥官 | 图、赛事板、派单、复核、交旗判定、题解生成 | 任何执行工具：无 shell、无浏览器驱动、无 `mcp__*`、`cua_*` 被明确拒绝 |
+| 工兵 | 执行、报告、证据、执行审计 | 任何控制工具：不能造意图、不能派单、不能再派子代理 |
 
-工兵不挂裸 shell：所有命令经 `alkaid_run` 与 `alkaid_exec_*`，因此每条命令都被分类、校验、
-记录。出问题只需要查一个地方。
+- 指挥官的执行面是空的：`bash / pwsh / read / write / glob / grep / web_fetch / subagent / mcp__* /
+  cua_*` 全在 `isExecutionTool` 拒绝集合里，运行时 guard 还会再拦一次。
+- 工兵不挂裸 shell（命令只经 `alkaid_run` 与 `alkaid_exec_*`，每条都被分类、比对 mandate、留记录），
+  也不挂 `ask_user` 与派生子代理的工具——"再派一个兵"在结构上不存在。
 
-### 四、收口
+### 三、赛事板
 
-- **报告按需**：作业进行中不产出文档；需要报告时由操作员决定，指挥官只给带证据编号的结论。
-- **否定结论必须带覆盖**：事实可声明 `coverage`（试过什么、对照是什么）；
-  缺覆盖的否定会在报告里被点名。错误的结论用 `supersedes` 显式取代，板子标记它；
-  同一意图反复派单未关闭会出现在 `loops` 里。
-- **覆盖度是算出来的**：资产在作业内登记，事实锚定到资产，板子直接给出"已触达/已登记"与未测清单。
-  分母不会因为回忆而膨胀。
-- **边界**：授权来自 mandate（范围 + 动作），平台主机结构化禁区；改真实状态的动作需要操作员批准的计划（派单带 `l2_authorized`）。L3（DoS、爆破、批量导出、持久化、webshell、改目标配置、DROP）永久禁止。
-- **活着的只有一个答案**：`counts.active` 数的是**活着的子会话**（和宿主 8 个上限竞争的那个数），`counts.by_status` 是 assignment 状态，两者不再混用；派单超出上限会先拒绝并点名；`alkaid_kill` 立刻关会话，此后的迟到报告标 `late`，只收事实、不改状态、不抢回意图。
-- **个体可死，工作不断**：brief 落盘，交接快照由 `alkaid_handover` 写入，继任者按 `resume_of` 接手前一次的
-  brief 与最后一份报告。
-- **收尾而非掐断**：时间盒到点用 `alkaid_wrapup` 先暂停再要求工兵写回观察；被中断的尝试仍有产出。
+题目是**实体**，不是事实：事实不可变，而题目有状态机（`open → solving → solved / blocked / dropped`）
+和分值，需要就地更新与统计。
 
-## CTF 模式
+```
+ctf_challenge 登记：标题（平台原样，即身份）、方向、分值、解出数、公告 flag 格式、附件、靶机、尝试额度
+alkaid_board  每轮读：状态分布 / 已得分 / 还挂着的题 / 剩余额度 / 题解缺口 / 活着的子会话数
+ctf_seat      排下一刀：score = 分值 × 一血权重 ÷ 预计耗时，出 A 线（脚速）与 B 线（0 解且不便宜）
+```
 
-| 维度 | 做法 |
+- `ctf_challenge` 支持 `challenges: [...]` 批量登记，一次录完平台题单；"还剩什么"永远是查询。
+- `ctf_seat` 是纯本地算术，不碰平台；已解、已弃、队友名下的题进 `skipped` 并给原因。
+
+### 四、交旗闸
+
+`ctf_flag` 是唯一把"一串字符"变成"一条成绩"的入口。它先做检查，再记账：
+
+| 检查 | 内容 |
 |---|---|
-| 面向 | 比赛题目与记分板 |
-| 编排单位 | 题目实体（方向、分值、解出数、附件、靶机、状态）；一次 `intake` 派单可批量登记全平台题单 |
-| 边界 | mandate 覆盖全部目标与动作；外加平台自身的配额、场次与节流，平台主机结构化禁区 |
-| 语料 | 比赛纪律、六步循环、手法库、死路库、九篇分类型打法、平台事实；**Des-CTF-Knowledge 原理库**（2511 个机制节点 / 76 族 / 13165 条关系） |
-| 收口 | 事实 + 逐字证据 + 交旗台账 + **每题一篇 wp**（`wp/chNNN.md`，从图生成） |
+| 形状 | 长度、字符集、公告前缀、占位符气味（`flag{...}` / `xxxx` / `TODO`） |
+| 逐字命中 | 这串字符必须出现在**我们自己产出**的事实、证据或 `doc` 里 |
+| 额度 | 题面登记的 `attempt_limit`、平台回报的 `attempts_remaining`，以及"只剩最后一次"时的 `reproduced` 要求 |
+| 限速闸 | 两次发送最小间隔、单题一小时内上限、平台返回 429/5xx/限流措辞时整场熔断 |
+| 档位 | 第 40 / 120 / 400 次尝试是**强制停顿**，不是封题 |
 
-**知识检索**：`ctf_kb` 同时检索原理库与本地语料，返回两类命中。`scope:"principles"` 专搜
-Des-CTF-Knowledge（按机制、条件、信号，返回节点），`read` 读完整五段式节点，`related` 沿
-prerequisite / causal / variant / specializes 关系扩展；`scope:"own"|"kb"|"all"` 检索自有教条与本地题解库。
-也可以用 `ctf_tool({ tool:"principle", args:["search|<query>"] })`。
+- `dry_run:true` 是演练（只跑闸门，记"未发送"，不花额度）；平台说 accepted 后回填 `verdict:"accepted"`，
+  它成为引用原 flag 的不可变事实，题目自动标为已解。省略 `verdict` 且不演练 = 已发出、判定未知，会照常耗额度。
+- 限速闸在执行层也有一份：任何 `POST/PUT` 到平台 `submit|solve|flag` 路径的命令都会过闸，`ctf_flag` 与工兵的 `curl` 同等对待。
+
+### 五、槽位与浏览器
+
+- **容器槽位是稀缺资源**：`ctf_slot acquire` 之后才开环境，解开或放弃才 `release`；满槽拒绝并列出谁在占；
+  `observe` 登记别人开的实例（平台把它们算进配额），`ctf_team claim` 的题直接拒绝开容器。
+- **浏览器是排他的**：`ctf_browser acquire → renew → release`；Playwright 整场只有一个实例，
+  租约 10 分钟不续自动过期，死掉的工兵不会把队伍锁在门外。
+
+### 六、知识层
+
+`ctf_kb` 一次检索两层，返回命中行或机制节点，而不是整篇：
+
+| 层 | 内容 | 检索方式 |
+|---|---|---|
+| 自有教条 | `ctf/doctrine-ctf`：7 篇常驻（纪律 / 六步循环 / 手法库 / 死路库 / 题型索引 / 工具与路径 / 平台事实）+ 9 篇分方向打法 | `scope:"own"` |
+| 原理库 | Des-CTF-Knowledge：2511 个机制节点、76 族、13165 条类型化关系，节点回答"条件 / 原理 / 证据 / 适用与不适用" | `scope:"principles"`、`read`、`related` |
+| 本地题解集 | `$DSH_HOME/alkaid-ctf-kb`（可选、只读、不随包分发） | `scope:"kb"` |
+
+- `scope:"all"` 同时返回教条与原理命中，`family` 可限定 `binary.heap`、`web.sqli`、`crypto.lattice` 这类族名。
+- `read:"principle-NNNN"` 读完整节点，`related` 沿 prerequisite / causal / variant / specializes 扩展；
+  命令行等价形式是 `ctf_tool({ tool:"principle", args:["search|<query>"] })`。
+
+配套还有 `ctf_dict`（随包字典，17 个文件 / 约 42.8 万行：口令、用户名、路径、参数、payload、
+中间件与密钥、短口令爆破）与 `ctf_tool`（14 个白名单工具，见下）。
+
+### 七、平台禁区
+
+比赛给你的是题目，不是记分板。登记了 `platform` 后，执行层在**mandate 校验之前**先过 `platformGuard`：
+对平台主机的 `scan` / `exploit` / `credential` 类动作、平台管理路径（`/admin`、`/internal`、`/debug`、
+`/actuator`、`/metrics`、`.git`、`.env`、其他队伍数据）的读取、以及非"交旗 / 自己实例管理"的写，一律拒绝；
+合法动作只有读题单、交旗、开关自己的实例、正常登录，**任何 mandate 都解不开它**。
+
+`ctf_init` 不传 `platform` 时，返回里会带 `platform_guard_off`——那时没有任何结构闸，这一点工具自己会说。
 
 ## 工具面
 
-**指挥官 18 个工具**
+指挥官 17 个工具：`alkaid_init` `alkaid_board` `alkaid_reason` `alkaid_spawn` `alkaid_peek`
+`alkaid_msg` `alkaid_kill` `alkaid_wrapup` `alkaid_note` `alkaid_constraint` `alkaid_verify`
+`alkaid_effect_resolve` `alkaid_capabilities` `alkaid_fact` `alkaid_doc` `alkaid_readfile` `alkaid_handover`。
+另有 3 个共享（`alkaid_recall` `alkaid_doctrine` `alkaid_asset`）。
 
-| 分组 | 工具 |
-|---|---|
-| 作业控制 | `alkaid_init` `alkaid_board` `alkaid_reason` `alkaid_spawn` `alkaid_peek` `alkaid_msg` `alkaid_kill` `alkaid_wrapup` |
-| 授权与判断 | `alkaid_tighten` `alkaid_constraint` `alkaid_verify` `alkaid_capabilities` `alkaid_effect_resolve` |
-| 记忆与交接 | `alkaid_fact` `alkaid_doc` `alkaid_readfile` `alkaid_handover` `alkaid_recall` `alkaid_doctrine` `alkaid_asset` `alkaid_note` |
+CTF 工具 12 个：`ctf_init` `ctf_challenge` `ctf_flag` `ctf_clock` `ctf_writeup` `ctf_browser` `ctf_kb`
+`ctf_seat` `ctf_slot` `ctf_team` `ctf_tool` `ctf_dict`。
 
-**工兵**（12 个，含时钟）：`alkaid_worker_report` `alkaid_evidence_add` `alkaid_asset` `alkaid_exec_start` `alkaid_exec_output`
-`alkaid_exec_stop` `alkaid_run` `alkaid_recall` `alkaid_doctrine`，外加宿主注入的文件与检索工具。
+工兵 13 个 = 6 个回报与执行（`alkaid_worker_report` `alkaid_evidence_add` `alkaid_exec_start`
+`alkaid_exec_output` `alkaid_exec_stop` `alkaid_run`）+ 3 个共享 + 4 个 CTF（`ctf_kb` `ctf_dict` `ctf_tool` `ctf_browser`）。
 
-**CTF 工具 12 个**：`ctf_init` `ctf_clock` `ctf_challenge` `ctf_flag` `ctf_seat` `ctf_slot` `ctf_team` `ctf_writeup` `ctf_browser` `ctf_kb`
-`ctf_tool` `ctf_dict`；工兵追加 `ctf_kb` `ctf_dict` `ctf_tool` `ctf_browser` 4 个。
+`ctf_tool` 白名单 14 个：decode / triage / scan / flagcheck / exp / lab / case / ratel / archive /
+ida / pcap / rsa / http / principle——白名单是清单，不是解释器。
 
 ## 装与用
 
@@ -115,43 +135,48 @@ cd dsh-Alkaid && npm install && npm run build
 dsh plugin --profile desktop add "D:\path\to\dsh-Alkaid"
 ```
 
-重启后预设选择器出现「Alkaid CTF 模式」（工兵预设 `alkaid-ctf-worker` 内用）。
+重启后预设选择器出现「Alkaid CTF 模式」；工兵预设 `alkaid-ctf-worker` 是内部预设，普通会话不直接选。
 
-**CTF**：新建任务 → 选预设 → 给它赛事信息。开局 `ctf_init` 建赛事（可登记场次窗口），
-逐题 `ctf_challenge` 登记，然后一题一工兵推进；交旗走 `ctf_flag`，建议先演练再上平台。
+一次比赛的开头大致是这样：
 
-## 边界
+```jsonc
+ctf_init({ competition: "某杯 2026", platform: ["ctf.example.com"], directory: "event-x" })
+ctf_challenge({ challenges: [ { title: "ez_upload", category: "web", points: 500, solves: 0,
+                                flag_format: "flag{...}" }, /* ... */ ] })   // 批量登记
+alkaid_reason({ intents: [ { description: "…", from: ["f001"], challenge_id: "ch001" } ] })
+alkaid_spawn({ intent_id: "i001", mandate_id: "md001", template: "grunt", brief: "…" })
+ctf_flag({ challenge_id: "ch001", flag: "flag{…}", dry_run: true })    // 演练
+ctf_flag({ challenge_id: "ch001", flag: "flag{…}", verdict: "accepted" })
+ctf_writeup({ challenge_id: "ch001" })            // 落盘 <交战>/wp/ch001.md
+```
 
-- 不替代判断：它把执行与记账从模型身上拿走，但目标选择、利用构造、结论仍由模型给出、由你拍板。
-- 不索要凭据：模型不会请你把 Cookie、Token 或口令贴进对话；缺会话时用它已有浏览器，或请你自己登录。
-- 不攻击比赛平台：登记平台主机后，对它的扫描、利用、凭据类动作与平台管理路径的读取在执行前被拒绝，且不可通过放宽授权解除。比赛授权的是题目，不是记分板。
-- 不读平台网页：插件内没有浏览器客户端。需要看平台时由工兵通过环境里已有的浏览器 MCP 读取，
-  再把结果结构化登记。
-- 不做跨作业记忆：默认只读本次作业的图与人类维护的教条，历史作业需显式开启派生索引。
-- 已知限制与环境要求见 [docs/known-limits.md](docs/known-limits.md)。
+## 边界（诚实清单）
 
-## 参考项目
+- **不替代判断**：目标选择、利用构造、结论仍由模型给出、由你拍板；也不会请你把 Cookie 或 Token 贴进对话。
+- **不碰平台**：登记 `platform` 才有结构闸；没登记时工具会明说 `platform_guard_off`。
+- **不做跨交战记忆**：默认只读本次交战的图与人维护的教条，历史交战索引需显式开启。
+- **题解只写图里有的**：`ctf_writeup` 从图生成，缺命令与输出就落进 `gaps`，不会替你编。
+- **一个浏览器、一个租约**；**工兵不能再派工兵**；**额度没记下来就拦不住**。
 
-- [dsh-prism](https://github.com/uf9n1x/dsh-prism)
-- [nvwabase · 女娲基座](https://github.com/N1nEmAn/nvwabase)
-- [sapper-v2](https://github.com/N1nEmAn/sapper-v2)
-- [dsh-pentest](https://github.com/howmp/dsh-pentest)
-- [Cairn](https://github.com/oritera/Cairn)
-- 镜影阁 CTF 工作台
+完整条目与环境要求见 [docs/known-limits.md](docs/known-limits.md)。
 
 ## 文档
 
 | 文档 | 内容 |
 |---|---|
-| [docs/architecture.md](docs/architecture.md) | 模块布局、工具面、事件运行时、CTF 模式 |
-| [docs/data-model.md](docs/data-model.md) | `.alkaid/` 结构、三层文档、死线、交接、记忆来源 |
-| [docs/security.md](docs/security.md) | 授权模型、执行前校验、凭据脱敏 |
-| [docs/usage.md](docs/usage.md) | 上手、恢复、审批、教条与召回、死线、CTF 全流程 |
-| [docs/ctf-mode-design.md](docs/ctf-mode-design.md) | CTF 模式的域模型、工具面、知识层与自动化边界 |
+| [docs/architecture.md](docs/architecture.md) | 模块分层、加载结构、执行链路、知识层、投影与面板 |
+| [docs/data-model.md](docs/data-model.md) | `.alkaid/` 结构、实体字段、三层文档、状态文件、不变量 |
+| [docs/usage.md](docs/usage.md) | 开局、登记、心跳、槽位、浏览器、交旗、题解、知识、环境 |
 | [docs/known-limits.md](docs/known-limits.md) | 已知边界、常见问题、环境要求 |
 
-测试：`npm run verify`（类型 + 构建 + 合并 patch + 全部单元/集成测试）。当前版本 **0.26.2**。
+测试：`npm run verify`（类型 + 构建 + 合并 patch + 全部单元/集成测试）。当前版本 **0.27.0**。
 
-## License
+## License 与出处
 
-MIT，见 [LICENSE](LICENSE)。
+本插件 MIT，见 [LICENSE](LICENSE)。随包数据各自沿用上游许可：`ctf/knowledge` 来自
+Des-CTF-Knowledge（MIT，© 2026 Dest1ny，见 `ctf/knowledge/UPSTREAM-LICENSE`）；`ctf/dicts` 的来源与行数记在
+`ctf/dicts/manifest.json`；`$DSH_HOME/alkaid-ctf-kb` 的第三方题解集**不随包分发**，版权属原作者，仅作本机离线阅读。
+
+参考与致谢：[dsh-prism](https://github.com/uf9n1x/dsh-prism)、[nvwabase · 女娲基座](https://github.com/N1nEmAn/nvwabase)、
+[sapper-v2](https://github.com/N1nEmAn/sapper-v2)、[Cairn](https://github.com/oritera/Cairn)、
+[Des-CTF-Knowledge](https://github.com/Dest1ny-Sec/Des-CTF-Knowledge)、镜影阁 CTF 工作台。

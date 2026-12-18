@@ -144,7 +144,7 @@ export interface BoardView {
   constraints: string
   /**
    * Competition scoreboard, computed from registered challenges. `null` outside CTF mode
-   * (no challenges registered), so the penetration board does not grow a dead field.
+   * (no challenges registered), so the board does not grow a dead field.
    */
   challenges: {
     total: number

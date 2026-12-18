@@ -1,113 +1,234 @@
 # 数据模型（`.alkaid/`）
 
-Alkaid 的全部领域状态落在**会话工作目录**下的 `<cwd>/.alkaid/`，一文件一节点。`AlkaidEngine` 是唯一写入口；UI 与工具读到的都是只读投影。
+一次比赛的全部领域状态落在**交战目录**（默认就是会话工作目录）下的 `.alkaid/`，一文件一节点。
+`AlkaidEngine` 是唯一写入口；UI 与工具读到的都是只读投影。
 
-共享知识库（KB）**不在** `.alkaid/` 内——它必须活得比单次 engagement 更久，见第 5 节。
+语料（教条 / 原理库 / 本地题解集 / 字典）**不在** `.alkaid/` 里——它们必须活得比一次比赛更久，
+位置见 architecture.md §9。
 
 ## 1. 目录结构
 
 ```text
-.alkaid/
-├── project.json          # { id:'proj', schema_version, origin, authorization, goal, status, deadline_at, counters{...} }
-├── handover.json         # 接班快照（单文件，非实体）：{ project_id, frontier[], workers[], notes, updated_at }
-├── facts/{goal,fNNN}.json        # 不可变：{ title, summary, doc|null, evidence[], creator, source_intent, created_at }
-├── intents/iNNN.json             # { description, doc|null, from[], to|null, confirm, approved, claimed_by, backend, stop_condition }
-├── mandates/mNNN.json            # 不可变授权凭证
-├── mandate_revocations/mdNNN.json
-├── assignments/aNNN.json         # { intent_id, mandate_id, backend, brief, template, timebox_ms, deadline_at, worker_session, status, attempts, resume_of }
-├── reports/rNNN.json             # { assignment_id, kind, text, facts[], evidence[] }
-├── events/vNNN.json              # { source, dedupe_key, owner_session, status, filter_reason }
-├── effects/xNNN.json             # Outbox：{ kind, payload, status, attempts, idempotent }
-├── executions/xNNN.json          # { assignment_id, job_ref, command, status, output_cursor, side_effect, result }
-├── hints/  workers/  messages/  evidence/  watchdog/
+<交战>/
+├── .alkaid/
+│   ├── project.json              # { id:'proj', schema_version, origin, authorization, goal, status,
+│   │                             #   deadline_at, counters{...}, competition{...}|null,
+│   │                             #   commander_session, commander_session_at }
+│   ├── handover.json             # 接班快照（单文件）：{ project_id, frontier[], workers[], notes, updated_at }
+│   ├── facts/{goal,fNNN}.json    # 不可变
+│   ├── intents/iNNN.json
+│   ├── mandates/mdNNN.json       # 不可变范围凭证
+│   ├── mandate_revocations/mdNNN.json
+│   ├── assignments/aNNN.json
+│   ├── reports/rNNN.json
+│   ├── events/vNNN.json
+│   ├── effects/xNNN.json         # outbox（外部副作用）
+│   ├── executions/xNNN.json      # 执行记录（命令 / 游标 / 副作用类）
+│   ├── evidence/eNNN.json
+│   ├── challenges/chNNN.json     # 题目实体
+│   ├── submissions/sbNNN.json    # 交旗台账
+│   ├── assets/asNNN.json
+│   ├── constraints/cNNN.json
+│   ├── hints/hNNN.json
+│   ├── messages/mNNN.json
+│   ├── ctf-slots.json            # 容器槽位账本（会过期，不是知识）
+│   ├── ctf-submit-gate.json      # 交旗限速闸状态
+│   └── ctf-browser-lease.json    # 浏览器租约（10 分钟 TTL）
+└── wp/chNNN.md                   # 每篇题解（交付物，可重建）
 ```
 
-## 2. 三层文档（标题 / 摘要 / 正文）
+上表路径都在交战目录内：指挥官没有文件工具，`alkaid_readfile` 只读交战目录内的文件。
 
-每个 fact 与 intent 都可以带三层，**只有前两层进上下文**：
+## 2. 实体字段
 
-| 层 | 字段 | 投影到 board | 读取方式 |
+### 2.1 `project.json`
+
+| 字段 | 说明 |
+|---|---|
+| `origin` | 赛事名（`ctf_init` 的 `competition`） |
+| `authorization` | 来源标注；CTF 下写入 `CTF: <赛事名>` |
+| `goal` | 目标，默认 "solve the challenges" |
+| `status` | `active` / `done` |
+| `deadline_at` | 赛事结束时刻（ISO）；`null` 表示未声明 |
+| `competition` | `{ sessions: [{start,end}], session_end_mode: delete / keep / unknown, grace_seconds, hosts[] }` 或 `null` |
+| `counters` | 各实体自增编号：fact / intent / hint / worker / message / evidence / mandate / assignment / report / event / effect / execution |
+| `commander_session` / `commander_session_at` | 正在指挥的会话与其声明时间（由 `alkaid_init` 写入） |
+| `schema_version` | 旧图由 `domain/migrate.ts` 显式升级后再校验 |
+
+`competition.hosts` 就是 `platformGuard` 的输入：**没有它就没有平台闸**。
+
+### 2.2 事实 `FactSchema`（`facts/`，不可变）
+
+| 字段 | 说明 |
+|---|---|
+| `id` | `goal` 或 `fNNN` |
+| `title` / `summary` | 前两层文档，进板子 |
+| `doc` | 第三层：原始输出、确切命令与 payload；只在 `alkaid_doc` 时读取 |
+| `evidence[]` | 证据 id（`eNNN`） |
+| `assets[]` | 这条观测是在哪些对象上做的（`asNNN`） |
+| `coverage` | 否定结论的覆盖面：试过什么、对照是什么 |
+| `challenge_id` | 这条观测属于哪道题（`chNNN`）——题解能生成全靠它 |
+| `supersedes[]` | 被这条事实更正的旧事实；旧节点保留，板子标 `superseded_by` |
+| `creator` / `source_intent` / `created_at` | 出处与时间 |
+
+不可变是硬约束：同一 id 二次写入被拒绝；更正只能新写一条并声明 `supersedes`。
+
+### 2.3 意图 `IntentSchema`（`intents/`）
+
+| 字段 | 说明 |
+|---|---|
+| `description` | 一步工作，一句话 |
+| `from[]` | 引用的事实 id（必须存在）——"为什么做这一步"的答案 |
+| `to` | 结果事实 id；`null` = 未闭环 |
+| `confirm` / `approved` | 需确认的意图与批准状态（CTF 的 mandate 覆盖全部动作，通常不设） |
+| `claimed_by` | 当前认领它的派单 id |
+| `backend` | `local` |
+| `stop_condition` | 这条意图什么情况下停 |
+| `challenge_id` | 服务于哪道题：换个说法重试仍算同一题的工作 |
+| `kind` / `verifies` | `work` 或 `verification`；复核意图指向被复核的那条意图 |
+| `doc` | 打法层：确切命令、期望证据、失败判据（不占每轮上下文） |
+
+### 2.4 派单 `AssignmentSchema`（`assignments/`）
+
+| 字段 | 说明 |
+|---|---|
+| `id` | `aNNN` |
+| `intent_id` / `mandate_id` / `backend` | 做哪条意图、用哪份范围凭证、在哪个后端 |
+| `brief` | 指挥官当初的完整交代（落盘，上限 8000 字符） |
+| `template` | `grunt` / `assault` / `verify` / `intake` / `submit` / `custom` |
+| `timebox_ms` / `deadline_at` | 本单时间盒与它的绝对死线 |
+| `worker_session` / `session_open` | 子会话 id；**`session_open` 才是"还活着"的权威事实** |
+| `last_seen_at` | 最后一次听到它；板子据此列 `stale_sessions`（>15 分钟） |
+| `status` | spawned / running / waiting / ready / done / failed / cancelled / paused / interrupted |
+| `attempts` / `resume_of` | 尝试次数；接手的上一单（仅 `interrupted` 可接） |
+| `terminal_reason` | 为什么结束：`ready/blocked/failed/cancelled`（自报），`killed/wrapped-up/restart/timebox`（宿主侧） |
+
+### 2.5 报告 `ReportSchema`（`reports/`）
+
+`{ assignment_id, kind: progress|waiting|ready|blocked|failed|cancelled, text, facts[], evidence[] }`。
+工兵不向用户提问：需要人（登录、额度、判分异常）以 `waiting` / `blocked` 表达，由指挥官转达。
+
+### 2.6 证据 `EvidenceSchema`（`evidence/`）
+
+`{ title, summary, path, bytes }`。只记路径与元信息，正文留在文件里；WP 与交旗检查引用它。
+
+### 2.7 执行 `ExecutionRecordSchema`（`executions/`）
+
+`{ assignment_id, job_ref, command, status: running|done|failed|stopped, output_cursor,
+side_effect: none|read|write|unknown, result }`。命令在落盘前脱敏；`job_ref` 是进程内句柄，
+所以 `command` 必须留下——否则审计只能看到"执行过"，看不到"执行了什么"。
+
+### 2.8 题目 `ChallengeSchema`（`challenges/`）
+
+| 字段 | 说明 |
+|---|---|
+| `id` | `chNNN` |
+| `title` | 平台原样，题目身份 |
+| `category` | web / pwn / reverse / crypto / misc / forensics / osint / malware / ai-ml / unknown |
+| `points` / `solves` | 分值；解出数（`null` = 未知，0 是信息） |
+| `flag_format` | 公告的格式提示（`flag{...}`），交旗时做前缀检查 |
+| `status` | open / solving / blocked / solved / dropped |
+| `attachments[]` / `target` | 本地附件路径；靶机或实例 URL |
+| `intent_id` / `owner` | 正在做它的意图；队友认领时记 owner |
+| `attempt_limit` / `attempts_remaining` / `quota_source` | 题面允许的次数 / 平台上次说还剩多少 / 来源（statement / response / unknown） |
+| `flag` | 从 accepted 事实复制的副本，**不是主副本** |
+| `dropped_reason` | 放弃原因：`bad`（部署/题面）或 `timeout` |
+
+板子对 challenge 集合做一次纯计算：`total`、`by_status`、`solved_points`、`solved_by_category`、
+`hanging`（open/solving/blocked）、`budget.tight`（剩 ≤1 次）、`budget.unknown`（额度从未记录）。
+
+### 2.9 提交 `SubmissionSchema`（`submissions/`）
+
+| 字段 | 说明 |
+|---|---|
+| `id` / `challenge_id` | `sbNNN` / `chNNN` |
+| `flag` | 逐字记录：错的值也是之后诊断误读的证据 |
+| `verdict` | accepted / rejected / unknown |
+| `gate` | 哪道闸放行（如 `tier-0`、`tier-0, dry-run`） |
+| `attempt` | 该题内第几次（1 起） |
+| `submitted_by` | `me` 或队友名；一个队只有一份预算 |
+| `attempts_remaining` | 平台在这次之后说还剩多少（`null` = 它没说） |
+| `sent` | 是否真的发到平台；演练记 `false`，不花题面额度 |
+
+### 2.10 范围凭证 `MandateSchema`（`mandates/`，不可变）
+
+`{ policy_version, scope: { targets[], actions[], backends[] }, strength: read|confirm|write|exploit,
+source, basis }`。`ctf_init` 铸造的那份：`targets:["*"]`，`actions` 覆盖
+scan/read/fetch/probe/write/credential/exploit/submit/run/local，`strength:"exploit"`，
+`backends:["local"]`，`basis:"competition: <赛事名>"`。
+
+放大范围要新铸一份，旧凭证不动；撤销记 `mandate_revocations/`。执行前只比对动作、目标、后端，
+**不设审批环节**——唯一的结构边界是平台闸。
+
+### 2.11 约束 `ConstraintSchema`（`constraints/`）
+
+`{ kind: allow|deny（schema 另留 limit）, text, source: operator|commander }`。
+约束是操作员原话的落地，必须是自足的（不能出现"本站/当前目标"这类指代），渲染在探索启发式之上。
+CTF 里真正的"物理约束"（场次窗口、并发实例上限、提交配额）走 `competition` 与
+`challenge.attempt_limit`，不要写成 allow/deny。
+
+### 2.12 副作用 `EffectSchema`（`effects/`，outbox）
+
+`{ kind, payload, status: pending|done|failed|unknown, attempts, idempotent, refs[] }`。
+只有领域提交之后才执行；结果未知标 `unknown`，必须核对，**绝不自动重放**。
+
+### 2.13 接班快照 `HandoverSchema`（`handover.json`）
+
+`{ project_id, frontier[]（开放意图）, workers[]（在跑派单）, notes, updated_at }`。
+`notes` 是"图上读不出来"的那部分；板子只给摘要（时间、开放意图数、在跑工兵数、notes 截断 400）。
+
+### 2.14 其他
+
+| 实体 | 形态 | 说明 |
+|---|---|---|
+| `hints/` `hNNN` | `{ text, source: user / system / model }` | `source:model` 是模型自己的工作笔记（`alkaid_note`），永不升级为教条 |
+| `events/` `vNNN` | `{ source, dedupe_key, owner_session, status, filter_reason }` | 事件运行时：同 dedupe_key 只路由一次，重复仍留痕 |
+| `assets/` `asNNN` | `{ type: host / endpoint / service / app / ip, label, key, evidence[] }` | 程序算身份（同端点不重复）；板子给 `coverage`（下界，不是真值） |
+
+`messages/` 目录由 `ENTITY_DIRS` 创建，但当前没有写入者：指挥官的纠偏走 `alkaid_msg` 直投宿主会话，
+不入图。`WorkerSchema` 也只在类型层存在，工兵的存活状态看 `assignment.session_open`。
+
+## 3. 三层文档
+
+| 层 | 字段 | 进板子 | 读取 |
 |---|---|---|---|
-| 标题 | `title`（fact）/ `description`（intent） | 是（截断 160 / 240 字符） | 直接可见 |
-| 摘要 | `summary`（fact） | 是（截断 600 字符） | 直接可见 |
-| 正文 | `doc` | **否**，只给 `has_doc: true` | `alkaid_doc <id>`（截断 12 000 字符） |
+| 标题 | fact `title` / intent `description` | 是（截断 160 / 240） | 直接可见 |
+| 摘要 | fact `summary` | 是（截断 600） | 直接可见 |
+| 正文 | `doc` | 否，只给 `has_doc` | `alkaid_doc <id>`（截断 12000） |
 
-正文用于放「原始输出、确切 payload、越过一行的推理」。指挥官没有文件系统工具，所以 `doc` 是它唯一能拿到深度的通道——也因此它必须由 `alkaid_doc` 按需拉取，而不能随 board 一起下发。
+`doc` 是深度通道：原始输出、确切 payload、越过一行的推理。事实的 `doc` 只能在产生它时写入
+（不可变），所以工兵必须在 `alkaid_worker_report` 的 `facts[].doc` 里一次带齐；
+意图的 `doc` 由指挥官在 `alkaid_reason` 写入。
 
-- 事实的 `doc` 只能由产生它的工兵在 `alkaid_worker_report` 的 `facts[].doc` 里写入（fact 不可变，事后不可追加）。**若同一条 title+summary 已被记录，重复上报时带的 `doc` 无处落地，工具会在返回里列出 `docs_dropped`**——这是本层唯一可能丢数据的地方，所以不静默。
-- 意图的 `doc` 由指挥官在 `alkaid_reason` 的 `doc` 里写入，单条上限 8 000 字符；派单时会被截断到 4 000 字符随 brief 送给工兵。
+题解的复现步骤只认 `doc` 里 `$ 命令行 + 逐字输出` 这一种形状（见 architecture.md §10）。
 
-## 3. 时间：engagement 死线与工兵时间盒
+## 4. 时间
 
-- `project.deadline_at`：engagement 死线（ISO 瞬时），`alkaid_init` 的 `deadline` 参数写入；`null` 表示未声明，此时 watchog 只报停滞不报超时。
-- `assignment.timebox_ms` / `assignment.deadline_at`：单次派工的时间盒与它的绝对死线（`created_at + timebox_ms`），由 `alkaid_spawn` 的 `timebox_ms` 写入。
-- board 投影 `time_left_ms` / `overdue`，指挥官据此调整策略；watchdog 在这些时刻发出 `deadline-soon` / `deadline-reached` / `timebox-exceeded` 观测（见 architecture.md §10）。
+- `project.deadline_at`：赛事死线；板子给 `time_left_ms` / `overdue`，watchdog 在最后 15 分钟报
+  `deadline-soon`，到点报 `deadline-reached`（**请求人工决策，不暂停任何人**）。
+- `competition.sessions` + `session_end_mode`：平台场次。`delete` 表示边界销毁实例，
+  `ctf_clock` 据此给 `ms_to_destroy`。
+- `assignment.timebox_ms` / `deadline_at`：单次派工的时间盒；超时由 watchdog `pause + interrupt`。
 
-## 4. brief 持久化与接班
-
-`assignment.brief` 是**指挥官当初的完整交代**，落盘保存（上限 8 000 字符）。它以前只存在于子进程提示词里，导致两件事做不了：
-
-1. **冷接手**：继任工兵看不到前任被要求做什么，于是重复已经失败的做法；
-2. **审计**：事后无法回答"当时到底授权/交代了什么"。
-
-现在派单即落盘，`alkaid_peek` 可查，`resume_of` 接手时会把前任的 `brief` 与最后一份报告一并注入继任者的 brief。
-
-`handover.json` 是**接班快照**，由 `alkaid_handover` 写入（`AlkaidEngine.saveHandover`）：`frontier` 是当前开放意图 id，`workers` 是活着的派工 id，`notes` 是出交者认为"图上读不出来"的东西。board 会给摘要（`updated_at` / 开放意图数 / 在跑工兵数 / notes 截断 400 字符），完整快照读文件。
-
-## 5. 记忆的三个来源（`.alkaid/` 之外）
-
-记忆**没有写端**：没有任何工具能往长期记忆里追加内容。三个来源，寿命与写入者各不相同：
-
-| 来源 | 是什么 | 谁写 | 寿命 |
-|---|---|---|---|
-| `graph` | 本次交战的 fact / intent / report | 引擎（工兵回报 → 事实） | 一次交战 |
-| `precedent` | 历史交战的派生索引（origin / goal / fact 标题与摘要） | 运行时在 `init` 与 `handover` 时刷新，**可完全重建** | 长期 |
-| `doctrine` | 只读 markdown 语料（人 / 技能包投放） | 人。**模型没有写工具** | 长期 |
-
-```text
-<DSH_HOME>/alkaid-doctrine/          # 只读语料，ALKAID_DOCTRINE_ROOT 或行配置 doctrine.root 覆盖
-└── kb001-xxx.md                    # 一文件一条：YAML front-matter(id/title/tags) + markdown 正文
-
-<DSH_HOME>/alkaid-engagements.json   # 派生先例索引，ALKAID_INDEX_PATH 覆盖
-└── { version, engagements: [{ root, origin, goal, status, created_at, updated_at, facts[], intents[] }] }
-```
-
-召唤用 `alkaid_recall`（三种来源统一打分，返回 id + 标题 + 摘要），下钻用 `alkaid_doc`（graph）
-或 `alkaid_doctrine`（doctrine）。历史交战只回摘要，正文留在它自己的目录里——**证据不搬家**。
-
-早期版本是"可写知识库 + confidence + 去重 + promote"，整层已删除：一个能被模型不断追加的
-意见池，用得越久检索越糊。现在的做法是基座（nvwabase）的模型：记忆等于图，图不可变，
-长期复用靠索引与只读教条。
-
-
-- **原子写**：临时文件 → fsync → rename，进程崩溃不会留下半写节点。
-- **跨平台目录锁**：同一 `.alkaid/` 的并发写由目录锁串行化（同进程内以"每 root 只恢复一次"兜底；跨进程多写者不受支持，见已知边界）。KB 目录同理。
-- **zod 校验**：每次读取与写入都经 schema 校验，损坏文件在投影层显式报错而不是带病展示。KB 条目例外：单条损坏只被跳过并计入 `scanned`，不会让整个检索失败。
-
-## 7. 前沿（frontier）判定
+## 5. 前沿判定
 
 见 `src/graph/frontier.ts`，全部由结构推导：
 
 - `done` = 已闭环（`to !== null`）；
-- `running` = 开放且被认领（`claimed_by !== null`）；
+- `running` = 有活会话在做的意图（看 `assignment.session_open`）；
 - `ready` / `available` = 开放 ∧ 未被认领 ∧ `from` 事实全存在 ∧（无需确认或已批准）；
-- `blocked` = 其余（缺前置事实或待确认）。
+- `blocked` = 其余。
 
-状态完全由图结构推导，**不设冗余状态镜像**（Assignment / Execution 例外：二者本就记录执行尝试状态）。
+不设冗余状态镜像；`stale_claims` 是"声明着但会话已死"的意图，已按 available 计算。
 
-## 8. 不变量
+## 6. 不变量
 
-- **不可变**：fact 与 mandate 同 ID 二次写入被拒绝；更正以新节点与关系表达（`doc` 也因此不能事后补写）。
-- **引用完整性**：`from / to / evidence / claimed_by / mandate_id / assignment_id / intent_id` 必须指向存在实体，否则写入被拒。
-- **schema 迁移**：`project.json` 携带 `schema_version`，旧版本经 `src/domain/migrate.ts` 显式升级后再校验。v1 → v2 只增加**可选带默认值**的字段（`doc` / `deadline_at` / `brief` / `template` / `timebox_ms` / `handover.json`），读取时由 zod 补齐，不重写既有节点。
-
-## CTF 实体（0.8.0）
-
-| 目录 | 实体 | 说明 |
-|---|---|---|
-| `challenges/` | `chNNN` | 题目：标题（身份）、方向、分值、解出数、公告 flag 格式、附件路径、靶机、状态、`intent_id`、`flag`（从事实复制，不是主副本） |
-| `submissions/` | `sbNNN` | 每次交旗尝试：flag 原文、平台判定、闸门档位、第几次、时间 |
-
-`assets/`（资产）与 `constraints/`（操作约束）在 0.6/0.7 引入，同样只增不改。
-
-`ctf-slots.json` 放在交战根下而不是实体目录里：容器租约**会过期**，它不是知识。
+- **不可变**：fact、mandate 同 id 二次写入被拒绝；更正以新节点 + `supersedes` 表达。
+- **引用完整性**：`from / to / evidence / claimed_by / mandate_id / assignment_id / intent_id /
+  challenge_id` 必须指向存在实体，否则写入被拒。
+- **原子写**：临时文件 → fsync → rename，崩溃不留半写节点。
+- **目录锁**：同一 `.alkaid/` 的并发写串行化；跨进程多写者不受支持（见 known-limits）。
+- **zod 校验**：读写都过 schema；损坏文件在投影层显式报错，而不是带病展示。
+- **事实去重默认关闭**：`ALKAID_DEDUPE_FACTS=1` 才按完全相同的 `title+summary` 去重；
+  默认允许同一结论以不同措辞各成一条事实。
+- **schema 迁移**：`project.json` 带 `schema_version`，旧版本显式升级；只增加带默认值的可选字段。

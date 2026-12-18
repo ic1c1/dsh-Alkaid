@@ -15,12 +15,12 @@ import { acquireLease, leaseOf, readLease, releaseLease, renewLease, writeLease 
 import { ENTITY_DIRS, EvidenceSchema } from '../graph/types.js'
 import { CTF_TOOLS, ctfCorpora, ctfToolCommand, listDicts, searchKb } from './ctf.js'
 import { PrincipleKnowledge } from './knowledge.js'
-import { objectSchema, tool, type AgentContext, type RuntimeFactory } from './tools.js'
+import { claimCommander, objectSchema, tool, type AgentContext, type RuntimeFactory } from './tools.js'
 
 /**
  * CTF tool surface.
  *
- * Split by role for the same reason the penetration surface is: the commander decides and
+ * Split by role: the commander decides and
  * the worker acts. The commander gets challenge bookkeeping, the flag gate and the corpus
  * search; the worker gets the corpus, the dictionaries and the tool bridge. Neither gets a
  * shell — the bridge is a whitelist, not an interpreter.
@@ -181,7 +181,7 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
   return [
     tool(
       'ctf_init',
-      'Start (or attach to) a competition engagement: creates the graph, claims it for this session and provisions ONE mandate that covers a competition rather than a client — every target, every action class, because a CTF asks you to break your own instance, not to stay inside a client scope. `directory` keeps several competitions apart (one per event). Call this before registering challenges.',
+      'Start (or attach to) a competition engagement: creates the graph, claims it for this session and provisions ONE mandate covering every target and every action class — a CTF asks you to break your own instance. `directory` keeps several competitions apart (one per event). Call this before registering challenges.',
       objectSchema(
         {
           competition: { type: 'string', description: 'Event label, e.g. "羊城杯2026 高职高专组".' },
@@ -227,6 +227,17 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
           if (!/already exists/i.test(message)) throw error
           attached = true
         }
+        // Claim the engagement for this session, the same way alkaid_init does. Without this the
+        // CTF entry point never claimed — two sessions on one engagement would both believe they
+        // commanded it and rewrite each other's intents.
+        const claim = await claimCommander(rt, exec, false, ctx)
+        if (!claim.ok) {
+          throw new Error(
+            `engagement at ${rt.root} is commanded by session ${claim.current}` +
+              (claim.since === null ? '' : ` (since ${claim.since})`) +
+              '. One competition engagement has one commander; use a different directory or wait for the other session to close.'
+          )
+        }
         const project = await rt.engine.store.loadProject()
         if (attached && project.origin !== competition) {
           throw new Error(
@@ -268,9 +279,9 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
           engagement: rt.engagementDir,
           mandate: mandate.id,
           note: 'mandate covers every target and action: this is a competition, and the boundary that matters is the scoreboard',
-          // Competition mode does not run the SRC safety model, so the platform boundary is the
-          // only structural brake. It is armed by registering the platform hosts — with none
-          // registered there is no guard, and saying so is cheaper than discovering it.
+          // The platform boundary is the only structural brake. It is armed by registering the
+          // platform hosts — with none registered there is no guard, and saying so is cheaper
+          // than discovering it.
           ...(Array.isArray(args.platform) && (args.platform as unknown[]).length > 0
             ? {}
             : {
@@ -334,6 +345,31 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
       'Register or update a CTF challenge. A challenge is the unit the competition is scored in, so it is an entity, not a fact: title (exactly as the platform prints it), category, points, solves count, the announced flag format, attachments already pulled, and the container URL. Re-registering the same title updates that row instead of creating a twin — do that after pulling attachments or opening a container.',
       objectSchema(
         {
+          // Bulk registration: one call registers or updates every challenge in a platform intake.
+          // Each row takes the same fields as the single-challenge form below.
+          challenges: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                title: { type: 'string' },
+                category: { type: 'string', enum: [...CHALLENGE_CATEGORIES] },
+                points: { type: 'number' },
+                solves: { type: 'number', description: 'How many teams solved it. 0 is information; omit if unknown.' },
+                flag_format: { type: 'string', description: 'Verbatim hint from the statement, e.g. flag{...}' },
+                status: { type: 'string', enum: [...CHALLENGE_STATUSES] },
+                attachments: { type: 'array', items: { type: 'string' } },
+                target: { type: 'string' },
+                intent_id: { type: 'string', description: 'The intent working this challenge.' },
+                owner: { type: 'string', description: 'Who on the team owns it (a teammate name, or omit).' },
+                attempt_limit: { type: 'number', description: 'Attempts the statement allows, when stated.' },
+                attempts_remaining: { type: 'number', description: 'Attempts the platform says are left.' },
+                dropped_reason: { type: 'string', description: 'When dropping: "bad" (infrastructure) or "timeout".' }
+              },
+              required: ['title']
+            },
+            description: 'Batch form: register or update many challenges in one call. Same fields as the single form.'
+          },
           title: { type: 'string' },
           category: { type: 'string', enum: [...CHALLENGE_CATEGORIES] },
           points: { type: 'number' },
@@ -343,6 +379,9 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
           attachments: { type: 'array', items: { type: 'string' } },
           target: { type: 'string' },
           intent_id: { type: 'string', description: 'The intent working this challenge.' },
+          owner: { type: 'string', description: 'Who on the team owns it (a teammate name, or omit).' },
+          attempt_limit: { type: 'number', description: 'Attempts the statement allows, when stated.' },
+          attempts_remaining: { type: 'number', description: 'Attempts the platform says are left.' },
           dropped_reason: { type: 'string', description: 'When dropping: "bad" (infrastructure) or "timeout".' }
         },
         []

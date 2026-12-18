@@ -102,7 +102,6 @@ describe('bundle manifest', () => {
     for (const f of [
       'docs/architecture.md',
       'docs/data-model.md',
-      'docs/security.md',
       'docs/usage.md',
       'docs/known-limits.md'
     ]) {

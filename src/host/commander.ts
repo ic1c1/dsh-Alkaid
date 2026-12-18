@@ -9,7 +9,7 @@ import { ctfCommanderTools } from './tools-ctf.js'
 import { ctfCorpora } from './ctf.js'
 import { CTF_COMMANDER_SECTION } from '../protocol/ctf.js'
 import { isExecutionTool } from '../orchestrator/catalog.js'
-import { ctfToolOptionsOf, precedentIndexOf, preAuthorizedOf } from './config.js'
+import { ctfToolOptionsOf, precedentIndexOf } from './config.js'
 
 export const name = 'alkaid-commander'
 export const inject = ['tools', 'systemPrompt']
@@ -17,12 +17,10 @@ export const inject = ['tools', 'systemPrompt']
 /** `config` is the row's YAML block; see src/host/config.ts for the shape. */
 export function apply(ctx: AgentContext, config?: unknown): void {
   const factory = new RuntimeFactory(ctx, {
-    preAuthorized: preAuthorizedOf(config),
     doctrineRoot: ctfCorpora().doctrine,
     indexRoot: precedentIndexOf(config),
     // The CTF worker preset is where ctf_kb / ctf_dict / ctf_tool and the web tools live.
     workerPreset: 'alkaid-ctf-worker',
-    ctfMode: true
   })
   const definitions = [...commanderTools(ctx, factory, { ctf: true }), ...ctfCommanderTools(ctx, factory, ctfToolOptionsOf(config))]
   for (const definition of definitions) {

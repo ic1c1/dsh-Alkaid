@@ -73,13 +73,6 @@ export const AssignmentSchema = z.object({
   session_open: z.boolean().default(false),
   /** Last time this attempt was heard from, for spotting sessions that died silently. */
   last_seen_at: z.string().nullable().default(null),
-  /**
-   * The operator approved an L2 plan for this attempt (real-state change: delete/modify real data,
-   * password reset, lateral movement, writing to the target, exfiltration). Trust flows from the
-   * dispatch, which is where the conversation happens — not from the worker, which cannot grant
-   * itself anything, and not from a per-command approval prompt, which may be disabled.
-   */
-  l2_authorized: z.boolean().default(false),
   status: z.enum(ASSIGNMENT_STATUSES),
   attempts: z.number().int().nonnegative().default(0),
   resume_of: z.string().nullable().default(null),

@@ -3,7 +3,7 @@
 # 一题一工兵：可替换的执行体，只解一道题，只写自己那份证据目录。
 # 工兵随身带：
 #   - ctf_kb（原理库/手法/死路检索）、ctf_dict（字典）、ctf_tool（解码/取证/批量实验/常驻会话/原理库命令行）
-#   - 没有 mandate 语境（比赛没有客户边界；ctf_init 建的 mandate 覆盖全部动作）
+#   - 没有审批语境：ctf_init 建的范围凭证覆盖全部目标与动作类
 # 仍然**不挂**裸 shell：所有执行走 alkaid_run / alkaid_exec_*，这样每条命令都有记录，
 # 出题环境里的动作赛后能回查。
 - insert:
@@ -50,6 +50,3 @@
               sampleOverCapGlobResults: false
           - id: alkaid-worker
             name: 'dsh-alkaid/worker'
-            config:
-              ctf:
-                enabled: true

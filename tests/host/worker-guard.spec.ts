@@ -49,7 +49,7 @@ describe('worker guard: reading memory is not control', () => {
   it('denies every control tool to a worker', () => {
     const { ctx, out } = harness()
     applyWorker(ctx, {})
-    for (const name of ['alkaid_spawn', 'alkaid_kill', 'alkaid_tighten', 'alkaid_kb_add', 'alkaid_kb_promote', 'alkaid_doc']) {
+    for (const name of ['alkaid_spawn', 'alkaid_kill', 'alkaid_kb_add', 'alkaid_kb_promote', 'alkaid_doc']) {
       expect(verdict(out.guards, name), `${name} must be denied to a worker`).toMatch(/may not use control tool/)
     }
   })

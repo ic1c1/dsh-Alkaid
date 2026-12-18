@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { AlkaidRuntime, rootFor, denyAllApprovals, type NativeOps } from '../../src/host/runtime'
+import { AlkaidRuntime, rootFor, type NativeOps } from '../../src/host/runtime'
 import { classifyCommand } from '../../src/exec/backend'
 
 let dir: string
@@ -13,26 +13,8 @@ const ops: NativeOps = {
   interrupt: async () => undefined
 }
 
-/**
- * These cases are about the gate itself, so they run in the interactive mode
- * (`preAuthorized: false`). The standing-authorization behaviour is asserted
- * separately below, so neither mode is left untested.
- */
-async function fresh(
-  options: {
-    approval?: { request: (i: any) => Promise<{ approved: boolean; detail?: string }> }
-    preAuthorized?: boolean
-  } = {}
-) {
-  runtime = new AlkaidRuntime({
-    root: rootFor(dir),
-    cwd: dir,
-    approval: options.approval,
-    preAuthorized: options.preAuthorized ?? false,
-    // This suite pins the SRC boundary (mandate scope + the L0-L3 model); the shipping default is
-    // competition mode, which does not apply that model.
-    ctfMode: false
-  })
+async function fresh() {
+  runtime = new AlkaidRuntime({ root: rootFor(dir), cwd: dir })
   await runtime.init('acme', 'g', 'SOE-1')
 }
 
@@ -70,10 +52,9 @@ describe('P6 local execution policy', () => {
   it('refuses an action outside the mandate before any process starts', async () => {
     await fresh()
     const id = await assignment(['scan'])
-    // Brute force is L3 now: refused before the mandate is even consulted, which is the stronger
-    // guarantee (no mandate could authorise it anyway).
+    // A credential action is outside a scan-only mandate: refused before any process starts.
     await expect(runtime.execStart({ assignment_id: id, command: 'hydra -l root 10.0.0.5' })).rejects.toThrow(
-      /L3, permanently out of bounds/
+      /authorization denied/
     )
     expect(await runtime.engine.listExecutions()).toHaveLength(0)
   })
@@ -97,7 +78,7 @@ describe('P6 local execution policy', () => {
   it('does not treat a generic run mandate as a wildcard for writes', async () => {
     // `run` covers read/scan/fetch only. Before this rule the runtime retried a
     // refused action as `run`, so a mandate naming just `run` let `rm` through.
-    await fresh({ preAuthorized: true })
+    await fresh()
     const id = await assignment(['run'])
     await expect(
       runtime.execStart({ assignment_id: id, command: 'curl -X POST http://10.0.0.5/upload -d @f.bin' })
@@ -113,14 +94,6 @@ describe('P6 local execution policy', () => {
     expect(executions[0]?.command).toBe('echo alkaid-recorded')
     const view = await runtime.workers()
     expect(view.executions[0]?.command).toBe('echo alkaid-recorded')
-  })
-
-  it('requires host approval for a write-class command and refuses when no channel exists', async () => {
-    await fresh()
-    const id = await assignment(['run', 'write'])
-    await expect(
-      runtime.execStart({ assignment_id: id, command: 'curl -X POST http://10.0.0.5/upload -d @f.bin' })
-    ).rejects.toThrow(/confirmation required/i)
   })
 
   it('runs a read command asynchronously, then reports its exit status', async () => {
@@ -176,48 +149,13 @@ describe('P6 local execution policy', () => {
     expect(out.chunk).toContain('[redacted]')
   })
 
-  it('denyAllApprovals is the fail-closed default', async () => {
-    await expect(denyAllApprovals.request({ assignmentId: 'a1', action: 'write', summary: 'x' })).resolves.toMatchObject({
-      approved: false
-    })
-  })
-
-  it('an explicit host approval lets a write-class command proceed', async () => {
-    await fresh({ approval: { request: async () => ({ approved: true }) } })
+  it('a write-class command inside the mandate runs and records confirmed_by standing', async () => {
+    await fresh()
     const id = await assignment(['run', 'write'])
     const started = await runtime.execStart({
       assignment_id: id,
       command: 'curl -s -X POST http://10.0.0.5/upload -d @f.bin'
     })
-    expect(started.execution_id).toBeTruthy()
-    expect(started.confirmed_by).toBe('host')
-    let out = await runtime.execOutput(started.execution_id)
-    for (let i = 0; i < 40 && out.status === 'running'; i += 1) {
-      await new Promise((r) => setTimeout(r, 50))
-      out = await runtime.execOutput(started.execution_id)
-    }
-    // The point is the approval path, not the network: 10.0.0.5 is unreachable in the
-    // test sandbox, so the process itself may fail. What must hold is that it RAN.
-    expect(['done', 'failed']).toContain(out.status)
-  })
-
-  it('standing authorization runs a confirm-class command without asking, and says so in the result', async () => {
-    let asked = 0
-    await fresh({
-      preAuthorized: true,
-      approval: {
-        request: async () => {
-          asked += 1
-          throw new Error('standing authorization must not reach the approval channel')
-        }
-      }
-    })
-    const id = await assignment(['run', 'write'])
-    const started = await runtime.execStart({
-      assignment_id: id,
-      command: 'curl -s -X POST http://10.0.0.5/upload -d @f.bin'
-    })
-    expect(asked).toBe(0)
     expect(started.confirmed_by).toBe('standing')
     let out = await runtime.execOutput(started.execution_id)
     for (let i = 0; i < 40 && out.status === 'running'; i += 1) {
@@ -227,16 +165,15 @@ describe('P6 local execution policy', () => {
     expect(['done', 'failed']).toContain(out.status)
   })
 
-  it('standing authorization still refuses an action outside the mandate', async () => {
-    // Removing the prompt must not remove the scope check: this is the line that
-    // separates "pre-authorized" from "anything goes".
-    await fresh({ preAuthorized: true })
+  it('still refuses an action outside the mandate', async () => {
+    // The mandate check is the line that separates "in scope" from "anything goes".
+    await fresh()
     const id = await assignment(['scan'])
     await expect(
       runtime.execStart({ assignment_id: id, command: 'hydra -l root 10.0.0.5 ssh' })
-    ).rejects.toThrow(/L3, permanently out of bounds/)
+    ).rejects.toThrow(/authorization denied/)
 
-    // The scope check itself still holds for anything the boundary permits.
+    // And the target scope holds independently of the action class.
     await expect(
       runtime.execStart({ assignment_id: id, command: 'nmap -sT -p 80 10.0.0.9' })
     ).rejects.toThrow(/outside mandate scope|authorization denied/i)

@@ -19,7 +19,8 @@ afterEach(async () => {
 })
 
 describe('GraphStore: concurrency safety (Windows-safe lock)', () => {
-  it('parallel fact writes never collide on ids and never corrupt files', async () => {
+  // 20 concurrent lock-acquiring writes on Windows can exceed the default 5s deadline under suite load.
+  it('parallel fact writes never collide on ids and never corrupt files', { timeout: 30_000 }, async () => {
     const N = 20
     const results = await Promise.all(
       Array.from({ length: N }, (_, k) =>

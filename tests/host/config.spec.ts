@@ -1,83 +1,62 @@
-// Row config is untrusted YAML: a typo must degrade the backend, never break
-// activation of the whole agent preset.
-import { describe, expect, it } from 'vitest'
-import { kaliConfigOf, preAuthorizedOf, rootOverrideOf } from '../../src/host/config.js'
+// Row config is untrusted YAML: a typo must degrade gracefully, never break activation.
+import { afterAll, describe, expect, it } from 'vitest'
+import { ctfToolOptionsOf, dshHomeOf, precedentIndexOf } from '../../src/host/config.js'
 
-describe('kaliConfigOf', () => {
-  it('returns undefined when there is no usable host', () => {
-    expect(kaliConfigOf(undefined)).toBeUndefined()
-    expect(kaliConfigOf(null)).toBeUndefined()
-    expect(kaliConfigOf({})).toBeUndefined()
-    expect(kaliConfigOf({ kali: {} })).toBeUndefined()
-    expect(kaliConfigOf({ kali: { host: '   ' } })).toBeUndefined()
-    expect(kaliConfigOf({ kali: { host: 42 } })).toBeUndefined()
-    expect(kaliConfigOf({ kali: 'kali.lab' })).toBeUndefined()
-  })
-
-  it('keeps every valid field', () => {
-    expect(
-      kaliConfigOf({
-        kali: {
-          host: '192.0.2.10',
-          user: 'user',
-          port: 2222,
-          identityFile: '/home/user/.ssh/id_ed25519',
-          strictHostKeyChecking: false,
-          connectTimeoutSec: 8
-        }
-      })
-    ).toEqual({
-      host: '192.0.2.10',
-      user: 'user',
-      port: 2222,
-      identityFile: '/home/user/.ssh/id_ed25519',
-      strictHostKeyChecking: false,
-      connectTimeoutSec: 8
-    })
-  })
-
-  it('drops malformed values instead of forwarding them', () => {
-    const config = kaliConfigOf({
-      kali: { host: 'kali.lab', port: 99999, connectTimeoutSec: -3, user: '', identityFile: '' }
-    })
-    expect(config).toEqual({ host: 'kali.lab' })
-  })
-
-  it('carries an explicit disable through, so a host can be parked', () => {
-    expect(kaliConfigOf({ kali: { host: 'kali.lab', enabled: false } })).toMatchObject({ enabled: false })
-  })
-
-  it('never invents a default host', () => {
-    // The absence of config is the safe state; a default here would mean the
-    // bundle dials out to an address nobody chose.
-    expect(kaliConfigOf({ kali: { user: 'user' } })).toBeUndefined()
+describe('precedentIndexOf', () => {
+  it('is off by default and reads index.root when given', () => {
+    const before = process.env.ALKAID_INDEX_PATH
+    delete process.env.ALKAID_INDEX_PATH
+    try {
+      expect(precedentIndexOf(undefined)).toBeNull()
+      expect(precedentIndexOf({})).toBeNull()
+      expect(precedentIndexOf({ index: { root: '  D:/idx  ' } })).toMatch(/idx$/)
+    } finally {
+      if (before !== undefined) process.env.ALKAID_INDEX_PATH = before
+    }
   })
 })
 
-describe('rootOverrideOf', () => {
-  it('returns a trimmed path only when a non-empty string is given', () => {
-    expect(rootOverrideOf({ root: '  .alkaid-acme  ' })).toBe('.alkaid-acme')
-    expect(rootOverrideOf({ root: '' })).toBeUndefined()
-    expect(rootOverrideOf({})).toBeUndefined()
-    expect(rootOverrideOf('nope')).toBeUndefined()
+describe('ctfToolOptionsOf', () => {
+  const keys = ['ALKAID_CTF_SLOTS_FILE', 'ALKAID_CTF_TEAM_FILE', 'ALKAID_CTF_OPERATOR']
+  const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]))
+  const clear = (): void => {
+    for (const k of keys) delete process.env[k]
+  }
+  afterAll(clear)
+  afterAll(() => {
+    for (const k of keys) {
+      if (saved[k] !== undefined) process.env[k] = saved[k]
+    }
+  })
+
+  it('reads the row config first', () => {
+    clear()
+    const out = ctfToolOptionsOf({ ctf: { slotsFile: 'D:/cup/slots.json', teamFile: 'D:/cup/team.json', operator: 'alice' } })
+    expect(out.slotsFile).toMatch(/slots\.json$/)
+    expect(out.teamFile).toMatch(/team\.json$/)
+    expect(out.operator).toBe('alice')
+  })
+
+  it('falls back to the environment, and drops malformed values', () => {
+    clear()
+    process.env.ALKAID_CTF_OPERATOR = 'bob'
+    expect(ctfToolOptionsOf(undefined).operator).toBe('bob')
+    expect(ctfToolOptionsOf({ ctf: { operator: '   ' } }).operator).toBe('bob')
+    expect(ctfToolOptionsOf({ ctf: 'nope' }).operator).toBe('bob')
+    clear()
+    expect(ctfToolOptionsOf({})).toEqual({})
   })
 })
 
-describe('preAuthorizedOf', () => {
-  it('defaults to on, because Alkaid is installed for already-agreed work', () => {
-    expect(preAuthorizedOf({})).toBe(true)
-    expect(preAuthorizedOf(undefined)).toBe(true)
-    expect(preAuthorizedOf('nope')).toBe(true)
-  })
-
-  it('turns the prompt back on only for an explicit false', () => {
-    expect(preAuthorizedOf({ preAuthorized: false })).toBe(false)
-  })
-
-  it('treats a malformed value as the default rather than as an accidental opt-in', () => {
-    // A typo must not be read as "false" (which would silently re-add prompts)
-    // nor as some third state; the installed default is what the operator chose.
-    expect(preAuthorizedOf({ preAuthorized: 'false' })).toBe(true)
-    expect(preAuthorizedOf({ preAuthorized: 0 })).toBe(true)
+describe('dshHomeOf', () => {
+  it('prefers DSH_HOME and falls back to ~/.dsh', () => {
+    const before = process.env.DSH_HOME
+    try {
+      process.env.DSH_HOME = 'D:/custom-dsh'
+      expect(dshHomeOf().replace(/\\/g, '/')).toBe('D:/custom-dsh')
+    } finally {
+      if (before === undefined) delete process.env.DSH_HOME
+      else process.env.DSH_HOME = before
+    }
   })
 })

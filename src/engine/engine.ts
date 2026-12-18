@@ -51,18 +51,6 @@ import {
 const nowIso = () => new Date().toISOString()
 
 /** Actions whose execution always needs a human confirmation, at any mandate strength. */
-/**
- * Actions that still ask the host for confirmation on their own.
- *
- * `write` / `credential` / `exploit` used to live here, which meant every probe upload and every
- * login attempt needed a per-command approval — unusable in a session with approvals disabled, and
- * stricter than the operator's own rules. Those are now judged by `safetyVerdict`: L0/L1 automatic,
- * L2 when the dispatch carried the operator's plan approval, L3 never.
- */
-export const HIGH_RISK_ACTIONS = ['submit', 'exfil', 'modify'] as const
-
-/** Mandate strengths that always require confirmation, regardless of the action name. */
-const CONFIRM_STRENGTHS: readonly MandateStrength[] = ['exploit']
 
 /**
  * Action classes a generic `run` entry covers.
@@ -102,7 +90,6 @@ export interface CreateAssignmentInput {
   mandate_id: string
   backend: Backend
   worker_session?: string | null
-  l2_authorized?: boolean
   resume_of?: string | null
   /** Persisted commander brief (see AssignmentSchema.brief). */
   brief?: string
@@ -425,7 +412,7 @@ export class AlkaidEngine {
   // -- operational constraints (the operator's own boundary) -----------------
 
   /** Record one operator constraint. Append-only: a boundary is not edited, it is added. */
-  async addConstraint(input: { kind: 'allow' | 'deny'; text: string; source?: 'operator' | 'commander' }): Promise<Constraint> {
+  async addConstraint(input: { kind: 'allow' | 'deny' | 'limit'; text: string; source?: 'operator' | 'commander' }): Promise<Constraint> {
     const id = await this.store.nextId('constraint', 'c', ENTITY_DIRS.constraints)
     const constraint = ConstraintSchema.parse({
       id,
@@ -543,9 +530,6 @@ export class AlkaidEngine {
       worker_session: input.worker_session ?? null,
       session_open: false,
       last_seen_at: null,
-      // Set at dispatch by the commander, which is where the operator's plan approval happens.
-      // The worker cannot grant itself L2, and the executor refuses L2 without this flag.
-      l2_authorized: input.l2_authorized === true,
       status: 'spawned',
       attempts: 0,
       resume_of: input.resume_of ?? null,
@@ -949,12 +933,8 @@ export class AlkaidEngine {
         return { allowed: false, requiresConfirm: false, reason: `target "${outside}" is outside mandate scope` }
       }
     }
-    const requiresConfirm =
-      CONFIRM_STRENGTHS.includes(mandate.strength) ||
-      (HIGH_RISK_ACTIONS as readonly string[]).includes(request.action)
-    if (requiresConfirm && request.confirmed !== true) {
-      return { allowed: true, requiresConfirm: true, reason: `action "${request.action}" requires confirmation` }
-    }
+    // No operator confirmation step: a competition has no client to ask, and the executor records
+    // every command. The only refusal that remains is the platform boundary in AlkaidRuntime.
     return { allowed: true, requiresConfirm: false }
   }
 

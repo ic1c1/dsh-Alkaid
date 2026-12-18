@@ -2,7 +2,6 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ctfEnabledOf } from '../../src/host/config'
 import { ctfCorpora, ctfToolCommand, listDicts, searchKb, CTF_TOOLS } from '../../src/host/ctf'
 
 let dir: string
@@ -15,13 +14,12 @@ afterEach(async () => {
 })
 
 describe('CTF mode is a mode, not a second plugin', () => {
-  it('is on by default: CTF is the only mode this plugin ships', () => {
-    expect(ctfEnabledOf(undefined)).toBe(true)
-    expect(ctfEnabledOf({})).toBe(true)
-    expect(ctfEnabledOf({ ctf: {} })).toBe(true)
-    expect(ctfEnabledOf({ ctf: { enabled: true } })).toBe(true)
-    // An explicit `enabled: false` is the only way to turn it off (for a disruptive debug row).
-    expect(ctfEnabledOf({ ctf: { enabled: false } })).toBe(false)
+  it('ships only one mode: CTF presets are the only presets in the bundle', async () => {
+    const { BUNDLE_PATCH_SOURCES } = await import('../../src/bundle/patch')
+    expect(BUNDLE_PATCH_SOURCES.filter((p) => p.includes('presets/'))).toEqual([
+      './presets/alkaid-ctf.patch.yml',
+      './presets/alkaid-ctf-worker.patch.yml'
+    ])
   })
 
   it('finds the corpora that ship with the plugin', () => {

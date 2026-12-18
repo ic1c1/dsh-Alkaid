@@ -95,7 +95,7 @@ describe('CTF presets', () => {
     const preset = read('alkaid-ctf.patch.yml')
     expect(preset).not.toMatch(/dsh-tool-(bash|pwsh)/)
     expect(preset).toContain("'@deepseek-ai/dsh-tool-web'")
-    expect(preset).toMatch(/ctf:\s*\n\s+enabled:\s*true/)
+    expect(preset).toContain("name: 'dsh-alkaid/commander'")
   })
 })
 

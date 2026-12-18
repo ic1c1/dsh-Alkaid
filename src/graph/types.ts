@@ -55,7 +55,7 @@ export const IntentSchema = z.object({
   confirm: z.boolean().default(false),
   approved: z.boolean().default(false),
   claimed_by: z.string().nullable().default(null),
-  backend: z.enum(['local', 'kali']).default('local'),
+  backend: z.enum(['local']).default('local'),
   stop_condition: z.string().nullable().default(null),
   /**
    * The challenge this intent serves, when there is one.
@@ -128,7 +128,7 @@ export type Project = z.infer<typeof ProjectSchema>
 export const WorkerSchema = z.object({
   id: z.string().regex(/^w\d{3,}$/),
   intent_id: z.string().nullable().default(null),
-  backend: z.enum(['local', 'kali']).default('local'),
+  backend: z.enum(['local']).default('local'),
   status: z.enum(['spawning', 'running', 'idle', 'done', 'error', 'killed']),
   resumed_from: z.string().nullable().default(null),
   last_activity: z.string().nullable().default(null),

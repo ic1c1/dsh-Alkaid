@@ -175,10 +175,9 @@ export function actionCovers(actions: readonly string[], action: string): boolea
   if (action === 'local') return true
   if (actions.includes('run') && RUN_COVERED_ACTIONS.includes(action)) return true
   if (READ_ONLY_ACTIONS.includes(action) && actions.some((a) => READ_ONLY_ACTIONS.includes(a))) return true
-  // Logging in IS a write, so a mandate that permits writes permits it. The operator's own rules put
-  // "log in with a test account you control" at L1 — automatic — and the classifier calls a login
-  // POST a `credential` action. Requiring the literal token `credential` on top of `write` made a
-  // live engagement stop dead at a login form it was explicitly allowed to test.
+  // Logging in IS a write, so a mandate that permits writes permits it. The classifier calls a
+  // login POST a `credential` action; requiring the literal token `credential` on top of `write`
+  // made a live engagement stop dead at a login form it was allowed to test.
   if (action === 'credential' && (actions.includes('write') || actions.includes('exploit'))) return true
   if (action === 'submit' && actions.includes('write')) return true
   return false

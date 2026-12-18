@@ -8,7 +8,7 @@ import { workerTools, RuntimeFactory, type AgentContext } from './tools.js'
 import { ctfWorkerTools } from './tools-ctf.js'
 import { ctfCorpora } from './ctf.js'
 import { CTF_WORKER_SECTION } from '../protocol/ctf.js'
-import { ctfToolOptionsOf, precedentIndexOf, preAuthorizedOf } from './config.js'
+import { ctfToolOptionsOf, precedentIndexOf } from './config.js'
 import { SHARED_BOOKKEEPING_TOOLS, SHARED_READ_TOOLS, WORKER_TOOL_NAMES } from '../orchestrator/catalog.js'
 
 export const name = 'alkaid-worker'
@@ -20,8 +20,6 @@ const RAW_SHELL_TOOLS = new Set(['bash', 'pwsh', 'powershell', 'cmd', 'shell', '
 export function apply(ctx: AgentContext, config?: unknown): void {
   const factory = new RuntimeFactory(ctx, {
     reconcileOnOpen: false,
-    ctfMode: true,
-    preAuthorized: preAuthorizedOf(config),
     doctrineRoot: ctfCorpora().doctrine,
     indexRoot: precedentIndexOf(config)
   })

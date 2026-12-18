@@ -2,7 +2,7 @@
 #
 # 这是本插件唯一的模式：CTF 解题。事实—意图图、执行审计、派工收口、收尾照旧，
 # 语料是 CTF 语料，工具面是赛事板/交旗闸/题库/知识库，军规是比赛纪律。
-# 刻意不挂：mandate 审批（比赛没有客户边界，硬加等于制造误拒）、报告闸（比赛产出的是 wp）。
+# 不挂任何审批闸门：比赛是单人对抗题目，没有客户边界可谈；报告不做阻拦，题解是交付物。
 - insert:
     - id: preset-alkaid-ctf
       name: '@deepseek-ai/dsh-agent-preset'
@@ -40,7 +40,7 @@
                 - 别人的题解只当复现线索：自己跑第二遍，用自己的输出当证据。别把别人的答案当我们的成果。
 
                 交旗纪律：
-                - ctf_flag 不带 verdict = 演练（形状/前缀/证据逐字命中/尝试次数），干净了再上平台。
+                - ctf_flag 传 dry_run: true 才是演练（形状/前缀/证据逐字命中/尝试次数；记为未发送、不花额度），干净了再上平台。省略 verdict 且不演练 = 已发送、判定未知。
                 - 档位 40/120/400 是强制停顿，不是封题：停下来回答"我在枚举自己的理解，还是题目的自由度"。
                   前者去要定义（出题人/公告/已解出的人），后者写一条新假设继续。
                 - 平台判对后回填 verdict: accepted —— 它会成为一条引用原 flag 的不可变事实，题目标为已解。
@@ -57,7 +57,4 @@
               searchTimeoutMs: 60000
           - id: alkaid-commander
             name: 'dsh-alkaid/commander'
-            config:
-              ctf:
-                enabled: true
-              # 语料默认取插件自带 ctf/doctrine-ctf；外部题库在 $DSH_HOME/alkaid-ctf-kb（只读、不入包）。
+            # 语料默认取插件自带 ctf/doctrine-ctf；外部题库在 $DSH_HOME/alkaid-ctf-kb（只读、不入包）。

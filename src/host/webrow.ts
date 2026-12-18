@@ -126,7 +126,7 @@ function persistedRowsPreset(sessionId: string): string | null {
 export type SessionResolver = (sessionId: string) => SessionFacts
 
 /** The only preset whose sessions get the Alkaid surface (A2). */
-export const ALKAID_PRESET = 'alkaid'
+export const ALKAID_PRESET = 'alkaid-ctf'
 
 export interface MinimalRequest {
   method?: string

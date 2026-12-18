@@ -78,7 +78,7 @@ async function seed(): Promise<void> {
   )
 }
 
-const resolver = () => (sessionId: string) => ({ cwd: dir, preset: sessionId === 'worker-session' ? 'alkaid-worker' : 'alkaid' })
+const resolver = () => (sessionId: string) => ({ cwd: dir, preset: sessionId === 'worker-session' ? 'alkaid-ctf-worker' : 'alkaid-ctf' })
 
 describe('P8 read-only view route', () => {
   it('serves every view name from a real engagement', async () => {
@@ -107,7 +107,7 @@ describe('P8 read-only view route', () => {
   })
 
   it('returns present:false instead of failing when the session has no engagement', async () => {
-    const handler = createViewHandler(() => ({ cwd: null, preset: 'alkaid' }))
+    const handler = createViewHandler(() => ({ cwd: null, preset: 'alkaid-ctf' }))
     const response = await call(handler, `${ROUTE_PATH}?view=board&session=session-1`)
     expect(response.status).toBe(404)
     expect(json(response).code).toBe('no-engagement')
@@ -116,7 +116,7 @@ describe('P8 read-only view route', () => {
   it('returns an empty projection when the working directory has no .alkaid yet', async () => {
     const empty = await mkdtemp(join(tmpdir(), 'alkaid-web-empty-'))
     try {
-      const handler = createViewHandler(() => ({ cwd: empty, preset: 'alkaid' }))
+      const handler = createViewHandler(() => ({ cwd: empty, preset: 'alkaid-ctf' }))
       const body = json(await call(handler, `${ROUTE_PATH}?view=board&session=session-1`))
       expect(body.ok).toBe(true)
       expect(body.payload.present).toBe(false)
@@ -211,16 +211,16 @@ describe('P8 view route wiring', () => {
   })
 
   it('falls back to the session header cwd when the live working directory is unavailable', () => {
-    const session = { header: { cwd: 'C:\\work\\acme', agentPreset: 'alkaid' } }
+    const session = { header: { cwd: 'C:\\work\\acme', agentPreset: 'alkaid-ctf' } }
     const ctx = {
       get(name: string) {
         if (name === 'sessions') return { get: (id: string) => (id === 's1' ? session : undefined) }
-        if (name === 'agentPresets') return { presetForSession: () => 'alkaid' }
+        if (name === 'agentPresets') return { presetForSession: () => 'alkaid-ctf' }
         if (name === 'workingDirectory') throw new Error('no workingDirectory service in this profile')
         return undefined
       }
     }
-    expect(createSessionResolver(ctx)('s1')).toEqual({ cwd: 'C:\\work\\acme', preset: 'alkaid', preset_source: 'registry' })
+    expect(createSessionResolver(ctx)('s1')).toEqual({ cwd: 'C:\\work\\acme', preset: 'alkaid-ctf', preset_source: 'registry' })
   })
 
   // BUG-001: the panel resolved its root from `header.cwd` (the directory at
@@ -230,16 +230,16 @@ describe('P8 view route wiring', () => {
   // directory, exactly like `cwdOf`, and fall back to the header only when the
   // service answers nothing.
   it('prefers the live working directory over a stale session header cwd (BUG-001)', () => {
-    const session = { header: { cwd: 'C:\\work\\pentest', agentPreset: 'alkaid' } }
+    const session = { header: { cwd: 'C:\\work\\pentest', agentPreset: 'alkaid-ctf' } }
     const ctx = {
       get(name: string) {
         if (name === 'sessions') return { get: (id: string) => (id === 's1' ? session : undefined) }
-        if (name === 'agentPresets') return { presetForSession: () => 'alkaid' }
+        if (name === 'agentPresets') return { presetForSession: () => 'alkaid-ctf' }
         if (name === 'workingDirectory') return { get: () => 'C:\\work\\pentest\\_work\\nss' }
         return undefined
       }
     }
-    expect(createSessionResolver(ctx)('s1')).toMatchObject({ cwd: 'C:\\work\\pentest\\_work\\nss', preset: 'alkaid' })
+    expect(createSessionResolver(ctx)('s1')).toMatchObject({ cwd: 'C:\\work\\pentest\\_work\\nss', preset: 'alkaid-ctf' })
   })
 
   it('agrees with the tool-side cwd when header.cwd and workingDirectory differ (BUG-001)', () => {
@@ -283,11 +283,11 @@ describe('P8 view route wiring', () => {
       get(name: string) {
         if (name === 'sessions') return { get: () => session }
         if (name === 'agentPresets') return { presetForSession: () => 'standard' }
-        if (name === 'sessionPersistence') return { stat: () => ({ header: { cwd: '/srv/acme', agentPreset: 'alkaid' } }) }
+        if (name === 'sessionPersistence') return { stat: () => ({ header: { cwd: '/srv/acme', agentPreset: 'alkaid-ctf' } }) }
         return undefined
       }
     }
-    expect(createSessionResolver(ctx)('s1')).toEqual({ cwd: '/srv/acme', preset: 'alkaid', preset_source: 'persistence' })
+    expect(createSessionResolver(ctx)('s1')).toEqual({ cwd: '/srv/acme', preset: 'alkaid-ctf', preset_source: 'persistence' })
   })
 
   it('keeps a genuine standard session standard when every source agrees', () => {
@@ -315,7 +315,7 @@ describe('P8 view route wiring', () => {
 
   it('gives a alkaid-worker session no panel either: only the commander has one', async () => {
     await seed()
-    const handler = createViewHandler(() => ({ cwd: dir, preset: 'alkaid-worker' }))
+    const handler = createViewHandler(() => ({ cwd: dir, preset: 'alkaid-ctf-worker' }))
     const body = json(await call(handler, `${ROUTE_PATH}?view=graph&session=worker-session`))
     expect(body.payload.present).toBe(false)
   })

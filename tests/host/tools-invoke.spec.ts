@@ -242,7 +242,7 @@ describe('worker tools are wired end to end', () => {
 
   it('the worker surface carries no commander-only tool', () => {
     const names = worker.map((t) => t.name)
-    for (const forbidden of ['alkaid_reason', 'alkaid_spawn', 'alkaid_tighten', 'alkaid_doc', 'alkaid_handover']) {
+    for (const forbidden of ['alkaid_reason', 'alkaid_spawn', 'alkaid_doc', 'alkaid_handover']) {
       expect(names, `${forbidden} must not be on the worker surface`).not.toContain(forbidden)
     }
   })
@@ -339,104 +339,6 @@ describe('engagement directories', () => {
         directory: '..\\outside'
       })
     ).rejects.toThrow(/inside the working directory/)
-  })
-})
-
-
-describe('report-writing guard at the chokepoints', () => {
-  it('refuses a spawn whose brief asks for a report, and leaves no assignment behind', async () => {
-    await initEngagement()
-    const mandate = (await c('alkaid_board', {})).present ? null : null
-    const intents = await c('alkaid_reason', {
-      intents: [{ description: 'summarise the authz findings for the client', from: ['goal'] }]
-    })
-    const board = await c('alkaid_board', {})
-    void mandate
-    void board
-    await expect(
-      c('alkaid_spawn', {
-        intent_id: intents[0].id,
-        mandate_id: 'md001',
-        brief: '写一份主报告：鉴权不一致 + 对象参数，落到 report/SHZQ_AUTHZ.md'
-      })
-    ).rejects.toThrow(/on request/i)
-    // Nothing was dispatched, so the intent stays ready and can be re-briefed properly.
-    expect((await c('alkaid_board', {})).frontier.ready.map((i: { id: string }) => i.id)).toContain(intents[0].id)
-  })
-
-  it('refuses a steering message that asks for a report', async () => {
-    await initEngagement()
-    const intents = await c('alkaid_reason', {
-      intents: [{ description: 'enumerate studentid values', from: ['goal'] }]
-    })
-    const dispatched = await c('alkaid_spawn', {
-      intent_id: intents[0].id,
-      mandate_id: 'md001',
-      brief: 'enumerate studentid= values and record status + length as facts'
-    })
-    await expect(
-      c('alkaid_msg', { assignment_id: dispatched.assignment.id, text: '现在把结论写成报告，输出到 .md' })
-    ).rejects.toThrow(/on request/i)
-  })
-})
-
-
-describe('report work is requestable, with the operator in the loop', () => {
-  const reportBrief = '写一份主报告：鉴权不一致，落到 report/SHZQ_AUTHZ.md'
-
-  const withApproval = (outcome: string | Error): void => {
-    const originalGet = ctx.get.bind(ctx)
-    ;(ctx as unknown as { get: (name: string) => unknown }).get = (name: string) => {
-      if (name === 'approval') {
-        return {
-          request: async () => {
-            if (outcome instanceof Error) throw outcome
-            return outcome
-          }
-        }
-      }
-      return originalGet(name)
-    }
-  }
-
-  it('dispatches the report worker once the host approves', async () => {
-    await initEngagement()
-    const intents = await c('alkaid_reason', {
-      intents: [{ description: 'write up the authz findings', from: ['goal'] }]
-    })
-    withApproval('allowed-once')
-    const dispatched = await c('alkaid_spawn', {
-      intent_id: intents[0].id,
-      mandate_id: 'md001',
-      brief: reportBrief
-    })
-    expect(dispatched.assignment.id).toMatch(/^a\d{3,}$/)
-    expect(prompts.at(-1)?.preset).toBe('alkaid-ctf-worker')
-  })
-
-  it('refuses when the operator declines, and says the approval was the gate', async () => {
-    await initEngagement()
-    const intents = await c('alkaid_reason', {
-      intents: [{ description: 'write up the authz findings', from: ['goal'] }]
-    })
-    withApproval('denied')
-    await expect(
-      c('alkaid_spawn', { intent_id: intents[0].id, mandate_id: 'md001', brief: reportBrief })
-    ).rejects.toThrow(/needs the operator's approval/i)
-    expect((await c('alkaid_board', {})).frontier.ready.map((i: { id: string }) => i.id)).toContain(
-      intents[0].id
-    )
-  })
-
-  it('refuses when the approval channel itself fails', async () => {
-    await initEngagement()
-    const intents = await c('alkaid_reason', {
-      intents: [{ description: 'write up the authz findings', from: ['goal'] }]
-    })
-    withApproval(new Error('dialog crashed'))
-    await expect(
-      c('alkaid_spawn', { intent_id: intents[0].id, mandate_id: 'md001', brief: reportBrief })
-    ).rejects.toThrow(/on request/i)
   })
 })
 

@@ -76,13 +76,6 @@ describe('AlkaidEngine authorization (Host-enforced mandate)', () => {
     expect((await engine.authorize({ assignment_id: assignment.id, action: 'exploit' })).allowed).toBe(false)
   })
 
-  it('requires confirmation for a high-strength (exploit) mandate', async () => {
-    const { assignment } = await setup('exploit', ['exploit'])
-    const d = await engine.authorize({ assignment_id: assignment.id, action: 'exploit', target: '10.0.0.5' })
-    expect(d.allowed).toBe(true)
-    expect(d.requiresConfirm).toBe(true)
-  })
-
   it('pauses affected assignments and blocks further authorization when a mandate is revoked', async () => {
     const { mandate, assignment } = await setup('read', ['scan'])
     const res = await engine.revokeMandate(mandate.id)
