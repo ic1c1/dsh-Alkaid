@@ -169,7 +169,7 @@ ctf_writeup({ challenge_id: "ch001" })            // 落盘 <交战>/wp/ch001.md
 | [docs/usage.md](docs/usage.md) | 开局、登记、心跳、槽位、浏览器、交旗、题解、知识、环境 |
 | [docs/known-limits.md](docs/known-limits.md) | 已知边界、常见问题、环境要求 |
 
-测试：`npm run verify`（类型 + 构建 + 合并 patch + 全部单元/集成测试）。当前版本 **0.27.0**。
+测试：`npm run verify`（类型 + 构建 + 合并 patch + 全部单元/集成测试）。当前版本 **0.27.1**。
 
 ## License 与出处
 
