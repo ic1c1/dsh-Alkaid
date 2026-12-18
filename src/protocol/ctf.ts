@@ -165,10 +165,15 @@ once and \`ctf_slot\` zero times, then hit a capacity error it could have seen c
 **Inventory before you open.** Before a wave of container-backed challenges, send one worker to
 read the platform's instance page (playwright is mounted on workers; the browser profile already
 holds the login) and report what is live: which challenge each instance serves and who owns it.
-Record each with \`ctf_slot observe\` — external occupancy counts against the cap, because the
-platform counts it whether or not you can see it. Skipping this is how we hit a capacity error
-and, worse, how a destructive call gets aimed at somebody else's instance. Attachment-only
-challenges need none of this.
+Record each with \`ctf_slot observe\` (one instance) or, better, \`ctf_slot refresh\` with the whole
+live list — external occupancy counts against the cap while the snapshot is fresh (15 minutes by
+default), because the platform counts it whether or not you can see it. **A teammate's instances
+change while the competition runs.** Before a wave, and every time \`acquire\` returns \`full\`,
+re-read the platform's instance page and \`refresh\` the snapshot (an empty array clears it); do not
+trust an old snapshot and do not blindly retry opening a container against the same 429. The
+platform's own answer (\`team_capacity_exceeded\`) is the final word: on it, reconcile the snapshot
+first. Skipping this is how we hit a capacity error and, worse, how a destructive call gets aimed
+at somebody else's instance. Attachment-only challenges need none of this.
 
 
 A competition often has a teammate inside it, and the container quota is the thing you fight

@@ -81,7 +81,8 @@ ctf_seat      排下一刀：score = 分值 × 一血权重 ÷ 预计耗时，�
 ### 五、槽位与浏览器
 
 - **容器槽位是稀缺资源**：`ctf_slot acquire` 之后才开环境，解开或放弃才 `release`；满槽拒绝并列出谁在占；
-  `observe` 登记别人开的实例（平台把它们算进配额），`ctf_team claim` 的题直接拒绝开容器。
+  `observe` 登记别人开的一条实例，`refresh` 用平台实例页的完整清单整份替换（快照默认 15 分钟过期）；
+  `ctf_team claim` 的题直接拒绝开容器。队友的占用是动态的：开波次前或 `acquire` 显示满槽时，先读平台实例页刷新快照。
 - **浏览器是排他的**：`ctf_browser acquire → renew → release`；Playwright 整场只有一个实例，
   租约 10 分钟不续自动过期，死掉的工兵不会把队伍锁在门外。
 
@@ -169,7 +170,7 @@ ctf_writeup({ challenge_id: "ch001" })            // 落盘 <交战>/wp/ch001.md
 | [docs/usage.md](docs/usage.md) | 开局、登记、心跳、槽位、浏览器、交旗、题解、知识、环境 |
 | [docs/known-limits.md](docs/known-limits.md) | 已知边界、常见问题、环境要求 |
 
-测试：`npm run verify`（类型 + 构建 + 合并 patch + 全部单元/集成测试）。当前版本 **0.27.1**。
+测试：`npm run verify`（类型 + 构建 + 合并 patch + 全部单元/集成测试）。当前版本 **0.27.2**。
 
 ## License 与出处
 

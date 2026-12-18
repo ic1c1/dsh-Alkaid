@@ -186,11 +186,16 @@ ctf_slot({ action: "status" })
 ctf_slot({ action: "acquire", challenge_id: "ch001" })   // 开之前拿
 ctf_slot({ action: "release", challenge_id: "ch001" })   // 解开或放弃才放
 ctf_slot({ action: "observe", challenge_id: "ch004", owner: "teammate:alice", source: "平台实例页" })
+ctf_slot({ action: "refresh", observed: [                              // 整份快照替换：读平台此刻实例页
+  { challenge_id: "ch004", owner: "teammate:alice" },
+  { challenge_id: "ch007", owner: "unknown" }
+] })                                                                   // 传 [] 即清空快照
 ctf_slot({ action: "set-cap", cap: 3 })
 ```
 
 - 账本 `<交战>/.alkaid/ctf-slots.json`，默认 `cap: 3`。
-- `observe` 记**不是我们开的**实例：平台把它们算进配额，账本也必须算；`forget` 清掉已释放的观测。
+- `observe` 记**不是我们开的**一条实例；`forget` 清掉一条观测。`refresh` 用平台实例页的**当前完整清单**整份替换外部观测（原子写，传 `observed: []` 清空）。
+- 队友占用是**动态的**：观测只是快照，默认 **15 分钟**后过期（`observed_stale` / `stale_observed` 列出过期项），过期的不再计入 cap。开波次前、或 `acquire` 返回 `full` 时，派一个工兵读平台实例页，再 `refresh`——不要信旧快照，也不要盲目重试开实例。
 - **只能释放自己开的**：别人的槽位会拒绝，因为失败是静默的——别人的环境死了没人知道为什么。
 - 队友在 `ctf_team` 里认领的题，`ctf_slot acquire` 直接拒绝。
 - 多会话共用一本账：行配置 `ctf.slotsFile`，或环境变量 `ALKAID_CTF_SLOTS_FILE`。

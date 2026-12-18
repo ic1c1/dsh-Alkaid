@@ -259,3 +259,59 @@ describe('the tools that answer a false negative', () => {
     expect(source).toMatch(/不要据此断定目标没有服务/)
   })
 })
+
+
+describe('teammates change their instances while the competition runs', () => {
+  it('refresh replaces the external snapshot in one write', async () => {
+    await call(tools, 'ctf_slot', { action: 'set-cap', cap: 3 }, 'sess-a')
+    await call(tools, 'ctf_slot', { action: 'observe', challenge_id: 'ch003', owner: 'teammate:alice' }, 'sess-a')
+    let status = await call(tools, 'ctf_slot', { action: 'status' }, 'sess-a')
+    expect(status.observed_external).toBe(1)
+
+    // The teammate closed ch003 and opened two others: the platform page shows the new truth.
+    await call(tools, 'ctf_slot', {
+      action: 'refresh',
+      observed: [
+        { challenge_id: 'ch004', owner: 'teammate:bob' },
+        { challenge_id: 'ch005', owner: 'unknown' }
+      ]
+    }, 'sess-a')
+    status = await call(tools, 'ctf_slot', { action: 'status' }, 'sess-a')
+    expect(status.observed_external).toBe(2)
+    expect(Object.keys(status.observed).sort()).toEqual(['ch004', 'ch005'])
+    // 2 external + 1 ours = 3 = cap -> the next acquire is refused and says why.
+    expect((await call(tools, 'ctf_slot', { action: 'acquire', challenge_id: 'ch001' }, 'sess-a')).ok).toBe(true)
+    const full = await call(tools, 'ctf_slot', { action: 'acquire', challenge_id: 'ch002' }, 'sess-a')
+    expect(full.full).toBe(true)
+    expect(full.observed_external).toBe(2)
+    // An empty refresh clears the snapshot.
+    await call(tools, 'ctf_slot', { action: 'refresh', observed: [] }, 'sess-a')
+    expect((await call(tools, 'ctf_slot', { action: 'acquire', challenge_id: 'ch002' }, 'sess-a')).ok).toBe(true)
+  })
+
+  it('an old observation expires instead of blocking us forever', async () => {
+    const { readFile, writeFile } = await import('node:fs/promises')
+    const ledger = join(shared, 'slots.json')
+    await call(tools, 'ctf_slot', { action: 'set-cap', cap: 1 }, 'sess-a')
+    await call(tools, 'ctf_slot', { action: 'observe', challenge_id: 'ch003', owner: 'teammate:alice' }, 'sess-a')
+    expect((await call(tools, 'ctf_slot', { action: 'acquire', challenge_id: 'ch001' }, 'sess-a')).full).toBe(true)
+
+    // 16 minutes later the snapshot is stale: it no longer proves the teammate's container is live.
+    const state = JSON.parse(await readFile(ledger, 'utf8')) as { observed: Record<string, { at: string }> }
+    state.observed.ch003.at = new Date(Date.now() - 16 * 60_000).toISOString()
+    await writeFile(ledger, JSON.stringify(state), 'utf8')
+
+    const status = await call(tools, 'ctf_slot', { action: 'status' }, 'sess-a')
+    expect(status.observed_stale).toBe(1)
+    expect(status.observed_external).toBe(0)
+    expect(status.stale_observed[0]).toContain('ch003')
+    expect(status.stale_note).toMatch(/refresh/)
+    expect((await call(tools, 'ctf_slot', { action: 'acquire', challenge_id: 'ch001' }, 'sess-a')).ok).toBe(true)
+  })
+
+  it('refresh refuses rows that try to claim our own instance is external', async () => {
+    await expect(
+      call(tools, 'ctf_slot', { action: 'refresh', observed: [{ challenge_id: 'ch001', owner: 'me' }] }, 'sess-a')
+    ).rejects.toThrow(/ours/)
+  })
+})

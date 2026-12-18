@@ -100,7 +100,16 @@ interface SlotState {
   observed: Record<string, { challenge_id: string; owner: string; source: string; at: string }>
 }
 
+/** How long an observation of somebody else's instance is believed. The platform list changes
+ * while the competition runs: a teammate opens or closes a container at any moment, so an
+ * observation is a snapshot, not a lease. After this window it stops counting against the cap
+ * (and status says it is stale) until refreshed. */
+export const OBSERVED_TTL_MS = 15 * 60_000
+
 export interface CtfToolOptions {
+  /** TTL for external slot observations, in ms (default 15 min). */
+  observedTtlMs?: number
+
   /** Shared slot ledger: absolute path, or omitted for `<engagement>/ctf-slots.json`. */
   slotsFile?: string
   /** Roster of what teammates are working on: absolute path, or omitted for the engagement. */
@@ -142,6 +151,23 @@ function readSlots(root: string, options: CtfToolOptions): SlotState {
   } catch {
     return { cap: 3, leases: {}, observed: {} }
   }
+}
+
+/** Split external observations into fresh (believed) and stale (expired snapshot). */
+function partitionObserved(
+  state: SlotState,
+  options: CtfToolOptions,
+  now: number = Date.now()
+): { fresh: [string, SlotState['observed'][string]][]; stale: [string, SlotState['observed'][string]][] } {
+  const ttl = typeof options.observedTtlMs === 'number' && options.observedTtlMs > 0 ? options.observedTtlMs : OBSERVED_TTL_MS
+  const fresh: [string, SlotState['observed'][string]][] = []
+  const stale: [string, SlotState['observed'][string]][] = []
+  for (const entry of Object.entries(state.observed)) {
+    const at = Date.parse(entry[1]?.at ?? '')
+    if (Number.isFinite(at) && now - at <= ttl) fresh.push(entry)
+    else stale.push(entry)
+  }
+  return { fresh, stale }
 }
 
 async function writeSlots(root: string, options: CtfToolOptions, state: SlotState): Promise<void> {
@@ -938,12 +964,26 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
     ),
     tool(
       'ctf_slot',
-      'Container slot lease. Competition platforms allow only a few live instances at a time, so opening one is an exclusive resource: acquire before opening, release only your own, and never release one somebody else is working in. Every lease records its owner, engagement and session, so a shared ledger across sessions cannot hand the same container to two people. Challenges claimed by a teammate in the roster are refused outright. Use `observe` to record instances you did NOT open (a teammate\'s, or ones from before this session) — they count against the cap, because the platform counts them.',
+      'Container slot lease. Competition platforms allow only a few live instances at a time, so opening one is an exclusive resource: acquire before opening, release only your own, and never release one somebody else is working in. Every lease records its owner, engagement and session, so a shared ledger across sessions cannot hand the same container to two people. Challenges claimed by a teammate in the roster are refused outright. Use `observe` for one instance you did NOT open, or `refresh` with the complete live list from the platform page to replace that snapshot atomically — external occupancy counts against the cap while it is fresh (15 minutes by default), because the platform counts it whether or not we can see it. A teammate\'s instances change at any moment: before a wave, and whenever `acquire` says full, re-read the platform list and refresh the snapshot instead of trusting an old one.',
       objectSchema(
         {
-          action: { type: 'string', enum: ['status', 'acquire', 'release', 'set-cap', 'observe', 'forget'] },
+          action: { type: 'string', enum: ['status', 'acquire', 'release', 'set-cap', 'observe', 'refresh', 'forget'] },
           challenge_id: { type: 'string' },
           cap: { type: 'number' },
+          observed: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                challenge_id: { type: 'string' },
+                owner: { type: 'string', description: 'Who holds it — "teammate:<name>" or "unknown".' },
+                source: { type: 'string', description: 'Where you read it (platform page, API, screenshot).' }
+              },
+              required: ['challenge_id']
+            },
+            description:
+              'For refresh: the complete list of instances you did NOT open that are live right now, as read off the platform. This replaces the previous snapshot in one write (an empty array clears it).'
+          },
           owner: {
             type: 'string',
             description: 'For observe: who holds it — "teammate:<name>" or "unknown" (an instance opened before this session).'
@@ -961,6 +1001,34 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
         const rid = (lease: SlotLease): string =>
           `${lease.challenge_id}${lease.owner === me ? '' : `（${lease.owner}）`}${lease.session === sessionId ? '' : ' ← 另一个会话'}`
 
+        if (action === 'refresh') {
+          const rows = Array.isArray(args.observed) ? (args.observed as unknown[]) : null
+          if (rows === null) throw new Error('refresh needs observed: the complete live list as [{challenge_id, owner?, source?}] (an empty array clears the snapshot)')
+          const observed: SlotState['observed'] = {}
+          for (const row of rows) {
+            const item = (row ?? {}) as { challenge_id?: unknown; owner?: unknown; source?: unknown }
+            const id = String(item.challenge_id ?? '').trim()
+            if (id === '') throw new Error('every observed row needs a challenge_id (which challenge that instance serves)')
+            const owner = String(item.owner ?? 'unknown')
+            if (owner === me) {
+              throw new Error('that instance is ours: use action:"acquire" for our own leases, not refresh')
+            }
+            observed[id] = {
+              challenge_id: id,
+              owner,
+              source: String(item.source ?? 'refresh'),
+              at: new Date().toISOString()
+            }
+          }
+          await writeSlots(rt.root, options, { ...state, observed })
+          return {
+            ok: true,
+            observed,
+            counted: Object.keys(state.leases).length + Object.keys(observed).length,
+            cap: state.cap,
+            note: 'snapshot replaced: this is what is live right now, not a lease of ours'
+          }
+        }
         if (action === 'observe') {
           const id = String(args.challenge_id ?? '')
           if (id === '') throw new Error('observe needs a challenge_id (which challenge is that instance serving)')
@@ -1013,16 +1081,18 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
           }
           const mine = held.find(([, lease]) => lease.challenge_id === id)
           if (mine !== undefined) return { ok: true, already: true, slot: mine[0], cap: state.cap, leases: state.leases }
-          // External occupancy counts: a teammate's instance is invisible to us but not to the
-          // platform, and opening a fourth one just burns a request against the wrong error.
-          const used = held.length + Object.keys(state.observed).length
+          // External occupancy counts while the snapshot is fresh. A stale observation is a
+          // statement about an old platform page, not about now — it must not block us forever.
+          const { fresh, stale } = partitionObserved(state, options)
+          const used = held.length + fresh.length
           if (used >= state.cap) {
             return {
               ok: false,
               full: true,
               cap: state.cap,
               ours: held.length,
-              observed_external: Object.keys(state.observed).length,
+              observed_external: fresh.length,
+              observed_stale: stale.length,
               held: held.map(([slot, lease]) => ({ slot, holder: rid(lease), ...lease })),
               observed: state.observed,
               message:
@@ -1064,13 +1134,25 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
           await writeSlots(rt.root, options, { ...state, leases })
           return { ok: true, released: id, cap: state.cap, leases }
         }
-        return {
-          cap: state.cap,
-          ledger: slotPath(rt.root, options),
-          ours: Object.keys(state.leases).length,
-          observed_external: Object.keys(state.observed).length,
-          held: Object.entries(state.leases).map(([slot, lease]) => ({ slot, holder: rid(lease), ...lease })),
-          observed: state.observed
+        {
+          const { fresh, stale } = partitionObserved(state, options)
+          return {
+            cap: state.cap,
+            ledger: slotPath(rt.root, options),
+            ours: Object.keys(state.leases).length,
+            observed_external: fresh.length,
+            observed_stale: stale.length,
+            left: Math.max(0, state.cap - Object.keys(state.leases).length - fresh.length),
+            held: Object.entries(state.leases).map(([slot, lease]) => ({ slot, holder: rid(lease), ...lease })),
+            observed: state.observed,
+            ...(stale.length > 0
+              ? {
+                  stale_observed: stale.map(([id, row]) => `${id}${row.owner === me ? '' : `（${row.owner}）`} @ ${row.at}`),
+                  stale_note:
+                    'these observations are older than the TTL and no longer count against the cap: re-read the platform instance list and ctf_slot refresh before acting on them'
+                }
+              : {})
+          }
         }
       }
     ),
