@@ -935,7 +935,12 @@ export function commanderTools(
             items: { type: 'string' },
             description: 'Ids of evidence already filed (unknown ids are dropped).'
           },
-          intent_id: { type: 'string', description: 'Intent this fact answers; it is closed by this fact.' }
+          intent_id: { type: 'string', description: 'Intent this fact answers; it is closed by this fact.' },
+          challenge_id: {
+            type: 'string',
+            description:
+              'In a competition: which challenge this observation belongs to (chNNN). Worker reports inherit it from their intent; a fact recorded here does not, and a fact with no challenge is invisible to that challenge\'s writeup — a live run recorded twenty facts this way and every writeup came out with "no facts anchored to this challenge".'
+          }
         },
         ['title', 'summary']
       ),
@@ -945,7 +950,8 @@ export function commanderTools(
           summary: String(args.summary),
           ...(typeof args.doc === 'string' ? { doc: args.doc } : {}),
           ...(Array.isArray(args.evidence_ids) ? { evidence_ids: args.evidence_ids.map(String) } : {}),
-          ...(typeof args.intent_id === 'string' ? { intent_id: args.intent_id } : {})
+          ...(typeof args.intent_id === 'string' ? { intent_id: args.intent_id } : {}),
+          ...(typeof args.challenge_id === 'string' && args.challenge_id !== '' ? { challenge_id: args.challenge_id } : {})
         })
     ),
     ...recallTools(ctx, factory),

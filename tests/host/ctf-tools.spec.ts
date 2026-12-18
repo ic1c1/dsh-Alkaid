@@ -145,3 +145,60 @@ describe('ctf_kb reaches the principle layer through the tool surface', () => {
     expect(both.available.principles).toBe(true)
   })
 })
+
+
+describe('a fact can name its challenge', () => {
+  it('anchors an operator-recorded fact so the writeup can find it', { timeout: 30_000 }, async () => {
+    // A live test run recorded twenty facts with no challenge id (the parameter did not exist),
+    // so every writeup came back with "no facts anchored to this challenge".
+    const { AlkaidRuntime, rootFor } = await import('../../src/host/runtime')
+    const { commanderTools } = await import('../../src/host/tools')
+    const { ctfCommanderTools } = await import('../../src/host/tools-ctf')
+    const { RuntimeFactory } = await import('../../src/host/tools')
+    const runtime = new AlkaidRuntime({ root: rootFor(dir), cwd: dir })
+    const ctx = { get: () => runtime, tools: { register() {} } }
+    const base = commanderTools(ctx, new RuntimeFactory(ctx), { ctf: true })
+    const ctf = ctfCommanderTools(ctx, new RuntimeFactory(ctx), {})
+    const call = async (name: string, args: Record<string, unknown>) =>
+      JSON.parse(
+        await [...base, ...ctf].find((t) => t.name === name)!.execute(args, { agent: { session: { id: 's' } }, cwd: dir })
+      )
+    await runtime.init('cup', 'solve', 'CTF')
+    await call('ctf_init', { competition: 'cup' })
+    await call('ctf_challenge', { challenges: [{ title: 'one', category: 'web', points: 100 }] })
+    await call('alkaid_fact', {
+      title: 'reached the flag',
+      summary: 'flag{l4b} appeared in the response',
+      doc: '$ curl http://h/\nflag{l4b}',
+      challenge_id: 'ch001'
+    })
+    const writeup = await call('ctf_writeup', { challenge_id: 'ch001' })
+    expect(writeup.written[0].gaps).not.toContain('没有锚到这道题的事实：wp 里只有台账，没有过程')
+    const fact = (await runtime.engine.store.listFacts()).at(-1) as { challenge_id?: string | null }
+    expect(fact.challenge_id).toBe('ch001')
+  })
+})
+
+describe('a board that says solved must be backed by the graph', () => {
+  it('reports record gaps when nothing has been accepted', { timeout: 30_000 }, async () => {
+    const { AlkaidRuntime, rootFor } = await import('../../src/host/runtime')
+    const { ctfCommanderTools } = await import('../../src/host/tools-ctf')
+    const { RuntimeFactory } = await import('../../src/host/tools')
+    const runtime = new AlkaidRuntime({ root: rootFor(dir), cwd: dir })
+    const ctx = { get: () => runtime }
+    const tools = ctfCommanderTools(ctx, new RuntimeFactory(ctx), {})
+    const call = async (name: string, args: Record<string, unknown>) =>
+      JSON.parse(await tools.find((t) => t.name === name)!.execute(args, { agent: { session: { id: 's' } }, cwd: dir }))
+    await runtime.init('cup', 'solve', 'CTF')
+    await call('ctf_init', { competition: 'cup' })
+    const out = await call('ctf_challenge', {
+      challenges: [{ title: 'solved by hand', category: 'web', points: 100, status: 'solved' }]
+    })
+    expect(out.record_gaps.length).toBe(1)
+    expect(out.record_gaps_note).toMatch(/ctf_flag with verdict "accepted"/)
+    // Recording the acceptance clears it.
+    await call('ctf_flag', { challenge_id: 'ch001', flag: 'flag{x}', verdict: 'accepted' })
+    const again = await call('ctf_challenge', { challenges: [{ title: 'solved by hand', status: 'solved' }] })
+    expect(again.record_gaps).toBeUndefined()
+  })
+})

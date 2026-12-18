@@ -102,7 +102,7 @@ dsh-alkaid/
 ## 8. 任务执行流程
 
 ```text
-用户：新建任务 → 选择「Alkaid 渗透模式」→ 说明目标 / 授权 / 预期范围
+用户：新建任务 → 选择「Alkaid CTF 模式」→ 给出赛事平台或靶场，然后 ctf_init 建赛事
   │
 指挥官 alkaid_init       建立 engagement，铸造不可变 Mandate（目标 · 动作 · 强度 · 后端）
 指挥官 alkaid_reason     读取事实 → 编写候选 Intent（from 引用已有事实）
@@ -180,13 +180,13 @@ preset-alkaid-ctf-worker   → alkaid-worker     (config.ctf.enabled)
                              tool-fs + tool-fs-search
 ```
 
-| 层 | 渗透模式 | CTF 模式 |
-|---|---|---|
-| 编排单位 | intent | intent + **challenge 实体**（`challenges/`） |
-| 授权 | mandate（客户范围，逐命令） | mandate 全开（`targets: ['*']`，`strength: exploit`） |
-| 军规 | 27 条（授权/报告/覆盖度） | 一段（比赛纪律 + 按需语料） |
-| 工具 | 17 + 5 | 追加 `ctf_init` `ctf_challenge` `ctf_flag` `ctf_kb` `ctf_slot` `ctf_tool` `ctf_dict` |
-| 收口 | 事实 + 证据 + 覆盖度 | 事实 + 逐字证据 + `submissions/` 台账 |
+| 层 | CTF 模式 |
+|---|---|
+| 编排单位 | intent + **challenge 实体**（`challenges/`） |
+| 授权 | mandate 覆盖全部目标与动作（`targets: ['*']`），平台主机结构化禁区 |
+| 军规 | 一段（比赛纪律 + 按需语料） |
+| 工具 | 指挥官 18 个 + CTF 12 个；工兵 8 个 + CTF 4 个 |
+| 收口 | 事实 + 逐字证据 + `submissions/` 台账 + `wp/chNNN.md` |
 
 **为什么 mandate 不取消**：执行前端点比对、审计链、审批通道都挂在 mandate 上，取消它等于为 CTF
 另起一套执行路径。CTF 只是把它的范围写成「全部」——可见、可审、可撤回。

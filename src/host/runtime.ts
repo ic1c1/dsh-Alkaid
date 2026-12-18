@@ -714,6 +714,8 @@ export class AlkaidRuntime {
     /** Ids of evidence the OPERATOR already filed (an artifact with a real path). */
     evidence_ids?: string[]
     intent_id?: string
+    /** Attach the fact to a challenge so that challenge's writeup can find it. */
+    challenge_id?: string
   }): Promise<{
     fact: { id: string; title: string; summary: string; has_doc: boolean }
     closed_intent: string | null
@@ -730,6 +732,7 @@ export class AlkaidRuntime {
       summary,
       creator: 'operator',
       source_intent: input.intent_id ?? null,
+      ...(typeof input.challenge_id === 'string' && input.challenge_id !== '' ? { challenge_id: input.challenge_id } : {}),
       evidence: await this.validEvidenceIds(input.evidence_ids ?? []),
       ...(doc === null ? {} : { doc })
     })

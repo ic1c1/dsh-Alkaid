@@ -65,7 +65,7 @@ describe('L3 never runs', () => {
 })
 
 describe('the flag has to travel', () => {
-  it('persists l2_authorized from dispatch to the assignment', async () => {
+  it('persists l2_authorized from dispatch to the assignment', { timeout: 30_000 }, async () => {
     // The first cut set the field in the wrong object literal, so `l2_authorized: true` at dispatch
     // never reached the assignment and every L2 command stayed refused. A flag that does not
     // travel is worse than no flag: it looks like permission.

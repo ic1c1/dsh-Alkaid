@@ -127,7 +127,7 @@ describe('README claims match the package', () => {
     const catalog = read('src/orchestrator/catalog.ts')
     const block = /CTF_COMMANDER_TOOL_NAMES = \[([\s\S]*?)\]/.exec(catalog)?.[1] ?? ''
     const count = block.split('\n').filter((line) => line.includes("'ctf_")).length
-    expect(readme).toContain(`追加 ${count} 个`)
+    expect(readme).toContain(`CTF 工具 ${count} 个`)
   })
 
   it('counts the commander tools it actually registers', () => {

@@ -31,6 +31,28 @@ async function corpora() {
 }
 
 /**
+ * Challenges marked solved with no accepted flag on record.
+ *
+ * Kept as a query rather than a rule: a lab without a platform has nothing to submit to, so the
+ * honest move is to record the verdict locally — but the board must not claim a solve the graph
+ * cannot back with a flag fact.
+ */
+async function solvedWithoutFlag(rt: any): Promise<string[]> {
+  const challenges = await rt.engine.listChallenges()
+  const facts = await rt.engine.store.listFacts()
+  // Only a fact created by `ctf_flag` with `verdict: "accepted"` is a flag record. Any
+  // challenge-anchored observation would otherwise count, and an observation is not an acceptance.
+  const flagged = new Set<string>(
+    (facts as { challenge_id?: string | null; creator?: string }[])
+      .filter((f) => f.creator === 'ctf_flag' && f.challenge_id !== null && f.challenge_id !== undefined)
+      .map((f) => f.challenge_id as string)
+  )
+  return (challenges as { id: string; title: string; status: string }[])
+    .filter((c) => c.status === 'solved' && !flagged.has(c.id))
+    .map((c) => `${c.id} ${c.title}`)
+}
+
+/**
  * Des-CTF-Knowledge: principle-first CTF knowledge, installed with the plugin at
  * `<plugin>/ctf/knowledge` (or `$ALKAID_CTF_KNOWLEDGE`). One lazy instance per process; the
  * data files are ~53 MB and are read only on the first query.
@@ -347,7 +369,17 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
             registered: created.length,
             skipped,
             challenges: created,
-            next: 'ask the commander to run ctf_seat; unrecorded attempt limits are spent as if unlimited until they surface'
+            next: 'ask the commander to run ctf_seat; unrecorded attempt limits are spent as if unlimited until they surface',
+            // A challenge flipped to solved without ctf_flag accepted leaves the record split: the
+            // board says solved, the graph has no flag fact, and the writeup reports all three gaps.
+            // A live test did exactly this for all twenty challenges.
+            ...((await solvedWithoutFlag(rt)) as string[]).length === 0
+              ? {}
+              : {
+                  record_gaps: await solvedWithoutFlag(rt),
+                  record_gaps_note:
+                    'marked solved with no accepted flag on record: call ctf_flag with verdict "accepted" (and the flag text) so the graph holds the evidence the writeup is generated from — a board that says solved and a graph that says nothing is a claim without a chain'
+                }
           }
         }
         if (typeof args.title !== 'string' || args.title.trim() === '') {
@@ -588,6 +620,9 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
             summary: `platform accepted ${flag} (attempt ${recorded.attempts})`,
             doc: `${flag}\n${JSON.stringify({ challenge: challenge.id, attempt: recorded.attempts, sent: !dryRun })}`,
             creator: 'ctf_flag',
+            // The accepted fact is the only record tying a flag to a challenge. Without it the
+            // writeup generator found nothing for the challenge it had just solved.
+            challenge_id: challenge.id,
             assets: []
           })
           await rt.engine.upsertChallenge({ title: challenge.title, status: 'solved', flag })

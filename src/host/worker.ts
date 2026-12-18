@@ -14,7 +14,7 @@ import { SHARED_BOOKKEEPING_TOOLS, SHARED_READ_TOOLS, WORKER_TOOL_NAMES } from '
 export const name = 'alkaid-worker'
 export const inject = ['tools', 'systemPrompt']
 
-const RAW_SHELL_TOOLS = new Set(['bash', 'pwsh', 'powershell', 'cmd', 'shell', 'terminal', 'run_code'])
+const RAW_SHELL_TOOLS = new Set(['bash', 'pwsh', 'powershell', 'cmd', 'shell', 'terminal', 'run_code', 'cua_run_code'])
 
 /** `config` is the row's YAML block; see src/host/config.ts for the shape. */
 export function apply(ctx: AgentContext, config?: unknown): void {

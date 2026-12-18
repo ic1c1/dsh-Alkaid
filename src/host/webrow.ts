@@ -269,7 +269,7 @@ function presetOf(ctx: any, session: any, sessionId: string): { preset: string |
   // session header can be older than the user's choice: the header records what
   // the session was created with, and switching preset in the UI updates the row
   // without rewriting that header. Verified on a real session whose header says
-  // `standard` while its own banner reads "Alkaid 渗透模式" and its row says
+  // `standard` while its own banner reads "Alkaid CTF 模式" and its row says
   // `alkaid` — trusting the header there would have hidden a genuine Alkaid panel.
   // The surface this unlocks is read-only, so the narrower claim is the safe one.
   const alkaid = claims.find((claim) => claim.preset === ALKAID_PRESET)

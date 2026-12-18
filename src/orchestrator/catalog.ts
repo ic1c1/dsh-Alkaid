@@ -99,6 +99,11 @@ const EXEC_TOOL_SET = new Set<string>([...NATIVE_EXEC_TOOLS, ...WORKER_EXEC_TOOL
 
 export function isExecutionTool(name: string): boolean {
   if (EXEC_TOOL_SET.has(name)) return true
+  // Computer-use is a shell by another name: `cua_run_code` runs arbitrary TypeScript with
+  // filesystem and process access, and the desktop host mounts it outside any preset. A live test
+  // run solved 20/20 challenges itself through it, dispatched zero workers, and left the board
+  // showing assignments: 0 — because the commander's guard did not know this family existed.
+  if (name.startsWith('cua_')) return true
   if (name.startsWith('mcp__')) return true // any MCP tool is treated as executable capability
   return false
 }

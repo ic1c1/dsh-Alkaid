@@ -27,6 +27,19 @@ describe('P2 commander/worker structural isolation', () => {
     for (const n of WORKER_TOOL_NAMES) expect(isControlTool(n)).toBe(false)
   })
 
+  it('treats computer-use as an execution surface, not as a read tool', () => {
+    // The desktop host mounts computer-use outside every preset, so the commander inherited
+    // `cua_run_code` even though the CTF preset mounts no shell. A live test run then solved all
+    // twenty challenges itself inside that tool, dispatched zero workers, and left the board
+    // reporting assignments: 0 — the loop the plugin exists for was never exercised.
+    expect(isExecutionTool('cua_run_code')).toBe(true)
+    expect(isExecutionTool('cua_get_capabilities')).toBe(true)
+    expect(() => assertCommanderClean([...COMMANDER_TOOL_NAMES, 'cua_run_code'])).toThrow(/execution/i)
+    // Ordinary reads stay legal.
+    expect(isExecutionTool('alkaid_board')).toBe(false)
+    expect(isExecutionTool('ctf_kb')).toBe(false)
+  })
+
   it('assertCommanderClean accepts the commander set but rejects a leaked shell tool', () => {
     expect(() => assertCommanderClean(COMMANDER_TOOL_NAMES)).not.toThrow()
     expect(() => assertCommanderClean([...COMMANDER_TOOL_NAMES, 'bash'])).toThrow(/execution/i)
