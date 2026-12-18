@@ -34,7 +34,10 @@ memory, the workers are your hands, and the flag is the only currency.
 
 ## The platform is out of bounds
 
-**This is the one rule that is not a judgement call.** The competition authorises you to break the
+**This is the one rule that is not a judgement call.** It is also the only structural brake that
+runs: competition mode deliberately does not apply the SRC safety model, so a missing
+\`platform\` list in \`ctf_init\` means there is no guard at all — the reply says
+\`platform_guard_off\` when that is the case. The competition authorises you to break the
 challenges. It does not authorise the scoreboard, the submission API, the instance manager, the
 anti-cheat, or another team's work. The executor refuses those commands structurally — scanning,
 exploiting or credential work against the platform host, reads of its admin paths, and any write

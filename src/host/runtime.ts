@@ -83,6 +83,16 @@ export interface AlkaidRuntimeOptions {
   cwd?: string
   /** Agent preset for dispatched workers. Default `alkaid-ctf-worker`. */
   workerPreset?: string
+  /**
+   * Competition mode. Default true (this plugin ships CTF only).
+   *
+   * It decides one thing: whether the src safety model (L0-L3 in `domain/safety.ts`) gates the
+   * executor. A CTF hands you instances to break and its rules are "the platform is out of
+   * bounds", which `platformGuard` enforces structurally; applying the SRC model on top refused
+   * `curl -X DELETE`, `sqlmap --dump-all` and `hydra` inside a challenge — the ordinary moves of
+   * the competition. Set false to run an engagement under the SRC boundary instead.
+   */
+  ctfMode?: boolean
   /** How many live child sessions we allow ourselves. Default 8, matching the host's own cap. */
   maxLiveWorkers?: number
   wake?: WakeHooks
@@ -187,6 +197,8 @@ export class AlkaidRuntime {
   private readonly lastPeekAt = new Map<string, { newest_report: string | null; status: string; reports: number }>()
   /** Preset a dispatched worker runs under; see AlkaidRuntimeOptions.workerPreset. */
   private readonly workerPreset: string
+  /** Competition mode: the SRC safety model does not gate the executor. */
+  private readonly ctfMode: boolean
   /** Cap on live child sessions; the host has its own, and this one speaks first. */
   private readonly maxLiveWorkers: number
   private readonly local: ExecutionBackend
@@ -211,6 +223,7 @@ export class AlkaidRuntime {
     const envWake = Number(process.env.ALKAID_PROGRESS_WAKE_MS)
     this.workerPreset =
       typeof options.workerPreset === 'string' && options.workerPreset !== '' ? options.workerPreset : 'alkaid-ctf-worker'
+    this.ctfMode = options.ctfMode !== false
     const envMax = Number(process.env.ALKAID_MAX_LIVE_WORKERS)
     this.maxLiveWorkers =
       typeof options.maxLiveWorkers === 'number' && options.maxLiveWorkers > 0
@@ -1204,7 +1217,8 @@ export class AlkaidRuntime {
     // the operator's plan approval carried by the dispatch. Everything else is automatic, because
     // inventing extra prohibitions is what made a worker unable to read back its own upload.
     const touchesTarget = targetsInCommand(input.command).length > 0
-    const safety = safetyVerdict(input.command, { touchesTarget })
+    // Competition mode: the platform boundary (above) is the rule; the SRC safety model is not.
+    const safety = this.ctfMode ? { level: 'L1' as const, rule: null, reason: '', plan: '' } : safetyVerdict(input.command, { touchesTarget })
     if (safety.level === 'L3') {
       throw new Error(`refused (L3, permanently out of bounds): ${safety.reason} [${String(safety.rule)}]`)
     }

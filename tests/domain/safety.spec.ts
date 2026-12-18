@@ -147,3 +147,47 @@ describe('bypass-shaped input is not a safety violation', () => {
     }
   })
 })
+
+
+describe('competition mode does not run the SRC model', () => {
+  it('lets ordinary CTF technique through, because the platform guard is the real boundary', { timeout: 30_000 }, async () => {
+    // Measured on the shipped build before this test existed: `curl -X DELETE`, `sqlmap --dump-all`
+    // and `hydra` were all refused inside a challenge instance. Those are the ordinary moves of a
+    // competition, and the rules that matter there ("the scoreboard is out of bounds") are enforced
+    // structurally by platformGuard, not by the SRC safety model.
+    const { AlkaidRuntime, rootFor } = await import('../../src/host/runtime')
+    const { mkdtemp, rm } = await import('node:fs/promises')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const dir = await mkdtemp(join(tmpdir(), 'alkaid-ctfmode-'))
+    const runtime = new AlkaidRuntime({ root: rootFor(dir), cwd: dir })
+    try {
+      await runtime.init('cup', 'solve', 'CTF')
+      await runtime.engine.createMandate({
+        policy_version: 'v1',
+        scope: { targets: ['*'], actions: ['read', 'fetch', 'scan', 'probe', 'write', 'credential', 'exploit', 'local', 'run'], backends: ['local'] },
+        strength: 'write',
+        source: 'user',
+        basis: 'ctf'
+      })
+      const [intent] = await runtime.reason([{ description: 'solve', from: ['goal'] }])
+      const dispatched = await runtime.dispatch(
+        { intent_id: intent!.id, mandate_id: 'md001', brief: 'go' },
+        { spawn: async () => ({ sessionId: 'w' }), send: async () => undefined, interrupt: async () => undefined }
+      )
+      for (const command of [
+        'curl -sS -X DELETE http://127.0.0.1:3001/item/1',
+        'sqlmap -u "http://127.0.0.1:3001/?id=1" --dump-all',
+        'hydra -l admin -P pass.txt 127.0.0.1 http-post-form',
+        'curl -sS -F "f=@shell.jsp" http://127.0.0.1:3001/upload'
+      ]) {
+        const verdict = await runtime
+          .execStart({ assignment_id: dispatched.assignment.id, command })
+          .then(() => 'allowed', (e: Error) => e.message)
+        expect(verdict === 'allowed' || /not found|ENOENT|exit|spawn/i.test(verdict), command).toBe(true)
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true, maxRetries: 8 })
+    }
+  })
+})

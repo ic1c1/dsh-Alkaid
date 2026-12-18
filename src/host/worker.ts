@@ -20,6 +20,7 @@ const RAW_SHELL_TOOLS = new Set(['bash', 'pwsh', 'powershell', 'cmd', 'shell', '
 export function apply(ctx: AgentContext, config?: unknown): void {
   const factory = new RuntimeFactory(ctx, {
     reconcileOnOpen: false,
+    ctfMode: true,
     preAuthorized: preAuthorizedOf(config),
     doctrineRoot: ctfCorpora().doctrine,
     indexRoot: precedentIndexOf(config)

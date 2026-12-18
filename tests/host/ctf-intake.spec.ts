@@ -102,3 +102,13 @@ describe('ctf_init is attach-or-create, not create-or-die', () => {
     await expect(call('ctf_init', { competition: 'other cup' })).rejects.toThrow(/already holds the engagement/)
   })
 })
+
+
+describe('the platform boundary is the only structural brake in competition mode', () => {
+  it('says so when no platform hosts were registered', async () => {
+    const out = await call('ctf_init', { competition: 'cup' })
+    expect(out.platform_guard_off).toMatch(/NOT armed/)
+    const armed = await call('ctf_init', { competition: 'cup', platform: ['ctf.example.com'] })
+    expect(armed.platform_guard_off).toBeUndefined()
+  })
+})

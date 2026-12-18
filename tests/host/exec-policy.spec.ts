@@ -28,7 +28,10 @@ async function fresh(
     root: rootFor(dir),
     cwd: dir,
     approval: options.approval,
-    preAuthorized: options.preAuthorized ?? false
+    preAuthorized: options.preAuthorized ?? false,
+    // This suite pins the SRC boundary (mandate scope + the L0-L3 model); the shipping default is
+    // competition mode, which does not apply that model.
+    ctfMode: false
   })
   await runtime.init('acme', 'g', 'SOE-1')
 }

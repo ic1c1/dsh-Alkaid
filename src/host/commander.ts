@@ -21,7 +21,8 @@ export function apply(ctx: AgentContext, config?: unknown): void {
     doctrineRoot: ctfCorpora().doctrine,
     indexRoot: precedentIndexOf(config),
     // The CTF worker preset is where ctf_kb / ctf_dict / ctf_tool and the web tools live.
-    workerPreset: 'alkaid-ctf-worker'
+    workerPreset: 'alkaid-ctf-worker',
+    ctfMode: true
   })
   const definitions = [...commanderTools(ctx, factory, { ctf: true }), ...ctfCommanderTools(ctx, factory, ctfToolOptionsOf(config))]
   for (const definition of definitions) {

@@ -267,7 +267,16 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
           root: rt.root,
           engagement: rt.engagementDir,
           mandate: mandate.id,
-          note: 'mandate covers every target and action: this is a competition, and the boundary that matters is the scoreboard'
+          note: 'mandate covers every target and action: this is a competition, and the boundary that matters is the scoreboard',
+          // Competition mode does not run the SRC safety model, so the platform boundary is the
+          // only structural brake. It is armed by registering the platform hosts — with none
+          // registered there is no guard, and saying so is cheaper than discovering it.
+          ...(Array.isArray(args.platform) && (args.platform as unknown[]).length > 0
+            ? {}
+            : {
+                platform_guard_off:
+                  'no platform hosts registered: the structural refusal that keeps the scoreboard, submission API and instance manager out of bounds is NOT armed. Pass `platform: ["host"]` in ctf_init — the competition authorises the challenges, not the platform.'
+              })
         }
       }
     ),

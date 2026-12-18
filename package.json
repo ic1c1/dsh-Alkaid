@@ -1,6 +1,6 @@
 {
   "name": "dsh-alkaid",
-  "version": "0.26.1",
+  "version": "0.26.2",
   "private": true,
   "packageManager": "pnpm@10.34.9",
   "description": "Alkaid: a CTF competition plugin for DSH Desktop. A commander drives replaceable worker subagents through a persistent fact-intent graph, with a challenge board, flag-submission gate, container-slot ledger, writeups, and the Des-CTF-Knowledge principle base.",

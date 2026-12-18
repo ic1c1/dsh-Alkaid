@@ -246,6 +246,14 @@ CTF 模式在通用内核之上多出三件事：
 
 没有的（结构性）：裸 shell、`alkaid_spawn`、`ask_user`、子代理。
 
+**边界：比赛模式不跑 SRC 那套安全分级**
+
+CTF 授权的是「打破给你的实例」，所以执行层**只保留平台边界**（`platformGuard`：记分板 / 提交 API /
+实例管理器 / 他人数据），不再套用 SRC 的 L0–L3。`ctf_init` 不传 `platform` 会返回
+`platform_guard_off` 警告：那时没有任何结构闸。
+
+`domain/safety.ts` 仍保留，但只有 `ctfMode: false` 的渗透式交战才启用它（本插件默认 `ctfMode: true`）。
+
 **WAF 是条件，不是边界**
 
 绕 WAF 在这里是**正常手法**（编码、大小写、双重编码、分块、参数污染、怪方法、Content-Type 切换、

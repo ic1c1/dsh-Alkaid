@@ -72,6 +72,8 @@ export interface ToolHostOptions {
    * surface at all — the preset existed, was mounted, and was never spawned.
    */
   workerPreset?: string
+  /** Competition mode: the SRC safety model does not gate the executor. Default true. */
+  ctfMode?: boolean
   /** Cap on live child sessions before dispatch refuses. Default 8 (the host's own limit). */
   maxLiveWorkers?: number
 }
@@ -148,6 +150,7 @@ export class RuntimeFactory {
       doctrineRoot: this.options.doctrineRoot,
       indexRoot: this.options.indexRoot,
       workerPreset: this.options.workerPreset,
+      ctfMode: this.options.ctfMode,
       maxLiveWorkers: this.options.maxLiveWorkers
     })
     this.runtimes.set(root, created)
