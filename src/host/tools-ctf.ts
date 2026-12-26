@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdir } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 import {
   CHALLENGE_CATEGORIES,
   CHALLENGE_STATUSES,
@@ -15,7 +16,8 @@ import { acquireLease, leaseOf, readLease, releaseLease, renewLease, writeLease 
 import { ENTITY_DIRS, EvidenceSchema } from '../graph/types.js'
 import { CTF_TOOLS, ctfCorpora, ctfToolCommand, listDicts, searchKb } from './ctf.js'
 import { PrincipleKnowledge } from './knowledge.js'
-import { claimCommander, objectSchema, tool, type AgentContext, type RuntimeFactory } from './tools.js'
+import { claimCommander, cwdOf, objectSchema, tool, type AgentContext, type RuntimeFactory } from './tools.js'
+import { engagementBaseDir, pinSessionEngagement, withinDir } from './cwd.js'
 
 /**
  * CTF tool surface.
@@ -236,11 +238,30 @@ export function ctfCommanderTools(ctx: AgentContext, factory: RuntimeFactory, op
         ['competition']
       ),
       async (args: Record<string, unknown>, exec: any) => {
-        const rt = factory.get(ctx, exec)
         const competition = String(args.competition ?? '').trim()
         if (competition === '') throw new Error('competition label is required')
         const goal = typeof args.goal === 'string' && args.goal.trim() !== '' ? args.goal.trim() : 'solve the challenges'
         const deadline = typeof args.deadline === 'string' && args.deadline.trim() !== '' ? args.deadline.trim() : null
+        // `directory` keeps several competitions apart under one working directory. It was
+        // declared in the schema but never applied: ctf_init always used the session's current
+        // root, so a second competition in the same workspace failed with "this directory
+        // already holds the engagement ..." and the agent fell back to the old board. Resolve
+        // it exactly like alkaid_init: relative to the engagement base, inside it, created if
+        // missing, and pin the session so every later tool reads the same root.
+        const session = exec?.agent?.session
+        const requested = typeof args.directory === 'string' ? args.directory.trim() : ''
+        if (requested !== '') {
+          const base = engagementBaseDir(ctx, session) ?? cwdOf(ctx, exec)
+          const target = resolve(base, requested)
+          if (!withinDir(base, target)) {
+            throw new Error(
+              `engagement directory must stay inside the working directory (${base}); "${requested}" resolves to ${target}.`
+            )
+          }
+          await mkdir(target, { recursive: true })
+          pinSessionEngagement(session, target, base)
+        }
+        const rt = factory.get(ctx, exec)
         // Idempotent on purpose. An engagement outlives a session: resuming after a crash, retrying
         // a call that timed out, or attaching to a directory an earlier run created all used to
         // fail here with "graph already exists" — which reads like a broken tool at the worst

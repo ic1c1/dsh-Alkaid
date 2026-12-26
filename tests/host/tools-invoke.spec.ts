@@ -57,12 +57,14 @@ beforeEach(async () => {
     get(name: string) {
       if (name === 'subagents') {
         return {
-          startActivation: async (request: {
-            request?: { agentPreset?: string; prompt?: { text?: string }[] }
+          startActivation: async (spec: {
+            agentPreset?: string
+            prompt?: { text?: string }[]
           }) => {
+            // DSH 0.3: the activation spec is flat (agentPreset/prompt at top level).
             prompts.push({
-              preset: String(request.request?.agentPreset),
-              prompt: request.request?.prompt?.[0]?.text ?? ''
+              preset: String(spec.agentPreset),
+              prompt: spec.prompt?.[0]?.text ?? ''
             })
             return { childId: 'sess-w-1' }
           },
@@ -434,9 +436,9 @@ describe('binding is anchored to the engagement, not to the caller session', () 
     ;(ctx as unknown as { get: (n: string) => unknown }).get = (name: string) => {
       if (name !== 'subagents') return originalGet(name)
       return {
-        startActivation: async (request: any) => {
-          spawns.push({ preset: String(request.request?.agentPreset), cwd: request.request?.cwd })
-          prompts.push({ preset: String(request.request?.agentPreset), prompt: '' })
+        startActivation: async (spec: any) => {
+          spawns.push({ preset: String(spec.agentPreset), cwd: spec.cwd })
+          prompts.push({ preset: String(spec.agentPreset), prompt: '' })
           return { childId: 'sess-w-1' }
         },
         sendMessage: async () => undefined,

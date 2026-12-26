@@ -6,6 +6,7 @@
 // dispatch workers and read reports. Worker tools execute only through the
 // ExecutionBackend and are authorized against the assignment's mandate first.
 import { AlkaidRuntime, rootFor, type NativeOps } from './runtime.js'
+import { randomUUID } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { readFile as readFileText, readdir, stat as statFile } from 'node:fs/promises'
@@ -158,7 +159,9 @@ function makeWake(ctx: AgentContext) {
       if (resolved === undefined || 'error' in resolved) return
       const agent = resolved.agent
       if (agent === undefined) return
-      agent.followup({ role: 'user', content: [{ type: 'text', text }], source: { kind: 'user' } })
+      // DSH messages carry a stable id (the host's createUserMessage adds one); a bare
+      // {role, content, source} object is not a complete message for the session log.
+      agent.followup({ id: randomUUID(), role: 'user', content: [{ type: 'text', text }], source: { kind: 'user' } })
       const sessions = ctx.get('sessions')
       if (sessions !== undefined) await sessions.flush(agent.session).catch(() => false)
     }
@@ -186,22 +189,25 @@ export function nativeOps(ctx: AgentContext, exec: any): NativeOps {
     async spawn(request) {
       if (subagents === undefined) throw new Error('subagents service is unavailable in this host')
       if (parent === undefined) throw new Error('alkaid_spawn requires a calling commander agent')
+      // DSH 0.3 `startActivation(spec)` takes ONE flat activation spec. The previous
+      // `{ provider, label, request: { parent, prompt, agentPreset, cwd, maxDepth }, signal,
+      // delivery }` shape was an older request envelope: on the flat API `spec.parent` is
+      // undefined and the host throws "Cannot read properties of undefined (reading 'id')"
+      // before it ever starts a worker. A live pre-competition self-check hit exactly that
+      // while the mocked tests passed, because the mock accepted any shape it was handed.
+      // Keep these fields flat: parent, prompt, agentPreset, cwd, maxDepth, signal, delivery.
       const activation = await subagents.startActivation({
         provider: 'spawn',
         label: request.label,
-        request: {
-          parent,
-          prompt: [{ type: 'text', text: request.prompt }],
-          agentPreset: request.preset,
-          // The worker must START in the engagement directory: the host supports a cwd on
-          // activation, and both reference implementations rely on the resulting invariant
-          // (dsh-prism: `.prism/` in the cwd; nvwabase: `nvwa spawn` opens its window in the
-          // project dir) — the engagement IS the session's working directory. Without it a
-          // worker inherits the commander's cwd, so in a nested engagement it opened the
-          // OUTER .alkaid, found no assignment for its session and refused every tool.
-          cwd: request.cwd,
-          maxDepth: 1
-        },
+        parent,
+        prompt: [{ type: 'text', text: request.prompt }],
+        agentPreset: request.preset,
+        // The worker must START in the engagement directory: `cwd` is an activation field.
+        // Without it a worker inherits the commander's cwd, so in a nested engagement it
+        // opened the OUTER .alkaid, found no assignment for its session and refused every tool.
+        cwd: request.cwd,
+        // 1 = this child may exist but may not start grandchildren.
+        maxDepth: 1,
         signal,
         delivery: 'parent'
       })

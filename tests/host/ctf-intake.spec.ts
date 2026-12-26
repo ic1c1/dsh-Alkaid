@@ -104,6 +104,27 @@ describe('ctf_init is attach-or-create, not create-or-die', () => {
 })
 
 
+describe('ctf_init honours its directory argument', () => {
+  it('creates a separate engagement directory instead of colliding with the existing board', async () => {
+    // A real RuntimeFactory resolves the session's pinned directory; the shared fake factory
+    // in this file always returns the root runtime.
+    const ctx = { get: () => runtime } as never
+    const real = ctfCommanderTools(ctx, new RuntimeFactory(ctx as never), {})
+    const exec = { agent: { session: { id: 's-dir' } }, cwd: dir }
+    const run = async (name: string, args: Record<string, unknown>) =>
+      JSON.parse(await real.find((t) => t.name === name)!.execute(args, exec))
+    const out = await run('ctf_init', { competition: 'new cup', directory: 'preseason-check' })
+    expect(out.ok).toBe(true)
+    expect(out.root.replace(/\\/g, '/')).toContain('/preseason-check/.alkaid')
+    // The old engagement in the workspace root is untouched.
+    expect((await runtime.engine.store.loadProject()).origin).toBe('cup')
+    // A second competition in the same workspace gets its own directory too.
+    const other = await run('ctf_init', { competition: 'another cup', directory: 'other-cup' })
+    expect(other.ok).toBe(true)
+    expect(other.root).not.toBe(out.root)
+  })
+})
+
 describe('the platform boundary is the only structural brake in competition mode', () => {
   it('says so when no platform hosts were registered', async () => {
     const out = await call('ctf_init', { competition: 'cup' })

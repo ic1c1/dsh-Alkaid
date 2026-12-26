@@ -4,6 +4,7 @@
 // to turn a finished worker into a persisted event and, only when the fast path
 // says the commander actually needs to think, wake it. All domain state lives in
 // `.alkaid/`; this row never caches an engagement.
+import { randomUUID } from 'node:crypto'
 import { AlkaidRuntime, rootFor } from './host/runtime.js'
 import { liveSessionCwd } from './host/cwd.js'
 import { wakeNudge } from './runtime/fastpath.js'
@@ -14,25 +15,6 @@ export const inject: string[] = []
 
 /** Assignment count seen at the previous event, per engagement root (progress signal). */
 const lastAssignmentCount = new Map<string, number>()
-
-/** Read the working directory of an agent without assuming the service exists. */
-function cwdOfAgent(ctx: any, agent: any): string {
-  // Resolve through the shared helper so an engagement pin is honoured: this handler
-  // reads `.alkaid/` and feeds the guardrail tracker, and both must see the engagement
-  // the commander is actually working in, not whatever directory the session started in.
-  const live = liveSessionCwd(ctx, agent?.session)
-  if (live !== null) return live
-  try {
-    const wd = ctx.get?.('workingDirectory')
-    if (wd !== undefined && agent?.session !== undefined) {
-      const dir = wd.get(agent.session)
-      if (typeof dir === 'string' && dir.length > 0) return dir
-    }
-  } catch {
-    // fall through
-  }
-  return process.cwd()
-}
 
 /** Extract plain text from the assistant message blocks a subagent end carries. */
 function textOf(message: any): string {
@@ -86,18 +68,75 @@ export function apply(ctx: any): void {
     if (resolved === undefined || resolved?.error !== undefined) return
     const agent = resolved.agent
     if (agent === undefined) return
-    agent.followup({ role: 'user', content: [{ type: 'text', text }], source: { kind: 'user' } })
+    agent.followup({ id: randomUUID(), role: 'user', content: [{ type: 'text', text }], source: { kind: 'user' } })
     await ctx.get?.('sessions')?.flush?.(agent.session)
   }
 
-  ctx.on?.('subagent/end', (payload: any, parent: any) => {
+  ctx.on?.('subagent/end', (payload: any, legacyParent?: any) => {
     // Never let a listener throw into the subagent lifecycle.
     void (async () => {
       try {
         const childId: string = String(payload?.id ?? 'unknown-child')
         const stopReason: string = String(payload?.stopReason ?? 'unknown')
-        const cwd = cwdOfAgent(ctx, parent)
-        const commanderSession: string | undefined = parent?.session?.id
+        // DSH 0.3 emits ONE argument: SubagentRunEndInfo. The old second `parent` agent
+        // argument is gone; the durable direct creator is `payload.parentSessionId`.
+        // Without this the handler fell back to process.cwd(), found no `.alkaid/`, and
+        // silently never woke the commander when a worker finished.
+        const parentSessionId: string | undefined =
+          typeof payload?.parentSessionId === 'string' && payload.parentSessionId !== ''
+            ? payload.parentSessionId
+            : legacyParent?.session?.id
+        let parent: any = legacyParent
+        let liveParentSession: any
+        if (parent === undefined && parentSessionId !== undefined) {
+          const sessions = ctx.get?.('sessions')
+          liveParentSession = typeof sessions?.get === 'function' ? sessions.get(parentSessionId) : undefined
+          if (liveParentSession !== undefined) {
+            const controller = ctx.get?.('sessionController')
+            if (controller !== undefined && typeof controller.resolveAgent === 'function') {
+              try {
+                const resolved = await controller.resolveAgent(parentSessionId)
+                if (resolved !== undefined && resolved?.error === undefined) parent = resolved.agent
+              } catch {
+                // fall through to the session-only wrapper below
+              }
+            }
+            if (parent === undefined) parent = { session: liveParentSession }
+          }
+        }
+        let cwd: string | null = null
+        if (parent !== undefined) {
+          const live = liveSessionCwd(ctx, parent.session)
+          if (live !== null) cwd = live
+          else {
+            try {
+              const wd = ctx.get?.('workingDirectory')
+              if (wd !== undefined && parent.session !== undefined) {
+                const dir = wd.get(parent.session)
+                if (typeof dir === 'string' && dir.length > 0) cwd = dir
+              }
+            } catch {
+              // fall through to the persisted header
+            }
+          }
+        }
+        if (cwd === null && parentSessionId !== undefined) {
+          // A closed commander has no live session: read the persisted header cwd
+          // without resuming it. If the event turns out to need a wake, wake() resumes it.
+          try {
+            const persistence = ctx.get?.('sessionPersistence')
+            const stat =
+              persistence !== undefined && typeof persistence.stat === 'function'
+                ? await persistence.stat(parentSessionId)
+                : undefined
+            const headerCwd = stat?.header?.cwd
+            if (typeof headerCwd === 'string' && headerCwd !== '') cwd = headerCwd
+          } catch {
+            // fall through to process.cwd()
+          }
+        }
+        if (cwd === null) cwd = process.cwd()
+        const commanderSession: string | undefined = parent?.session?.id ?? parentSessionId
         const runtime = new AlkaidRuntime({
           root: rootFor(cwd),
           cwd,

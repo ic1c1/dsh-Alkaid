@@ -110,21 +110,39 @@ describe('native subagent ops use the host contract (regression: spawn threw imm
     tools: { register: () => () => undefined, guard: () => () => undefined }
   })
 
-  it('passes a real AbortSignal to startActivation, which dereferences it', async () => {
+  /** DSH 0.3's startActivation: ONE flat spec, and it reads spec.parent.id immediately. */
+  const hostStartActivation = (seen: any[], childId = 'child-1') => async (spec: any) => {
+    if (spec.parent === undefined) {
+      throw new TypeError("Cannot read properties of undefined (reading 'id')")
+    }
+    if (spec.parent.id !== 'parent-1') throw new Error('startActivation requires the exact live parent agent')
+    if (spec.request !== undefined) throw new Error('unknown activation envelope: request')
+    if (!Array.isArray(spec.prompt) || spec.prompt[0]?.type !== 'text') throw new Error('prompt must be content blocks')
+    spec.signal.throwIfAborted()
+    seen.push(spec)
+    return { childId, name: childId, result: Promise.resolve(null), dispose: () => undefined }
+  }
+
+  it('passes a real AbortSignal and the flat host spec to startActivation (regression: worker could not be started)', async () => {
     const seen: any[] = []
-    const ctx = withSubagents({
-      startActivation: async (spec: any) => {
-        // Mirrors the host: it calls throwIfAborted() before doing any work.
-        spec.signal.throwIfAborted()
-        seen.push(spec)
-        return { childId: 'child-1' }
-      }
-    })
-    const ops = nativeOps(ctx, execStub(dir))
-    const out = await ops.spawn({ preset: 'alkaid-worker', prompt: 'p', label: 'l', cwd: dir })
+    const ctx = withSubagents({ startActivation: hostStartActivation(seen) })
+    const parent = { id: 'parent-1', session: { id: 'sess-cmd' }, cwd: dir }
+    const ops = nativeOps(ctx, { agent: parent, cwd: dir })
+    const out = await ops.spawn({ preset: 'alkaid-ctf-worker', prompt: 'solve it', label: 'alkaid a001', cwd: dir })
     expect(out.sessionId).toBe('child-1')
-    expect(seen[0]).toMatchObject({ provider: 'spawn', delivery: 'parent' })
-    expect(seen[0].request.agentPreset).toBe('alkaid-worker')
+    // Every start-time field is TOP-LEVEL on the host contract: the old nested `request`
+    // envelope left spec.parent undefined and the live host threw before starting a worker.
+    expect(seen[0]).toMatchObject({
+      provider: 'spawn',
+      label: 'alkaid a001',
+      parent,
+      agentPreset: 'alkaid-ctf-worker',
+      prompt: [{ type: 'text', text: 'solve it' }],
+      cwd: dir,
+      maxDepth: 1,
+      delivery: 'parent'
+    })
+    expect(seen[0].request).toBeUndefined()
     expect(seen[0].signal).toBeInstanceOf(AbortSignal)
   })
 

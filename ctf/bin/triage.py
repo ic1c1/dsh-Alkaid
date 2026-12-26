@@ -16,6 +16,7 @@ import io
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 import zipfile
@@ -32,6 +33,53 @@ def sh(cmd, timeout=40):
         return out.decode("utf-8", "replace")
     except Exception as e:
         return "[cmd failed] %s" % e
+
+
+def describe_magic(head):
+    """Pure-Python `file -b` fallback for hosts without the `file` command (Windows)."""
+    if head[:4] == b"\x7fELF":
+        return "ELF executable/shared object"
+    if head[:2] == b"MZ":
+        return "PE32 executable (MS-DOS/Windows)"
+    if head[:8] == b"\x89PNG\r\n\x1a\n":
+        return "PNG image data"
+    if head[:3] == b"\xff\xd8\xff":
+        return "JPEG image data"
+    if head[:6] in (b"GIF87a", b"GIF89a"):
+        return "GIF image data"
+    if head[:4] == b"%PDF":
+        return "PDF document"
+    if head[:4] in (b"PK\x03\x04", b"PK\x05\x06"):
+        return "Zip archive data"
+    if head[:2] == b"\x1f\x8b":
+        return "gzip compressed data"
+    if head[:4] in (b"\xd4\xc3\xb2\xa1", b"\x4d\x3c\xb2\xa1") or head[:8] == b"\x0a\x0d\x0d\x0a":
+        return "pcap/pcapng capture"
+    if head[:4] == b"RIFF":
+        return "RIFF container"
+    if head[:4] == b"\x00asm":
+        return "WebAssembly (wasm) binary module"
+    if head[:6] == b"7z\xbc\xaf\x27\x1c":
+        return "7-zip archive data"
+    if head[:4] == b"Rar!":
+        return "RAR archive data"
+    if head[:3] == b"BZh":
+        return "bzip2 compressed data"
+    if head[:4] == b"\x28\xb5\x2f\xfd":
+        return "Zstandard compressed data"
+    if head[:6] == b"\xfd7zXZ\x00":
+        return "XZ compressed data"
+    if head[:2] in (b"\xfe\xff", b"\xff\xfe"):
+        return "UTF-16 text"
+    sample = head[:512]
+    if sample and all(b in (9, 10, 13) or 32 <= b < 127 for b in sample):
+        return "ASCII text"
+    return "data (no signature match)"
+
+
+def printable_strings(data, minlen=8):
+    """Pure-Python `strings -n 8` fallback: printable ASCII runs of at least minlen."""
+    return [m.group(0).decode("ascii", "replace") for m in re.finditer(rb"[\x20-\x7e]{%d,}" % minlen, data)]
 
 
 def entropy(b):
@@ -54,7 +102,10 @@ def triage_one(path, lines):
     lines.append("|---|---|")
     lines.append("| 大小 | %d 字节 |" % st.st_size)
     lines.append("| magic 前 16B | `%s` |" % head[:16].hex())
-    lines.append("| file | %s |" % sh(["file", "-b", path]).strip()[:160] or "(无 file 命令)")
+    kind = sh(["file", "-b", path]).strip() if shutil.which("file") else ""
+    if not kind or kind.startswith("[cmd failed]"):
+        kind = describe_magic(head)
+    lines.append("| file | %s |" % kind[:160])
     lines.append("| sha256 | `%s` |" % sha)
     lines.append("| 熵 | %.2f / 8（>7.5 基本是加密或压缩） |" % entropy(head))
     lines.append("")
@@ -80,8 +131,18 @@ def triage_one(path, lines):
             lines.append("[zip 读取失败] %s\n" % e)
 
     # ---- 字符串 ----
-    s = sh(["strings", "-n", "8", path])
-    strs = [x for x in s.split("\n") if x.strip()]
+    if shutil.which("strings"):
+        s = sh(["strings", "-n", "8", path])
+        strs = [x for x in s.split("\n") if x.strip()] if not s.startswith("[cmd failed]") else []
+    else:
+        strs = []
+    if not strs:
+        # Windows has no `strings`: extract printable ASCII runs in pure Python.
+        try:
+            with open(path, "rb") as fh:
+                strs = printable_strings(fh.read(8 * 1024 * 1024))
+        except Exception:
+            strs = []
     hits = [x for x in strs if INTEREST.search(x.encode("utf-8", "ignore"))]
     lines.append("**字符串（%d 条，命中关键词 %d 条）**" % (len(strs), len(hits)))
     lines.append("```")
@@ -126,7 +187,7 @@ def triage_one(path, lines):
     tips = []
     if hits:
         tips.append("字符串里已命中 %s —— 先逐条看这些串的上下文（`strings -t x` 拿偏移，再 `xxd -s <偏移>`）" %
-                    ", ".join(sorted({h.decode('utf-8', 'ignore').split(':')[0][:20] for h in hits[:3]})))
+                    ", ".join(sorted({str(h).split(':')[0][:20] for h in hits[:3]})))
     if zipfile.is_zipfile(path):
         tips.append("是 zip ⇒ 先列条目；有加密条目就先跑常见口令字典（**判据：全量 inflate 到 usize 且 CRC32 命中，1 字节校验会假阳性**）")
     if entropy(head) > 7.5:
